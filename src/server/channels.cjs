@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{randomUUID}=require('node:crypto')
-const {write}=require('./store.cjs')
+const {write,aside}=require('./store.cjs')
 // Conservative editable defaults in seconds, not the platforms' official maximums. A channel's maxSeconds replaces them.
 const LIMITS={tiktok:180,reels:90,shorts:60}
 const NAMES={tiktok:'TikTok',reels:'Reels',shorts:'Shorts'}
@@ -153,13 +153,15 @@ module.exports=function({home}){
  fs.mkdirSync(home,{recursive:true})
  const file=p.join(home,'Channels.json'),warnings=[]
  let channels=[],locked=false
- let raw=null
- try{raw=fs.readFileSync(file,'utf8')}
- catch(e){
-  // Unreadable is not corrupt: leave the file alone and refuse to write over it.
-  if(e.code!=='ENOENT'){locked=true;warnings.push('Không đọc được Channels.json. Hãy đóng chương trình đang mở tệp rồi khởi động lại.')}
- }
- if(raw!==null){
+ function load(){
+  locked=false;warnings.length=0
+  let raw
+  try{raw=fs.readFileSync(file,'utf8')}
+  catch(e){
+   // Unreadable is not corrupt: leave the file alone, refuse to write over it and read it again when next needed.
+   if(e.code!=='ENOENT'){locked=true;warnings.push('Không đọc được Channels.json, sẽ tự thử lại. Hãy đóng chương trình đang mở tệp này.')}
+   return
+  }
   try{
    const data=JSON.parse(raw.replace(/^\uFEFF/,''))
    const rows=[]
@@ -169,31 +171,39 @@ module.exports=function({home}){
    }
    channels=rows
   }catch{
-   const bad=fs.existsSync(file+'.bad')?file+'.bad.'+Date.now():file+'.bad'
    try{
-    fs.renameSync(file,bad)
-    warnings.push('Channels.json bị hỏng, đã giữ lại tại '+p.basename(bad)+'. Danh sách kênh đang trống.')
+    warnings.push('Channels.json bị hỏng, đã giữ lại tại '+p.basename(aside(file))+'. Danh sách kênh đang trống.')
    }catch{
     locked=true
-    warnings.push('Channels.json bị hỏng và không đổi tên được. Hãy đóng chương trình đang mở tệp rồi khởi động lại.')
+    warnings.push('Channels.json bị hỏng và không đổi tên được. Hãy đóng chương trình đang mở tệp này.')
    }
   }
  }
+ load()
+ // A missing channel and an unreadable list are different things, so never answer from a list that was not read.
+ function ready(){
+  if(locked)load()
+  if(locked)throw Object.assign(Error(warnings[0]),{code:'EBUSY'})
+ }
  function find(id){
+  ready()
   const row=channels.find(x=>x.id===id)
   if(!row)throw Error('Không tìm thấy kênh')
   return row
  }
- const list=()=>structuredClone({channels,warnings})
+ function list(){
+  if(locked)load()
+  return structuredClone({channels,warnings})
+ }
  const get=id=>structuredClone(find(id))
  function save(next){
-  if(locked)throw Error(warnings[0])
   try{write(file,{channels:next})}
   catch(e){throw Error('Không lưu được danh sách kênh ('+(e.code||'lỗi ghi tệp')+')')}
   channels=next
  }
  function change(request){
   const {action,id}=request||{}
+  ready()
   if(action==='create')save([...channels,cleanChannel({...request,id:randomUUID()},channels)])
   else if(action==='update'){
    const old=find(id),row={...old}
@@ -223,7 +233,7 @@ module.exports=function({home}){
   }
   return {preset,options:variant(preset?.options,channel),type,reason,warnings:notes}
  }
- return {list,change,get,resolve}
+ return {list,change,get,resolve,ready,locked:()=>locked}
 }
 module.exports.classify=classify
 module.exports.variant=variant

@@ -269,16 +269,18 @@ test('re-enabling a disabled folder settles files again',async t=>{
 
 test('corrupt state is kept aside and the service starts empty',async t=>{
  const {home,input,make}=setup(t)
- for(const text of ['{broken','{"folders":[{"id":1}]}','null']){
+ const texts=['{broken','{"folders":[{"id":1}]}','null']
+ for(const text of texts){
   put(home,'Watch.json',text)
   const watch=make()
   assert.match(watch.status().warning,/Watch\.json\.bad/)
   assert.deepEqual(watch.status().folders,[])
-  assert.equal(fs.readFileSync(p.join(home,'Watch.json.bad'),'utf8'),text)
   await watch.scan()
   assert.equal(watch.change({action:'add',path:input,pid:'one'}).folders.length,1)
   assert.equal(make().status().warning,null)
  }
+ const kept=fs.readdirSync(home).filter(x=>x.startsWith('Watch.json.bad')).map(x=>fs.readFileSync(p.join(home,x),'utf8'))
+ assert.deepEqual(kept.sort(),texts.sort())
 })
 
 test('a failed save warns, does not repeat the import and is written later',async t=>{
@@ -401,4 +403,42 @@ test('relinked B-roll is replaced only in folders of that project',t=>{
  watch.change({action:'add',path:other,pid:'two',options:{opt:{rolls:[{id:'old'}]}}})
  watch.relink('one','old','new')
  assert.deepEqual(make().status().folders.map(f=>f.options.opt.rolls.map(r=>r.id)),[['new','keep'],['old']])
+})
+
+test('history follows the settings used: a changed folder does not hide videos from other channels',async t=>{
+ const {root,input,calls,watch,folder}=setup(t,{options:{channels:['A']}}),other=p.join(root,'other')
+ fs.mkdirSync(other)
+ put(input,'a.mp4','same')
+ await settle(watch)
+ watch.change({action:'update',id:folder.id,options:{channels:['B']}})
+ watch.change({action:'add',path:other,pid:'one',options:{channels:['B']}})
+ put(other,'a.mp4','same')
+ await settle(watch)
+ assert.deepEqual(calls.map(c=>c.options.channels),[['A'],['B']])
+ // Touching a file that was already imported is still not a new video.
+ fs.utimesSync(p.join(input,'a.mp4'),1,1)
+ watch.change({action:'update',id:folder.id,options:{channels:['C']}})
+ await settle(watch)
+ assert.equal(calls.length,2)
+})
+test('settings edited or relinked during an import',async t=>{
+ let release
+ const {input,calls,watch,folder}=setup(t,{options:{opt:{rolls:[{id:'old'}]}},ingest:()=>new Promise(ok=>{release=ok})})
+ put(input,'a.mp4','a')
+ await settle(watch,2)
+ const pass=watch.scan()
+ while(!release)await new Promise(ok=>setTimeout(ok,2))
+ watch.relink('two','old','wrong')
+ watch.relink('one','old','new')
+ watch.change({action:'update',id:folder.id,options:{opt:{}}})
+ assert.deepEqual(calls[0].options.opt.rolls,[{id:'new'}])
+ release();await pass
+ // Imported with the earlier settings, so a copy is new for the current ones.
+ put(input,'b.mp4','a')
+ release=null
+ await settle(watch,2)
+ const again=watch.scan()
+ while(!release)await new Promise(ok=>setTimeout(ok,2))
+ release();await again
+ assert.equal(calls.length,2)
 })

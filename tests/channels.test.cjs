@@ -236,9 +236,14 @@ test('an unreadable or unwritable Channels.json never stops the app, is kept, an
   const before=read(file,'utf8')
   fs.readFileSync=(name,...args)=>{if(name===file)throw Object.assign(Error('busy '+file),{code:'EBUSY'});return read(name,...args)}
   let store
-  try{store=create({home:dir})}finally{fs.readFileSync=read}
-  assert.match(store.list().warnings[0],/Không đọc được/)
-  assert.throws(()=>store.change({action:'create',name:'B',platform:'tiktok'}),/Không đọc được/)
+  try{
+   store=create({home:dir})
+   assert.match(store.list().warnings[0],/Không đọc được/)
+   assert.throws(()=>store.get('x'),{code:'EBUSY'})
+   assert.throws(()=>store.change({action:'create',name:'B',platform:'tiktok'}),/Không đọc được/)
+  }finally{fs.readFileSync=read}
+  // Read again by itself once the lock is gone.
+  assert.deepEqual([store.list().channels.map(x=>x.name),store.list().warnings,store.locked()],[['A'],[],false])
   assert.equal(read(file,'utf8'),before)
   fs.mkdirSync(file+'.new')
   assert.throws(()=>create({home:dir}).change({action:'create',name:'B',platform:'tiktok'}),e=>/Không lưu được/.test(e.message)&&!e.message.includes(dir))

@@ -10,7 +10,7 @@ const Projects=(()=>{
  const list=panel.querySelector('section'),form=panel.querySelector('form'),archived=panel.querySelector('label input'),error=panel.querySelector('p')
  panel.querySelector('button').onclick=()=>panel.close()
  let pid,revision,current,known,chain=Promise.resolve(true),pending=0,dirty=false
- let conflict=false,stored=true,version=0,tries=0,timer,source,latest,superseded=[],unsure=[],warning=''
+ let conflict=false,stored=true,version=0,requests=0,tries=0,timer,source,latest,superseded=[],sent=new Set(),warning=''
  const route=path=>pid?path+'?pid='+encodeURIComponent(pid):path
  // One draft per page load, so two tabs never overwrite each other.
  const writer=Date.now().toString(36)+Math.random().toString(36).slice(2,8)
@@ -19,9 +19,9 @@ const Projects=(()=>{
  const clock=at=>new Date(at).toLocaleString('vi-VN')
  const mark=draft=>'lumacut.kept.'+draft.key
  const valid=row=>row?.v===1&&Array.isArray(row.data?.assets)&&Array.isArray(row.data.clips)
- // _revision and _export belong to the server, which also normalises the name.
+ // _revision and _export belong to the server, which also normalises the name. _save only names the request.
  function content(data){
-  const {_revision,_export,name,...rest}=data
+  const {_revision,_export,_save,name,...rest}=data
   return JSON.stringify({...rest,name:String(name||'').trim().slice(0,120)||'Dự án mới'},(key,value)=>
    value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value)
  }
@@ -187,28 +187,29 @@ const Projects=(()=>{
   chain=chain.then(()=>send(snapshot,data,mine,retry))
   return chain
  }
+ function settled(next){revision=next;sent.clear()}
+ // Equal content is not proof of who saved it, so every request carries its own mark.
+ async function attempt(snapshot){
+  snapshot._revision=revision
+  snapshot._save=writer+'.'+(++requests)
+  sent.add(snapshot._save)
+  settled((await api('save',snapshot)).revision)
+ }
  async function send(snapshot,data,mine,retry){
   try{
    if(conflict)return false
-   snapshot._revision=revision
-   try{revision=(await api('save',snapshot)).revision}
+   try{await attempt(snapshot)}
    catch(e){
-    if(!/thay đổi ở tab khác/.test(e.message)){
-     const text=content(snapshot)
-     if(unsure.at(-1)!==text)unsure=[...unsure,text].slice(-8)
-     throw e
-    }
+    if(!/thay đổi ở tab khác/.test(e.message))throw e
     // The reply to an earlier attempt can be lost after the service applied it.
     const remote=await api('state')
-    const text=content(remote)
-    if(text===content(snapshot))revision=remote._revision
-    else if(unsure.includes(text)){
-     // It was our own earlier save, so the newer edits go on top of it.
-     revision=snapshot._revision=remote._revision
-     revision=(await api('save',snapshot)).revision
+    if(content(remote)===content(snapshot))settled(remote._revision)
+    else if(sent.has(remote._save)&&remote._revision===revision+1){
+     // Exactly one change since our last known revision, and it was ours, so newer edits go on top.
+     settled(remote._revision)
+     await attempt(snapshot)
     }else throw e
    }
-   unsure=[]
    data._revision=revision
    if(mine===version){
     dirty=false

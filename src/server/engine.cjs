@@ -18,8 +18,8 @@ function run(tool,args,cwd=root,job={}){
  child.on('error',no).on('close',code=>{job.child=null;code||job.cancel?no(Error(job.cancel?'Đã hủy':b.slice(-650)||tool+' lỗi '+code)):ok(a)})
  })
 }
-async function probe(file){
- const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,disposition','-of','json',file]))
+async function probe(file,job){
+ const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,disposition','-of','json',file],undefined,job))
  const v=info.streams.find(x=>x.codec_type==='video'),a=info.streams.some(x=>x.codec_type==='audio'),len=Number(info.format.duration)
  if(v&&/\.(png|jpe?g|webp)$/i.test(file))return {len:5,a:false,video:true,image:true,w:v.width,h:v.height,codec:v.codec_name}
  if(!(len>0&&Number.isFinite(len)))throw Error('Không đọc được thời lượng')

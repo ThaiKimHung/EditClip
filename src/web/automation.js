@@ -200,17 +200,23 @@
    line('autoStatus','Đã xóa kênh '+c.name+'.')
   }
  }
+ const channelValues=()=>JSON.stringify(['channelName','channelPlatform','channelMax',...presetSelects().map(([id])=>id)].map(id=>$(id).value))
  async function saveChannel(event){
   event.preventDefault()
   if(!editing||working)return
-  const presets={}
+  const presets={},form=editing,before=channelValues()
   for(const [type] of TYPES)if($('type_'+type).value)presets[type]=$('type_'+type).value
   const max=$('channelMax').value
   // overrides is left out on purpose so the server keeps what the channel already has.
   const spec={action:editing.id?'update':'create',...(editing.id&&{id:editing.id}),name:$('channelName').value,platform:$('channelPlatform').value,
    defaultPreset:$('channelPreset').value||null,presets,maxSeconds:max===''?null:Number(max)}
   if(await act($('saveChannel'),async()=>apply(await api('channels',spec)))){
-   closeForm();line('autoStatus','Đã lưu kênh.')
+   // Keep a form that was opened or changed while this one was being saved.
+   const open=editing&&(editing!==form||channelValues()!==before)
+   // The first save of a new channel created it; saving the open form again must update that one.
+   if(open&&editing===form&&!form.id)form.id=data.channels.find(c=>c.name.toLowerCase()===spec.name.normalize('NFC').trim().toLowerCase())?.id||null
+   if(!open)closeForm()
+   line('autoStatus',open?'Đã lưu kênh. Thay đổi bạn vừa nhập thêm chưa được lưu.':'Đã lưu kênh.')
   }
  }
 
@@ -223,7 +229,7 @@
   const toggle=keep(button(f.enabled?'Tắt theo dõi':'Bật theo dõi',node=>folderAction(f.enabled?'disable':'enable',f.id,node)),'toggle '+f.id)
   const edit=keep(button('Sửa',()=>editFolder(f.id)),'change '+f.id)
   const remove=keep(button('Xóa',node=>{
-   if(confirm('Ngừng theo dõi và xóa “'+f.path+'” khỏi danh sách? Việc nhập đang dở sẽ dừng. Nếu thêm lại, video trong thư mục được xét lại từ đầu, chỉ bỏ qua video còn tác vụ cùng thiết lập trong hàng đợi. Tệp gốc không bị xóa.'))folderAction('remove',f.id,node)
+   if(confirm('Ngừng theo dõi và xóa “'+f.path+'” khỏi danh sách? Việc nhập đang dở sẽ dừng. Nếu thêm lại, video trong thư mục được xét lại từ đầu, chỉ bỏ qua video có tác vụ cùng thiết lập đang chờ, đang chạy hoặc đã hoàn tất còn trong hàng đợi. Tệp gốc không bị xóa.'))folderAction('remove',f.id,node)
   }),'remove '+f.id)
   edit.setAttribute('aria-label','Sửa thư mục '+f.path)
   toggle.setAttribute('aria-label',toggle.textContent+' '+f.path);remove.setAttribute('aria-label','Xóa thư mục '+f.path)
@@ -290,6 +296,8 @@
    apply(await api('watch',{action:'update',id,opt,channels}))
   })){
    // Another folder may have been opened for editing while this one was saved.
+   const changed=folderEditing===id&&JSON.stringify([...editChecked].sort())!==JSON.stringify([...channels].sort())
+   if(changed)return line('autoStatus','Đã lưu thư mục với lựa chọn trước đó. Bạn vừa đổi kênh, hãy bấm Lưu thư mục lần nữa.')
    if(folderEditing===id){closeFolderEdit();$('folderPath').focus()}
    line('autoStatus','Đã lưu thư mục. Thiết lập mới áp dụng cho video nhập từ bây giờ.')
   }
@@ -297,13 +305,13 @@
  async function addFolder(event){
   event.preventDefault()
   // Windows "Copy as path" wraps the path in quotes.
-  const path=$('folderPath').value.trim().replace(/^"(.*)"$/,'$1')
+  const typed=$('folderPath').value,path=typed.trim().replace(/^"(.*)"$/,'$1')
   if(!path)return line('autoError','Hãy nhập đường dẫn thư mục.')
   const channels=[...folderChecked]
   await act($('addFolder'),async()=>{
    const opt=await snapshot()
    apply(await api('watch',{action:'add',path,opt,channels}))
-   $('folderPath').value=''
+   if($('folderPath').value===typed)$('folderPath').value=''
    line('autoStatus','Đã thêm thư mục.')
   })
  }

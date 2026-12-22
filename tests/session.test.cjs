@@ -351,6 +351,38 @@ test('a save whose reply was lost is recognised instead of reported as a conflic
  assert.equal(await rename(tab,'Tiếp theo'),true)
 })
 
+test('recovery from a lost reply is only for our own save, not for equal content',async t=>{
+ const lost=server(t),mine=await open(lost)
+ mine.loseReply=true
+ await rename(mine,'A')
+ mine.down=true
+ for(let i=0;i<9;i++)await rename(mine,'E'+i)
+ mine.down=false
+ // The reply to the save that follows the recovery is lost as well.
+ const fetch=mine.context.fetch
+ let saves=0
+ mine.context.fetch=(url,options)=>{if(url.startsWith('save')&&++saves===2)mine.loseReply=true;return fetch(url,options)}
+ await rename(mine,'B')
+ assert.equal(await rename(mine,'C'),true)
+ assert.equal(lost.state('default').name,'C')
+ // Another tab ends on the same content as our save that never arrived.
+ const api=server(t),tab=await open(api)
+ tab.down=true
+ await rename(tab,'A')
+ tab.down=false
+ change(api,'Khác');change(api,'A')
+ assert.equal(await rename(tab,'B'),false)
+ assert.match(tab.label(),/Xung đột/)
+ assert.equal(api.state('default').name,'A')
+ // Our save arrived, then someone else changed the project.
+ const both=server(t),one=await open(both)
+ one.loseReply=true
+ await rename(one,'A')
+ await both.projects.change({action:'rename',id:'default',name:'Tên khác'})
+ assert.equal(await rename(one,'B'),false)
+ assert.equal(both.state('default').name,'Tên khác')
+})
+
 test('a full browser store does not break loading or saving, and is reported',async t=>{
  const api=server(t),local=new Store()
  local.full=true

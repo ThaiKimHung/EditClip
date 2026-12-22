@@ -308,3 +308,44 @@ test('an unreadable Watch.json is shown as an alert',async()=>{
  assert.equal(t.$('watchWarning').hidden,false)
  assert.match(t.notices.at(-1),/Watch\.json/)
 })
+
+test('changes made while a form is being saved are kept',async()=>{
+ const t=page({automation:{...automationWith(channel('c1','Một'),channel('c2','Hai')),watch:{warning:null,folders:[folder({channels:['c1']}),folder({id:'f2',path:'E:\\B',channels:[]})]}}})
+ await t.context.Automation.refresh()
+ let release
+ const send=t.context.api
+ t.context.api=async(...args)=>{if(args[1])await new Promise(ok=>{release=ok});return send(...args)}
+ const event={preventDefault(){}},edit=(list,i)=>t.$(list).all().filter(x=>x.textContent==='Sửa'&&x.tagName==='BUTTON')[i].onclick(null)
+ const box=i=>t.$('folderEditChannels').all().filter(x=>x.type==='checkbox')[i]
+ async function during(form,act){
+  release=null
+  const saving=t.$(form).onsubmit(event)
+  while(!release)await tick()
+  act();release();await saving
+ }
+ edit('folderList',0)
+ await during('folderEdit',()=>{box(1).checked=true;box(1).onchange()})
+ assert.equal(t.$('folderEdit').hidden,false)
+ assert.equal(box(1).checked,true)
+ assert.match(t.$('autoStatus').textContent,/lần nữa/)
+ await during('folderEdit',()=>edit('folderList',1))
+ assert.equal(t.$('folderEdit').hidden,false)
+ assert.match(t.$('folderEditTitle').textContent,/E:/)
+ await during('folderEdit',()=>{})
+ assert.equal(t.$('folderEdit').hidden,true)
+ edit('channelList',0)
+ await during('channelForm',()=>{edit('channelList',1);t.$('channelName').value='Đang sửa'})
+ assert.equal(t.$('channelForm').hidden,false)
+ assert.equal(t.$('channelName').value,'Đang sửa')
+ // A new channel that is edited further while it is created must be updated, not created twice.
+ t.$('newChannel').onclick(null)
+ t.$('channelName').value='Ba'
+ t.server.automation.channels.push(channel('c3','Ba'))
+ await during('channelForm',()=>{t.$('channelName').value='Ba sửa'})
+ await during('channelForm',()=>{})
+ assert.deepEqual(t.calls.filter(x=>x[0]==='channels').slice(-2).map(x=>[x[1].action,x[1].id]),[['create',undefined],['update','c3']])
+ assert.equal(t.$('channelForm').hidden,true)
+ t.$('folderPath').value='D:\\C'
+ await during('folderForm',()=>{t.$('folderPath').value='D:\\D'})
+ assert.equal(t.$('folderPath').value,'D:\\D')
+})

@@ -11,3 +11,10 @@ module.exports.write=function(file,data){
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,wait)
  }
 }
+// Moves a corrupt file out of the way without replacing an earlier one.
+module.exports.aside=function(file){
+ let bad=file+'.bad'
+ for(let i=2;fs.existsSync(bad);i++)bad=file+'.bad.'+i
+ fs.renameSync(file,bad)
+ return bad
+}

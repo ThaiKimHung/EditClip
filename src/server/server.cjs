@@ -4,7 +4,7 @@ let key='/',last=Date.now(),job={},origin
 let projects
 const history=require('./history.cjs')({home}),channels=require('./channels.cjs')({home})
 const automate=require('./automate.cjs')({channels,projects:()=>projects,media,probe,ff})
-let watch,closing=false
+let watch,closing=false,uploads=0
 const known=x=>{if(!x.ok)throw Error(x.error);return x}
 function log(row){
  const saved=history.record(row)
@@ -13,11 +13,11 @@ function log(row){
 // Jobs of several channels for one video look alike until they run, so name the channel up front.
 function named(status){
  const names=new Map(channels.list().channels.map(x=>[x.id,x.name]))
- return {...status,items:status.items.map(({channelId,...x})=>({...x,channel:channelId?names.get(channelId)||'Kênh đã xóa':null}))}
+ return {...status,items:status.items.map(({channelId,...x})=>({...x,channel:channelId?names.get(channelId)||(channels.locked()?'Không rõ':'Kênh đã xóa'):null}))}
 }
 function automation(){
  const {folders,warning}=watch.status(),alive=new Set(channels.list().channels.map(x=>x.id))
- return {...channels.list(),presets:automate.presets().map(({id,name,pid})=>({id,name,pid})),watch:{warning,folders:folders.map(({options,files,...f})=>({...f,error:f.error||(options.channels.some(id=>!alive.has(id))?'Có kênh đã bị xóa. Hãy chọn lại kênh cho thư mục này.':null),channels:options.channels,preset:options.opt.preset||'',total:files.length,
+ return {...channels.list(),presets:automate.presets().map(({id,name,pid})=>({id,name,pid})),watch:{warning,folders:folders.map(({options,files,...f})=>({...f,error:f.error||(!channels.locked()&&options.channels.some(id=>!alive.has(id))?'Có kênh đã bị xóa. Hãy chọn lại kênh cho thư mục này.':null),channels:options.channels,preset:options.opt.preset||'',total:files.length,
   files:files.sort((a,b)=>b.at-a.at).slice(0,50).map(({key,...x})=>x)}))}}
 }
 const resources=require('./resources.cjs')({home,busy:()=>!!job.busy||projects.busy()})
@@ -83,6 +83,7 @@ const server=http.createServer(async(req,res)=>{
  if(closing)throw Error('Dịch vụ đang tắt')
  if(path.startsWith('import/')){
  let ext=path.slice(7).toLowerCase(),id=uid()+'.'+ext,file=media(id)
+ uploads++
  try{
  await pipeline(req,fs.createWriteStream(file,{flags:'wx'}))
  if(ext==='cube'){
@@ -101,8 +102,11 @@ const server=http.createServer(async(req,res)=>{
  }
  return json({...m,id})
  }catch(e){fs.rmSync(file,{force:true});throw e}
+ finally{uploads--}
  }
  let body='';req.setEncoding('utf8');for await(const part of req){body+=part;if(body.length>50000000)throw Error('Dự án quá lớn')}
+ // The body may have taken longer to arrive than the service had left.
+ if(closing)throw Error('Dịch vụ đang tắt')
  if(path==='projects'){
  const spec=JSON.parse(body),result=await projects.change(spec)
  if(spec.action==='relink')watch.relink(spec.id,spec.source,spec.replacement)
@@ -123,7 +127,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='history')return json(known(history.clear(JSON.parse(body))))
  if(path==='save')return json(projects.save(pid,JSON.parse(body)))
  if(path==='shutdown'){
- if(job.busy||projects.busy())throw Error('Còn tác vụ đang chạy')
+ if(job.busy||projects.busy()||uploads)throw Error(uploads?'Đang nhập video. Hãy chờ nhập xong rồi tắt.':'Còn tác vụ đang chạy')
  // Imports restart from the source next time, so stop them instead of refusing.
  closing=true;watch.stop()
  for(let i=0;i<50&&automate.busy();i++)await new Promise(ok=>setTimeout(ok,100))
@@ -169,9 +173,9 @@ server.listen(testing?0:47831,'127.0.0.1',()=>{
  // A second launcher must not resume queues already owned by the running service.
  projects=require('./projects.cjs')({home,media,probe,active:()=>closing?'closing':job.busy?job.pid:null,plan:automate.plan,
   onRun:({run,job:jobId,channelId,...row})=>{
-   // A job that fails before its analysis has not resolved its channel yet.
+   // Use the current name so a renamed channel keeps one line, also for jobs that failed before resolving it.
    const channel=channels.list().channels.find(x=>x.id===channelId)
-   log({...row,runId:run,jobId,channel:row.channel||channel?.name||(channelId?'Kênh đã xóa':null),platform:row.platform||channel?.platform})
+   log({...row,runId:run,jobId,channel:channel?.name||row.channel||(channelId?(channels.locked()?'Không rõ':'Kênh đã xóa'):null),platform:row.platform||channel?.platform})
   }})
  watch=require('./watch.cjs')({home,ingest:automate.ingest})
  watch.start()

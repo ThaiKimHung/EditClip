@@ -49,6 +49,7 @@ module.exports=function({channels,projects,media,probe,ff}){
  }
  // Channels removed after the folder was added are skipped, so the others keep working.
  function remaining(list=[]){
+  if(list.length)channels.ready()
   const all=new Set(channels.list().channels.map(x=>x.id)),left=list.filter(id=>all.has(id))
   if(list.length&&!left.length)throw Error('Các kênh của thư mục này đã bị xóa. Hãy chọn lại kênh.')
   return left
@@ -65,7 +66,7 @@ module.exports=function({channels,projects,media,probe,ff}){
   projects().open(pid);remaining(options.channels)
   importing++
   try{
-   const before=fs.statSync(file),meta=await probe(file)
+   const before=fs.statSync(file),meta=await probe(file,job)
    if(!meta.video||meta.image)throw Error('Tệp không có hình')
    const ext=p.extname(name).slice(1).toLowerCase(),direct=['mp4','webm'].includes(ext)&&playable.includes(meta.codec)
    // Named after the content, so repeating an import after a crash reuses the same file and its caches.

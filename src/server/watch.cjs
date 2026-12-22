@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{randomUUID,createHash}=require('node:crypto')
-const {redact}=require('./history.cjs')
+const {redact}=require('./history.cjs'),{aside}=require('./store.cjs')
 // Checking the final extension also excludes .part, .crdownload, .tmp and .download files.
 const video=/\.(mp4|mov|webm|mkv)$/i
 const owned=process.platform==='win32'?/^(media|renders|projects|tmp-.*)$/i:/^(Media|Renders|Projects|tmp-.*)$/
@@ -15,6 +15,8 @@ function within(parent,child){
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const valid=f=>object(f)&&['id','path','pid'].every(k=>typeof f[k]==='string')&&typeof f.enabled==='boolean'&&
  object(f.options)&&object(f.files)&&Object.values(f.files).every(object)&&Array.isArray(f.imported)
+// The same content is imported again when the folder's channels or settings differ.
+const receipt=(key,options)=>key+':'+createHash('sha256').update(JSON.stringify(options)).digest('hex').slice(0,16)
 const same=(a,stat)=>a.size===stat.size&&a.mtime===stat.mtimeMs
 
 // ingest({file,name,pid,options,key,job}) is at-least-once: a crash after it resolves but before
@@ -38,8 +40,7 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
   state=saved
  }catch{
   try{
-   fs.renameSync(store,store+'.bad')
-   corrupt='Watch.json bị hỏng, đã giữ lại thành Watch.json.bad. Hãy thêm lại thư mục theo dõi.'
+   corrupt='Watch.json bị hỏng, đã giữ lại thành '+p.basename(aside(store))+'. Hãy thêm lại thư mục theo dõi.'
   }catch{locked=true;corrupt='Watch.json bị hỏng và không đổi tên được. Hãy đóng chương trình đang mở tệp rồi khởi động lại.'}
  }
  function save(){
@@ -135,6 +136,8 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
  function relink(pid,source,replacement){
   let touched=false
   for(const f of state.folders)if(f.pid===pid)for(const roll of f.options.opt?.rolls||[])if(roll.id===source){roll.id=replacement;touched=true}
+  // An import in progress queues its job later, so its copy of the settings needs the new file as well.
+  if(active?.pid===pid)for(const roll of active.options.opt?.rolls||[])if(roll.id===source)roll.id=replacement
   if(touched)save()
  }
  // Returns null when the folder stops being wanted partway through a large file.
@@ -168,15 +171,15 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
   }
   if(!wanted())return
   const {key}=seen,next={id:seen.id,size:seen.size,mtime:seen.mtime,key}
-  // Another folder with other channels or settings still needs its own jobs.
-  const wants=JSON.stringify(folder.options),job={}
-  if(record?.state==='done'&&record.key===key)next.state='done'
-  else if(state.folders.some(f=>f.pid===folder.pid&&f.imported.includes(key)&&(f===folder||JSON.stringify(f.options)===wants)))next.state='duplicate'
+  // Settings may be edited while the import runs, so remember what it was started with.
+  const options=structuredClone(folder.options),mark=receipt(key,options),job={}
+  if(record?.key===key&&['done','duplicate'].includes(record.state))next.state=record.state
+  else if(state.folders.some(f=>f.pid===folder.pid&&f.imported.includes(mark)))next.state='duplicate'
   else try{
-   active={id:folder.id,job}
-   const result=await ingest({file,name,pid:folder.pid,options:structuredClone(folder.options),key,job})
+   active={id:folder.id,pid:folder.pid,options,job}
+   const result=await ingest({file,name,pid:folder.pid,options,key,job})
    next.state=result?.duplicate?'duplicate':'done'
-   folder.imported.push(key)
+   folder.imported.push(mark)
   }catch(e){
    // The folder may already be enabled again by the time a cancelled import unwinds.
    if(!wanted()||job.cancel)return

@@ -159,6 +159,53 @@ test('a tool failure on a locked source carries a code; repeated content is repo
  assert.deepEqual(await t.automate.ingest(row),{duplicate:false})
  assert.deepEqual(await t.automate.ingest(row),{duplicate:true})
 })
+test('a locked channel list is retried by imports instead of looking like deleted channels',async()=>{
+ const t=setup(),id=t.channel({name:'A',platform:'tiktok'}),store=p.join(t.dir,'Channels.json'),read=fs.readFileSync,file=p.join(t.dir,'a.mp4')
+ fs.writeFileSync(file,'x')
+ const row={file,name:'a.mp4',pid:'x',options:{opt:{},channels:[id]},key:'a1'.repeat(32)}
+ fs.readFileSync=(name,...args)=>{if(name===store)throw Object.assign(Error('busy'),{code:'EBUSY'});return read(name,...args)}
+ let channels
+ try{
+  channels=createChannels({home:t.dir})
+  const locked=createAutomate({channels,projects:()=>({open(){}}),media,probe:null,ff:null})
+  await assert.rejects(locked.ingest(row),{code:'EBUSY'})
+ }finally{fs.readFileSync=read}
+ assert.equal(channels.get(id).name,'A')
+})
+test('a channel job that is only partly new is not reported as duplicate; a hung probe can be cancelled',async()=>{
+ const t=setup(),a=t.channel({name:'A',platform:'tiktok'}),b=t.channel({name:'B',platform:'reels'}),file=p.join(t.dir,'a.mp4')
+ fs.writeFileSync(file,'x')
+ const row=channels=>({file,name:'a.mp4',pid:'x',options:{opt:{},channels},key:'b2'.repeat(32)})
+ assert.deepEqual(await t.automate.ingest(row([a])),{duplicate:false})
+ assert.deepEqual(await t.automate.ingest(row([a,b])),{duplicate:false})
+ assert.deepEqual(await t.automate.ingest(row([a,b])),{duplicate:true})
+ assert.equal((await idle(t.queue)).length,2)
+ const job={},hung=createAutomate({channels:t.channels,projects:()=>({open(){}}),media,ff:null,probe:(name,j)=>new Promise((ok,no)=>{j.child={kill:()=>no(Error('Đã hủy'))}})})
+ const pending=hung.ingest({...row([]),job})
+ job.cancel=true;job.child.kill()
+ await assert.rejects(pending,/Đã hủy/)
+ assert.equal(hung.busy(),false)
+})
+test('a relink that cannot be saved leaves the queue as it was, and new preset ids never block startup',async()=>{
+ const base=fs.mkdtempSync(p.join(home,'relink-')),dir=p.join(base,'Projects'),old=randomUUID()+'.mp4',fresh=source(),copy=randomUUID()
+ fs.mkdirSync(dir)
+ const presets=[{id:'same',name:'P',options:{}}]
+ for(const id of ['default',copy]){
+  fs.writeFileSync(p.join(dir,id+'.json'),JSON.stringify({updated:1,archived:false,data:{_revision:1,name:id,assets:[{id:old,video:true,len:1}],clips:[]}}))
+  fs.writeFileSync(p.join(dir,id+'.queue.json'),JSON.stringify({paused:true,items:[{id:'j',name:'a',source:old,state:'queued',opt:{}}],presets}))
+ }
+ const rename=fs.renameSync,open=()=>require('../src/server/projects.cjs')({home:base,media,probe:async()=>({len:1,video:true}),active:()=>null})
+ const failing=(match,work)=>{
+  fs.renameSync=(from,to)=>{if(match(to))throw Object.assign(Error('đầy'),{code:'ENOSPC'});return rename(from,to)}
+  return Promise.resolve().then(work).finally(()=>{fs.renameSync=rename})
+ }
+ await failing(to=>to.endsWith('.queue.json'),()=>assert.equal(open().list().projects.length,2))
+ const projects=open()
+ await failing(to=>to.endsWith('default.json'),()=>assert.rejects(projects.change({action:'relink',id:'default',source:old,replacement:fresh}),/đầy/))
+ assert.equal(projects.queue('default').status().items[0].source,old)
+ await projects.change({action:'relink',id:'default',source:old,replacement:fresh})
+ assert.deepEqual(['default',copy].map(id=>projects.queue(id).status().items[0].source),[fresh,old])
+})
 test('resume keeps the options chosen before a restart even if the channel changed',async()=>{
  const t=setup(),id=t.channel({name:'A',platform:'tiktok',overrides:{seconds:33}}),file=p.join(t.dir,'r.json'),src=source()
  let first=true
@@ -191,6 +238,13 @@ test('server routes for channels, folders and history',async t=>{
  let db=await api('channels',{action:'create',name:'Kênh',platform:'reels'})
  const [channel]=db.channels
  await assert.rejects(api('channels',{action:'create',name:'X',platform:'reels'},'http://evil.test'),/403/)
+ const http=require('node:http'),port=new URL(url).port
+ const status=(method,headers)=>new Promise((ok,no)=>http.request({host:'127.0.0.1',port,method,path:'/'+(method==='GET'?'automation':'channels'),headers},res=>{res.resume();ok(res.statusCode)}).on('error',no).end(method==='GET'?undefined:'{}'))
+ assert.equal(await status('GET',{}),200)
+ assert.equal(await status('GET',{host:'evil.test'}),403)
+ assert.equal(await status('GET',{'sec-fetch-site':'cross-site'}),403)
+ assert.equal(await status('POST',{}),404)
+ for(const name of ['automation.js','automation.css'])assert.equal((await fetch(url+name)).status,200)
  await assert.rejects(api('watch',{action:'add',path:p.join(base,'Renders'),opt:{},channels:[]}),/dữ liệu của ứng dụng/)
  await assert.rejects(api('watch',{action:'add',path:input,opt:{},channels:['khong-co']}),/kênh/)
  db=await api('watch',{action:'add',path:input,opt:{preset:'P'},channels:[channel.id]})
@@ -220,8 +274,15 @@ test('server routes for channels, folders and history',async t=>{
  await api('run',{mode:'batch',clips:[],opt:{}})
  for(let i=0;i<100&&(await api('status')).busy;i++)await new Promise(ok=>setTimeout(ok,10))
  assert.deepEqual((await api('history')).summary.states,{done:0,skipped:0,cancelled:0,error:1})
- const closed=once(child,'close'),down=api('shutdown',{})
- await down
+ // An upload in progress refuses shutdown, and the app stays usable.
+ const upload=http.request({host:'127.0.0.1',port,method:'POST',path:'/import/mp4',headers:{origin:url.slice(0,-1)}}),answered=once(upload,'response')
+ upload.write('part')
+ while(!fs.readdirSync(p.join(base,'Media')).some(x=>x!==video))await new Promise(ok=>setTimeout(ok,5))
+ await assert.rejects(api('shutdown',{}),/Đang nhập video/)
+ upload.end();(await answered)[0].resume()
+ assert.equal((await api('queue')).items.length,1)
+ const closed=once(child,'close')
+ await api('shutdown',{})
  await assert.rejects(api('queue',{action:'add',inputs:[{id:video,name:'late'}],opt:{min:1}}))
  await closed
  assert.equal(JSON.parse(fs.readFileSync(p.join(base,'Projects','default.queue.json'))).items.length,1)
