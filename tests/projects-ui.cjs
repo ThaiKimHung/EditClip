@@ -1,11 +1,11 @@
 'use strict'
 // Version history and project templates in a real browser against the real service, on both pages.
-// LUMA_TEST_SHOT=<folder> also writes screenshots there.
+// LUMA_TEST_SHOTS=<folder> also writes screenshots there.
 const {tool}=require('../src/server/platform.cjs')
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const {spawn,execFileSync}=require('node:child_process')
 const root=path.resolve(__dirname,'..'),home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'luma-projects-'))
-const shots=process.env.LUMA_TEST_SHOT
+const shots=process.env.LUMA_TEST_SHOTS
 
 async function test(){
  const child=spawn(process.execPath,['src/server/server.cjs','--test'],{cwd:root,env:{...process.env,LUMACUT_TEST_HOME:home},windowsHide:true,stdio:['ignore','pipe','inherit']})

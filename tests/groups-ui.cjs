@@ -1,11 +1,11 @@
 'use strict'
 // Layer groups and adjustment layers in a real browser against the real service, with presses of human length.
-// LUMA_TEST_SHOT=<folder> also writes screenshots there.
+// LUMA_TEST_SHOTS=<folder> also writes screenshots there.
 const {tool}=require('../src/server/platform.cjs')
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const {spawn,execFileSync}=require('node:child_process')
 const root=path.resolve(__dirname,'..'),home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'luma-groups-'))
-const shots=process.env.LUMA_TEST_SHOT
+const shots=process.env.LUMA_TEST_SHOTS
 const mod=process.platform==='darwin'?'Meta':'Control'
 const near=(a,b,tolerance=.02,message='')=>assert.ok(Math.abs(a-b)<=tolerance,message+' expected '+b+', got '+a)
 
