@@ -445,6 +445,7 @@ async function test(){
   await page.waitForFunction(()=>document.querySelectorAll('.lt-block[data-kind="audio"]').length===2)
   row=(await rows()).at(-1)
   assert.equal(row.kind,'audio');assert.equal(row.at,1);assert.ok(row.duration>.4&&row.duration<4,'recorded '+row.duration)
+  assert.equal(row.lowersMusic,true,'a new recording lowers the music')
   await press(mod+'+z')
   // A take of known length ends up at the playhead.
   await page.evaluate(take=>window.VoiceRecorder={open({start,done}){const stop=start();setTimeout(()=>{stop();done(take)},150)}},{...music,id:music.id,name:'Thu âm thử'})
