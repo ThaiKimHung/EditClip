@@ -5,6 +5,7 @@
 .li-overlay>*{position:absolute;margin:0;max-width:none;max-height:none;transform-origin:center}
 .li-overlay>video,.li-overlay>img{height:auto;object-fit:contain}
 .li-overlay>canvas{height:auto}
+.li-overlay>.li-adjust{inset:0;width:100%;height:100%}
 .li-overlay>.li-text,.li-overlay>.li-subtitle{font:700 16px/1.15 Arial,sans-serif;white-space:pre;text-align:center;color:white;text-shadow:1px 1px 2px #000;letter-spacing:0;width:max-content}
 .li-overlay>.li-subtitle{background:#000a;padding:.12em .3em;border-radius:.1em}
 .li-inspector{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;background:#151922;color:#edf1fa;padding:0 14px 18px;scrollbar-gutter:stable;font:13px/1.4 'Segoe UI',sans-serif}

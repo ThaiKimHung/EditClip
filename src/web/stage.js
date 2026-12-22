@@ -26,7 +26,9 @@
    const a=frame.getBoundingClientRect(),b=layer.getBoundingClientRect()
    return {x:a.left-b.left,y:a.top-b.top,w:frame.clientWidth,h:frame.clientHeight}
   }
-  const visible=(l,time)=>l.kind!=='audio'&&!l.hidden&&time>=l.at&&time<l.at+l.duration
+  // Sound has no place on the picture, and an adjustment layer always covers all of it.
+  const positioned=l=>l.kind!=='audio'&&l.kind!=='adjust'
+  const visible=(l,time)=>positioned(l)&&!l.hidden&&time>=l.at&&time<l.at+l.duration
   // Where a layer is drawn. The preview gives layer i the z-index i+1.
   function place(l,index,time,f){
    const node=[...overlay.children].find(x=>x.style.zIndex===String(index+1))
@@ -105,6 +107,28 @@
    else Object.assign(row,values)
   }
   const current=(l,time)=>pose(l,clamp(time-l.at,0,l.duration))
+  // What a move takes along: the selected layers on screen, and every member of a selected group, so that the
+  // group keeps its shape. Locked layers stay.
+  function movers(layers,selection,time){
+   const teams=Edits.groups(layers)
+   return layers.filter(l=>selection.has(l.uid)&&!l.locked&&positioned(l)&&(visible(l,time)||teams.has(l.group)))
+  }
+  // Keeps a moving group inside the picture as a whole, instead of squeezing its members against the edge.
+  function within(group,prop,delta,time){
+   if(group.length<2||!group.some(l=>l.group))return delta
+   const at=group.flatMap(l=>visible(l,time)||!l.keys?.length?[current(l,time)[prop]]:l.keys.map(k=>k[prop]??.5))
+   return clamp(delta,Math.min(0,-Math.min(...at)),Math.max(0,1-Math.max(...at)))
+  }
+  // A layer on screen moves at the playhead, like one moved alone. One that is not on screen moves as a whole.
+  function shift(row,dx,dy,time){
+   const move=(value,delta)=>clamp(value+delta,0,1)
+   if(visible(row,time)){
+    const p=current(row,time)
+    apply(row,{x:move(p.x,dx),y:move(p.y,dy)},time)
+   }else for(const at of [row,...row.keys||[]]){
+    at.x=move(at.x??.5,dx);at.y=move(at.y??.5,dy)
+   }
+  }
   // The centre or an edge of the box sticks to the centre or an edge of the picture.
   function magnet(value,half,size){
    let best=6/size,result=value,line
@@ -130,10 +154,12 @@
     if(toggle){ctx.select(target.l.uid,'toggle');return}
     ctx.select(target.l.uid,ctx.get().selection.has(target.l.uid)?'keep':undefined)
    }
-   if(!target||target.l.locked)return
+   if(!target)return
+   // Nothing can be dragged, but Alt still picks this member alone.
+   if(target.l.locked){if(e.altKey&&!handle)ctx.select(target.l.uid,'single');return}
    const {layers,selection}=ctx.get()
-   const group=handle?[target.l]:layers.filter(l=>selection.has(l.uid)&&!l.locked&&visible(l,time))
-   drag={handle,target,group,time,f,px,py,values:null}
+   const group=handle?[target.l]:movers(layers,selection,time)
+   drag={handle,target,group,time,f,px,py,alone:e.altKey,write:null}
    layer.setPointerCapture(e.pointerId)
   }
   layer.onpointermove=e=>{
@@ -145,18 +171,20 @@
    }
    const {handle,target,group,time,f,px,py}=drag
    const origin=layer.getBoundingClientRect(),x=e.clientX-origin.left,y=e.clientY-origin.top
-   if(!drag.values&&Math.hypot(x-px,y-py)<3)return
+   if(!drag.write&&Math.hypot(x-px,y-py)<3)return
    const start=current(target.l,time)
-   let values
+   let write
    if(handle==='scale'){
     const ratio=Math.hypot(x-target.x,y-target.y)/Math.max(1,Math.hypot(px-target.x,py-target.y))
-    values=new Map([[target.l.uid,{scale:clamp(start.scale*ratio,...limits(target.l))}]])
+    const scale=clamp(start.scale*ratio,...limits(target.l))
+    write=row=>apply(row,{scale},time)
    }else if(handle==='turn'){
     let angle=start.rotation+(Math.atan2(y-target.y,x-target.x)-Math.atan2(py-target.y,px-target.x))*180/Math.PI
     angle=((angle+540)%360)-180
     if(e.shiftKey)angle=Math.round(angle/15)*15
     else if(Math.abs(angle-Math.round(angle/90)*90)<3)angle=Math.round(angle/90)*90
-    values=new Map([[target.l.uid,{rotation:clamp(angle,-360,360)}]])
+    const rotation=clamp(angle,-360,360)
+    write=row=>apply(row,{rotation},time)
    }else{
     let dx=(x-px)/f.w,dy=(y-py)/f.h,lineX,lineY
     if(!e.altKey){
@@ -168,26 +196,28 @@
      ;[to,lineY]=magnet(start.y+dy,halfH,f.h);dy=to-start.y
     }
     lines(lineX,lineY)
-    values=new Map(group.map(l=>{const p=current(l,time);return [l.uid,{x:clamp(p.x+dx,0,1),y:clamp(p.y+dy,0,1)}]}))
+    const byX=within(group,'x',dx,time),byY=within(group,'y',dy,time)
+    write=row=>shift(row,byX,byY,time)
    }
-   drag.values=values
+   drag.write=write
    ctx.preview(new Map(group.map(l=>{
     const draft=structuredClone(l)
-    apply(draft,values.get(l.uid),time)
+    write(draft)
     return [l.uid,draft]
    })))
   }
   function finish(commit){
    if(!drag)return
-   const {values,time,handle,target}=drag
+   const {write,group,handle,target,alone}=drag
    drag=null
    lines()
    ctx.preview(null)
-   // A plain click on one of several selected layers selects just that one.
-   if(commit&&!values&&!handle)ctx.select(target.l.uid)
-   if(commit&&values)ctx.change(rows=>{
-    for(const row of rows)if(values.has(row.uid)&&!row.locked)apply(row,values.get(row.uid),time)
-   })
+   // A plain click on one of several selected layers selects just that one, with its group. With Alt, it alone.
+   if(commit&&!write&&!handle)ctx.select(target.l.uid,alone?'single':undefined)
+   if(commit&&write){
+    const uids=new Set(group.map(l=>l.uid))
+    ctx.change(rows=>{for(const row of rows)if(uids.has(row.uid)&&!row.locked)write(row)})
+   }
   }
   layer.onpointerup=()=>finish(true)
   layer.onpointercancel=layer.onlostpointercapture=()=>finish(false)
@@ -223,18 +253,18 @@
   layer.ondblclick=e=>{
    if(editor)return
    const origin=layer.getBoundingClientRect(),box=hit(e.clientX-origin.left,e.clientY-origin.top)
-   if(box&&textLayer(box.l)&&!box.l.locked)type(box)
+   if(!box)return
+   ctx.select(box.l.uid,'single')
+   if(textLayer(box.l)&&!box.l.locked)type(box)
   }
   // Arrow keys. Returns false when nothing on the picture can move, so the keys keep their other meaning.
   function nudge(dx,dy){
    const {layers,selection,time}=ctx.get()
-   const uids=layers.filter(l=>selection.has(l.uid)&&!l.locked&&visible(l,time)).map(l=>l.uid)
-   if(!uids.length)return false
+   const group=movers(layers,selection,time),uids=group.map(l=>l.uid)
+   if(!group.some(l=>visible(l,time)))return false
+   const byX=within(group,'x',dx,time),byY=within(group,'y',dy,time)
    ctx.change(rows=>{
-    for(const row of rows)if(uids.includes(row.uid)){
-     const p=current(row,time)
-     apply(row,{x:clamp(p.x+dx,0,1),y:clamp(p.y+dy,0,1)},time)
-    }
+    for(const row of rows)if(uids.includes(row.uid))shift(row,byX,byY,time)
    },'nudge:'+uids)
   }
   new ResizeObserver(tick).observe(frame)

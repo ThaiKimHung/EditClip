@@ -1,0 +1,124 @@
+'use strict'
+// Adjustment layers rendered with real FFmpeg: what changes, when, how strongly, and what stays untouched.
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
+const {randomUUID}=require('node:crypto')
+const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-adjust-'))
+const {media,ff}=require('../src/server/engine.cjs')
+const composite=require('../src/server/composite.cjs')
+const Look=require('../src/shared/look.js'),Track=require('../src/shared/track.js')
+test.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
+const W=320,H=180,FPS=30
+const files={}
+test.before(async()=>{
+ files.red=randomUUID()+'.png';files.green=randomUUID()+'.png'
+ await ff(['-f','lavfi','-i','color=red:s=100x100','-frames:v','1',media(files.red)])
+ await ff(['-f','lavfi','-i','color=0x00ff00:s=100x100','-vf','drawbox=x=25:y=25:w=50:h=50:color=white:t=fill','-frames:v','1',media(files.green)])
+ files.invert=randomUUID()+'.cube'
+ let cube='LUT_3D_SIZE 2\n'
+ for(const b of [0,1])for(const g of [0,1])for(const r of [0,1])cube+=(1-r)+' '+(1-g)+' '+(1-b)+'\n'
+ fs.writeFileSync(media(files.invert),cube)
+})
+const probe=async f=>({len:5,a:false,video:true,image:/\.png$/.test(f)})
+// A picture with detail everywhere, so that a shift of colour, brightness or position shows.
+const busy='testsrc2'
+async function render(layers,{total=2,source=busy}={}){
+ const dir=fs.mkdtempSync(path.join(home,'job-'))
+ await ff(['-f','lavfi','-i',source+(source.includes('=')?':':'=')+'s='+W+'x'+H+':r='+FPS+':d='+total,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(total),'-c:v','libx264','-qp','0','-pix_fmt','yuv420p','-c:a','aac','base.mp4'],dir)
+ // Lossless, so that frames of two renders can be compared exactly.
+ await composite({layers,w:W,h:H,fps:FPS,total,dir,j:{gpu:false},ff,media,probe,choice:{cpu:['-c:v','libx264','-qp','0'],audio:'160k',tag:[]}})
+ return async time=>{
+  await ff(['-ss',String(time),'-i','done.mp4','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','frame.raw'],dir)
+  const data=fs.readFileSync(path.join(dir,'frame.raw'))
+  const at=(x,y)=>[...data.subarray((y*W+x)*3,(y*W+x)*3+3)]
+  at.data=data
+  at.mean=()=>data.reduce((n,x)=>n+x,0)/data.length
+  return at
+ }
+}
+const difference=(a,b)=>a.data.reduce((n,x,i)=>Math.max(n,Math.abs(x-b.data[i])),0)
+const close=(a,b,tolerance=8)=>a.every((v,i)=>Math.abs(v-b[i])<=tolerance)
+const adjust=extra=>({kind:'adjust',at:.5,duration:1,opacity:1,keys:[],fx:'',brightness:0,contrast:1,saturation:1,...extra})
+const picture=extra=>({kind:'image',id:files.red,at:0,duration:2,scale:.25,x:.5,y:.5,...extra})
+
+test('an adjustment layer changes only its own time and nothing outside it',async()=>{
+ const plain=await render([picture()])
+ const layered=await render([picture(),adjust({brightness:.3,saturation:0,temperature:.6,hue:40,blur:.3,vignette:.7,sharpen:.4})])
+ for(const t of [0,.25,.45,1.55,1.9])assert.equal(difference(await plain(t),await layered(t)),0,'untouched at '+t)
+ for(const t of [.5,1,1.45])assert.ok(difference(await plain(t),await layered(t))>40,'changed at '+t)
+})
+
+test('a neutral or switched-off layer leaves the picture as it was',async()=>{
+ const plain=await render([])
+ for(const layer of [adjust(),adjust({brightness:.5,opacity:0}),adjust({hidden:false,fx:'no-such-preset'})])
+  assert.equal(difference(await plain(1),await (await render([layer]))(1)),0)
+})
+
+test('strength blends between the original and the filtered picture, also over time',async()=>{
+ const source='color=c=0x606060',full=adjust({at:0,duration:2,brightness:.4})
+ const plain=(await (await render([],{source}))(1))(160,90),bright=(await (await render([full],{source}))(1))(160,90)
+ assert.ok(bright[0]-plain[0]>60)
+ const half=(await (await render([{...full,opacity:.5}],{source}))(1))(160,90)
+ assert.ok(close(half,plain.map((v,i)=>(v+bright[i])/2),3),[plain,half,bright].join(' / '))
+ const faded=await render([{...full,animIn:{type:'fade',duration:1},animOut:{type:'fade',duration:.5}}],{source})
+ const at=async t=>(await faded(t))(160,90)[0]
+ const [a,b,c,d]=[await at(0),await at(.5),await at(1.2),await at(1.75)]
+ assert.ok(Math.abs(a-plain[0])<=3,'starts at the original '+a)
+ assert.ok(Math.abs(b-(plain[0]+bright[0])/2)<=6,'half way '+b)
+ assert.ok(Math.abs(c-bright[0])<=3,'full '+c)
+ assert.ok(Math.abs(d-(plain[0]+bright[0])/2)<=8,'fading out '+d)
+ const keyed=await render([{...full,keys:[{t:0,opacity:0},{t:2,opacity:1}]}],{source})
+ const mid=(await keyed(1))(160,90)[0]
+ assert.ok(Math.abs(mid-(plain[0]+bright[0])/2)<=5,'keyed '+mid)
+})
+
+test('only what lies below changes, with blend modes, masks, chroma key, animation and several adjustments',async()=>{
+ const below=picture({scale:.3,x:.2,mask:{type:'circle',w:1,h:1}})
+ const above=picture({scale:.2,x:.8})
+ const mono=adjust({at:0,duration:2,saturation:0})
+ const read=await render([below,mono,above])
+ const at=await read(1)
+ const left=at(64,90),right=at(256,90)
+ assert.ok(Math.abs(left[0]-left[1])<=4&&Math.abs(left[1]-left[2])<=4,'below turned grey '+left)
+ assert.ok(right[0]>200&&right[1]<60,'above stays red '+right)
+ // As the lowest layer it touches only the main video; as the top one it touches everything.
+ const lowest=(await (await render([mono,below,above]))(1))(64,90)
+ assert.ok(lowest[0]>200&&lowest[1]<60,'lowest '+lowest)
+ const top=(await (await render([below,above,mono]))(1))(256,90)
+ assert.ok(Math.abs(top[0]-top[2])<=4,'top '+top)
+ // Two stacked layers apply one after the other.
+ const source='color=c=0x606060'
+ const once=(await (await render([adjust({brightness:.15})],{source}))(1))(160,90)[0]
+ const twice=(await (await render([adjust({brightness:.15}),adjust({brightness:.15})],{source}))(1))(160,90)[0]
+ const none=(await (await render([],{source}))(1))(160,90)[0]
+ assert.ok(twice-once>.8*(once-none),[none,once,twice].join())
+ // A blend mode below and above it, a chroma key and an animated layer all survive the splitting.
+ const mix=[picture({blend:'screen',scale:.3,x:.3}),adjust({at:.5,duration:1,fx:'mono'}),
+  {kind:'image',id:files.green,at:0,duration:2,scale:.3,x:.7,chroma:{color:'#00ff00'},keys:[{t:0,x:.7,y:.5,scale:.3},{t:2,x:.7,y:.5,scale:.5,rotation:90}]},
+  adjust({at:0,duration:2,brightness:.1}),picture({blend:'multiply',scale:.2,x:.5})]
+ const out=await render(mix),frame=await out(1)
+ assert.equal(frame.data.length,W*H*3)
+ assert.ok(frame(224,90).every(v=>v>200),'keyed picture above the first adjustment keeps its white block '+frame(224,90))
+ assert.ok(difference(await (await render(mix.filter(l=>l.fx!=='mono')))(.2),await out(.2))===0,'the mono layer is off before .5')
+})
+
+test('a LUT file and a preset apply to everything below',async()=>{
+ const source='color=c=0x202020'
+ const inverted=(await (await render([adjust({at:0,duration:2,lut:files.invert})],{source}))(1))(10,10)
+ assert.ok(inverted[0]>200,'inverted '+inverted)
+ await assert.rejects(render([adjust({lut:'x.png'})]),/LUT/)
+})
+
+test('the preview matrices give the same colours as the export',async()=>{
+ const layer=adjust({at:0,duration:2,brightness:.12,contrast:1.25,saturation:.6,temperature:.5,hue:35})
+ const steps=Look.matrices(layer)
+ assert.equal(steps.length,3)
+ for(const colour of [[180,90,60],[60,140,170],[128,128,128]]){
+  const source='color=c=0x'+colour.map(v=>v.toString(16).padStart(2,'0')).join('')
+  const original=(await (await render([],{source}))(1))(9,9)
+  const exported=(await (await render([layer],{source}))(1))(9,9)
+  const expected=steps.reduce((c,m)=>[0,1,2].map(r=>Math.max(0,Math.min(255,m[r][0]*c[0]+m[r][1]*c[1]+m[r][2]*c[2]+m[r][4]*255))),original)
+  assert.ok(close(exported,expected,9),colour+': export '+exported+', preview '+expected.map(Math.round))
+ }
+ assert.equal(Track.matrix({brightness:0,contrast:1,saturation:1,temperature:0}).length,4)
+ assert.deepEqual(Look.matrices(adjust()),[])
+})

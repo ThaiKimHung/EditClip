@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path')
 const {num}=require('../shared/motion.js')
 const exporter=require('./export.cjs')
-const text=require('./layers/text.cjs'),visual=require('./layers/visual.cjs'),sound=require('./layers/sound.cjs')
+const text=require('./layers/text.cjs'),visual=require('./layers/visual.cjs'),sound=require('./layers/sound.cjs'),adjust=require('./layers/adjust.cjs')
 // The size the filters receive. Phone videos and photos may carry a note to turn them, which decoding applies
 // and probe does not report, so one decoded frame is asked.
 async function decoded(file,{ff,dir,j}){
@@ -19,6 +19,8 @@ module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,pro
  j.status='Ghép các lớp hình, chữ và âm thanh'
  for(const [i,l] of layers.entries()){
   const at=num(l.at,0,total),d=num(l.duration,.001,total-at),speed=num(l.speed,.25,4,1)
+  // No media of its own: it filters what has been drawn up to here.
+  if(l.kind==='adjust'){video=adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph});continue}
   const image=l.kind==='image'
   let src,scale
   if(['text','subtitle'].includes(l.kind))({src,scale}=await text({l,i,d,w,h,fps,dir,j,ff}))

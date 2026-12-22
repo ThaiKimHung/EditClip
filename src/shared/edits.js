@@ -12,6 +12,41 @@ const Sound=()=>node?require('./sound.js'):window.Sound
  // Actions at the playhead apply to the selected layers, or to every layer under it when nothing is selected.
  const targets=(layers,uids,t)=>layers.filter(l=>!l.locked&&(!uids.size||uids.has(l.uid))&&t>l.at+.001&&t<end(l)-.001)
 
+ // Layer groups. `group` is an id shared by at least two layers; a group of one is no group.
+ const groupOf=l=>typeof l?.group==='string'&&/^[\w-]{1,40}$/.test(l.group)?l.group:''
+ // The groups of a project: id to the uids of its members, in layer order.
+ function groups(layers){
+  const all=new Map()
+  for(const l of layers){const id=groupOf(l);if(id)all.set(id,[...all.get(id)||[],l.uid])}
+  for(const [id,uids] of all)if(uids.length<2)all.delete(id)
+  return all
+ }
+ const members=(layers,uid)=>groups(layers).get(groupOf(layers.find(l=>l.uid===uid)))||[uid]
+ // The uids together with everything that is grouped with one of them.
+ const expand=(layers,uids)=>new Set([...uids].flatMap(uid=>members(layers,uid)))
+ const ungrouped=l=>{const {group,...rest}=l;return rest}
+ function tidy(layers){
+  const all=groups(layers)
+  return layers.map(l=>'group' in l&&!all.has(groupOf(l))?ungrouped(l):l)
+ }
+ // Puts the unlocked layers among `uids` into one new group. Returns `layers` itself when that changes nothing.
+ function group(layers,uids,newId){
+  const picked=new Set(layers.filter(l=>uids.has(l.uid)&&!l.locked).map(l=>l.uid))
+  if(picked.size<2)return layers
+  const now=[...groups(layers).values()]
+  if(now.some(m=>m.length===picked.size&&m.every(uid=>picked.has(uid))))return layers
+  const id=newId()
+  return tidy(layers.map(l=>picked.has(l.uid)?{...l,group:id}:l))
+ }
+ function ungroup(layers,uids){
+  const hit=new Set(layers.filter(l=>uids.has(l.uid)&&!l.locked&&groupOf(l)).map(l=>l.uid))
+  return hit.size?tidy(layers.map(l=>hit.has(l.uid)?ungrouped(l):l)):layers
+ }
+ // Copies of several members are a new group of their own; a lone copy belongs to none.
+ function regroup(copies,newId){
+  const old=groups(copies),ids=new Map([...old.keys()].map(id=>[id,newId()]))
+  return copies.map(l=>ids.has(l.group)?{...l,group:ids.get(l.group)}:'group' in l?ungrouped(l):l)
+ }
  function union(spans){
   const out=[]
   for(const [a,b] of [...spans].sort((x,y)=>x[0]-y[0])){
@@ -41,8 +76,10 @@ const Sound=()=>node?require('./sound.js'):window.Sound
  function remove(layers,uids,ripple){
   const gone=l=>uids.has(l.uid)&&!l.locked
   const rest=layers.filter(l=>!gone(l))
-  return ripple?close(rest,layers.filter(gone).map(l=>({kind:l.kind,from:l.at,to:end(l)}))):rest
+  return tidy(ripple?close(rest,layers.filter(gone).map(l=>({kind:l.kind,from:l.at,to:end(l)}))):rest)
  }
+ // A group that is split as a whole becomes two: everything of it after t forms a new group. When only some
+ // members are selected, both pieces stay in the group.
  function split(layers,uids,t,newId){
   const hit=new Set(targets(layers,uids,t).filter(l=>t-l.at>=SHORT&&end(l)-t>=SHORT)),made=[]
   const out=layers.flatMap(l=>{
@@ -52,7 +89,14 @@ const Sound=()=>node?require('./sound.js'):window.Sound
    made.push(right.uid)
    return [left,right]
   })
-  return {layers:out,made}
+  for(const uidsOf of groups(layers).values()){
+   const whole=layers.filter(l=>uidsOf.includes(l.uid))
+   if(!whole.some(l=>hit.has(l))||uids.size&&!uidsOf.every(uid=>uids.has(uid)))continue
+   const id=newId()
+   for(const l of whole)if(!hit.has(l)&&!l.locked&&l.at>=t-.001)out[out.indexOf(l)]={...l,group:id}
+   for(const l of out)if(made.includes(l.uid)&&l.group===groupOf(whole[0]))l.group=id
+  }
+  return {layers:tidy(out),made}
  }
  // side 'left' removes what is before the playhead, 'right' what is after it.
  function trim(layers,uids,t,side,ripple){
@@ -72,15 +116,15 @@ const Sound=()=>node?require('./sound.js'):window.Sound
  const fit=(l,span)=>l.at>span-SHORT+1e-6?null:end(l)>span+1e-6?slice(l,0,span-l.at):l
  function paste(items,t,span,newId){
   const base=Math.min(...items.map(l=>l.at))
-  return items.map(l=>fit({...structuredClone(l),uid:newId(),locked:false,at:t+l.at-base},span)).filter(Boolean)
+  return regroup(items.map(l=>fit({...structuredClone(l),uid:newId(),locked:false,at:t+l.at-base},span)).filter(Boolean),newId)
  }
  function duplicate(layers,uids,span,newId){
-  const made=layers.filter(l=>uids.has(l.uid)).map(l=>fit({...structuredClone(l),uid:newId(),locked:false},span)).filter(Boolean)
+  const made=regroup(layers.filter(l=>uids.has(l.uid)).map(l=>fit({...structuredClone(l),uid:newId(),locked:false},span)).filter(Boolean),newId)
   return {layers:[...layers,...made],made:made.map(l=>l.uid)}
  }
  // Fields that say what a layer is and when it plays. Everything else is its look, so new fields are copied too.
- const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words']
- const family=l=>l.kind==='text'||l.kind==='subtitle'?'text':l.kind==='audio'?'sound':'picture'
+ const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words','group']
+ const family=l=>l.kind==='text'||l.kind==='subtitle'?'text':l.kind==='audio'?'sound':l.kind==='adjust'?'adjust':'picture'
  function pasteLook(layers,uids,source){
   return layers.map(l=>{
    if(!uids.has(l.uid)||l.locked||family(l)!==family(source))return l
@@ -182,6 +226,6 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   }
   return {layers:layers.map(l=>placed.get(l)||l),count:placed.size}
  }
- const api={targets,close,remove,split,trim,move,fit,paste,duplicate,pasteLook,family,resize,replaceSource,ownSource,freeze,beatTimes,beatPoints,beatLayout,cleanMarkers,toggleMarker,nextMarker,sourceAt}
+ const api={groups,members,expand,tidy,group,ungroup,targets,close,remove,split,trim,move,fit,paste,duplicate,pasteLook,family,resize,replaceSource,ownSource,freeze,beatTimes,beatPoints,beatLayout,cleanMarkers,toggleMarker,nextMarker,sourceAt}
  if(node)module.exports=api;else window.Edits=api
 })()

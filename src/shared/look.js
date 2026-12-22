@@ -332,6 +332,66 @@
   holder.args={l,s,p,box}
   render(node)
  }
- const api={presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
+ // ---- Adjustment layers ----
+ // The colour steps of src/server/layers/adjust.cjs, in its order, as 4x5 SVG colour matrices. LUTs are left out.
+ function matrices(l){
+  const track=typeof module!=='undefined'?require('./track.js'):window.Track
+  const s=spec(l),look=preset(l.fx),steps=[],neutral={brightness:0,contrast:1,saturation:1,temperature:0}
+  const tone=values=>{
+   const a={...neutral,...values}
+   if(Object.keys(neutral).every(k=>a[k]===neutral[k]))return
+   // The eq filter counts brightness in whole levels and truncates on the way, as level() does.
+   const eq=a.brightness!==0||a.contrast!==1||a.saturation!==1
+   if(eq)a.brightness=(Math.floor(Math.trunc(100*Math.fround(a.brightness)+100)*511/200)-256)/255
+   steps.push(track.matrix(a))
+  }
+  const rgb=rows=>rows.map(r=>[...r,0,0]).concat([[0,0,0,1,0]])
+  if(look.mix)steps.push(rgb([0,3,6].map(i=>look.mix.slice(i,i+3))))
+  if(l.fx==='mono')tone({saturation:0})
+  if(l.fx==='bold')tone({saturation:1.35,contrast:1.1})
+  if(look.eq)tone(look.eq)
+  tone({brightness:num(l.brightness,-1,1,0),contrast:num(l.contrast,0,2,1),saturation:num(l.saturation,0,2,1)})
+  tone({temperature:s.temperature})
+  if(s.hue){
+   // Turns the two colour differences and leaves the brightness, like the hue filter.
+   const cos=Math.cos(s.hue*Math.PI/180),sin=Math.sin(s.hue*Math.PI/180)
+   const u=[-.168736,-.331264,.5],v=[.5,-.418688,-.081312],y=[.299,.587,.114]
+   const U=u.map((x,i)=>cos*x-sin*v[i]),V=u.map((x,i)=>sin*x+cos*v[i])
+   steps.push(rgb([[0,1.402],[-.344136,-.714136],[1.772,0]].map(([a,b])=>y.map((x,i)=>x+a*U[i]+b*V[i]))))
+  }
+  return steps
+ }
+ const svg=(parent,tag,values)=>{
+  const node=document.createElementNS('http://www.w3.org/2000/svg',tag)
+  for(const [key,value] of Object.entries(values))node.setAttribute(key,value)
+  parent.append(node)
+  return node
+ }
+ let filters=0
+ // The preview of an adjustment layer: an element over the frame that filters what lies behind it. p is the
+ // animated pose, whose opacity is the strength, and box the preview size in pixels.
+ function backdrop(node,l,p,box){
+  const s=spec(l),steps=matrices(l),key=JSON.stringify([steps,s.sharpen])
+  if(node.adjust?.key!==key){
+   const id=node.adjust?.id||'adjust'+ ++filters
+   node.replaceChildren()
+   const holder=svg(node,'svg',{width:0,height:0,'aria-hidden':'true'})
+   const filter=name=>svg(holder,'filter',{id:id+name,'color-interpolation-filters':'sRGB',x:'0',y:'0',width:'100%',height:'100%'})
+   if(steps.length){
+    const colour=filter('c')
+    for(const step of steps)svg(colour,'feColorMatrix',{values:step.flat().join(' ')})
+   }
+   const a=s.sharpen
+   if(a)svg(filter('s'),'feConvolveMatrix',{order:3,kernelMatrix:[0,-a,0,-a,1+4*a,-a,0,-a,0].join(' '),preserveAlpha:'true',edgeMode:'duplicate'})
+   node.adjust={id,key,colour:steps.length?'url(#'+id+'c)':'',sharpen:a?'url(#'+id+'s)':''}
+  }
+  const sigma=s.blur*box.width*.03
+  put(node,'backdropFilter',[l.fx==='warm'?preset(l.fx).css:'',node.adjust.colour,sigma>.05?'blur('+sigma.toFixed(2)+'px)':'',node.adjust.sharpen].filter(Boolean).join(' '))
+  // Black laid over the filtered picture with the strength of the vignette, which reaches the corners at 100 %.
+  const stops=Array.from({length:11},(x,i)=>{const u=i/10;return 'rgba(0,0,0,'+(s.vignette*u*u*(3-2*u)).toFixed(4)+') '+(30+70*u)+'%'})
+  put(node,'backgroundImage',s.vignette?'radial-gradient(ellipse farthest-corner,'+stops.join(',')+')':'')
+  put(node,'opacity',p.opacity)
+ }
+ const api={matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
  if(typeof module!=='undefined')module.exports=api;else window.Look=api
 })()

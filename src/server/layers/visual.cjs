@@ -121,6 +121,21 @@ function shape(src,i,s,width,graph,view){
  }
  return chain
 }
+// The colour filters of a layer, in the order they apply. Adjustment layers use them too.
+function colours({l,i,s,dir,media}){
+ const brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)
+ const list=[],preset=Look.preset(l.fx).ff
+ if(preset)list.push(preset)
+ if(brightness||contrast!==1||saturation!==1)list.push('eq=brightness='+brightness+':contrast='+contrast+':saturation='+saturation)
+ if(l.lut){
+  if(!/\.cube$/i.test(l.lut))throw Error('Cần tệp LUT .cube')
+  fs.copyFileSync(media(l.lut),path.join(dir,'grade'+i+'.cube'))
+  list.push('lut3d=file=grade'+i+'.cube')
+ }
+ if(s.temperature)list.push('colorchannelmixer=rr='+(1+.25*s.temperature).toFixed(4)+':bb='+(1-.25*s.temperature).toFixed(4))
+ if(s.hue)list.push('hue=h='+s.hue)
+ return list
+}
 // Scales and grades an image or video input. Pushes helper lines to graph and returns the open chain.
 function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
  const fit=size&&bound(l,size,w,h,d,fps),cut=fit?.cut,shrink=fit?.shrink
@@ -136,17 +151,7 @@ function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
  const width=shrink?shrink.w:even(scale.value*w)
  if(s.flipX)src+=',hflip'
  if(s.flipY)src+=',vflip'
- const brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)
- const grading=[],preset=Look.preset(l.fx).ff
- if(preset)grading.push(preset)
- if(brightness||contrast!==1||saturation!==1)grading.push('eq=brightness='+brightness+':contrast='+contrast+':saturation='+saturation)
- if(l.lut){
-  if(!/\.cube$/i.test(l.lut))throw Error('Cần tệp LUT .cube')
-  fs.copyFileSync(media(l.lut),path.join(dir,'grade'+i+'.cube'))
-  grading.push('lut3d=file=grade'+i+'.cube')
- }
- if(s.temperature)grading.push('colorchannelmixer=rr='+(1+.25*s.temperature).toFixed(4)+':bb='+(1-.25*s.temperature).toFixed(4))
- if(s.hue)grading.push('hue=h='+s.hue)
+ const grading=colours({l,i,s,dir,media})
  if(grading.length){
   if(!image&&!l.alpha&&!s.chroma)src+=','+grading.join(',')
   else{
@@ -222,4 +227,4 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output
 }
-module.exports={picture,place,huge,limits}
+module.exports={picture,place,huge,limits,colours,shape}

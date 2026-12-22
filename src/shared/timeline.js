@@ -38,7 +38,7 @@ function compatible(a,b){
  const slid=a.transition==='slide'&&!b.transition
  if(media(a)&&(!!a.reverse!==!!b.reverse||(a.speed||1)!==(b.speed||1)||Math.abs(sourceAt(a,a.duration)-sourceAt(b,0))>.001))return false
  for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
-  if(['uid','at','offset','duration','keys',...starts,...ends].includes(field)||field==='transition'&&slid)continue
+  if(['uid','at','offset','duration','keys','group',...starts,...ends].includes(field)||field==='transition'&&slid)continue
   if(JSON.stringify(a[field])!==JSON.stringify(b[field]))return false
  }
  if(!!a.keys?.length!==!!b.keys?.length)return false
@@ -57,7 +57,9 @@ function join(a,b){
 }
 if(typeof module!=='undefined'){module.exports={slice,cutAt,compatible,join,sourceAt};return}
 window.Segments={slice,cutAt,compatible,join,sourceAt}
-const names={image:'Ảnh',video:'Video',audio:'Âm thanh',text:'Chữ',subtitle:'Phụ đề',base:'Gốc'}
+const names={image:'Ảnh',video:'Video',audio:'Âm thanh',text:'Chữ',subtitle:'Phụ đề',adjust:'Điều chỉnh',base:'Gốc'}
+// Edge colours of the groups. The number beside them says the same without colour.
+const tints=['#ffd166','#ff7ab6','#7aa7ff','#a6e22e','#ff9f5a','#c99bff']
 const clock=t=>{const cs=Math.round(t*100);return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0')}
 const mac=/Mac|iPhone|iPad/.test(navigator.platform)
 // Label column, ruler height, row height and video thumbnail width, as in timeline.css.
@@ -191,8 +193,11 @@ window.LayerTimeline=function(host,ctx){
   const el=node(null,'div','row'),tag=node(el,'div','label'),row={el,tag,sig:'',parts:[]}
   el.dataset.uid=uid
   if(uid==='base'){tag.textContent='Video gốc';return row}
+  const picked=e=>e.shiftKey||(mac?e.metaKey:e.ctrlKey)?'toggle':e.altKey?'single':undefined
   row.name=node(tag,'span','kind')
-  row.name.onclick=e=>ctx.select(row.l.uid,e.shiftKey||(mac?e.metaKey:e.ctrlKey)?'toggle':undefined)
+  row.name.onclick=e=>ctx.select(row.l.uid,picked(e))
+  row.name.ondblclick=()=>ctx.select(row.l.uid,'single')
+  row.group=node(tag,'span','group')
   const toggle=field=>button(tag,field,'',()=>{
    const l=row.l,sel=chosen(),value=!l[field]
    // Locking applies to the whole selection, the other switches to their own row.
@@ -204,6 +209,7 @@ window.LayerTimeline=function(host,ctx){
   const bar=row.parts[0].bar
   bar.dataset.uid=uid
   bar.onpointerdown=e=>start(e,row,bar)
+  bar.ondblclick=e=>{if(!e.shiftKey&&!(mac?e.metaKey:e.ctrlKey))ctx.select(row.l.uid,'single')}
   return row
  }
  function flag(b,on,title,icon){
@@ -217,15 +223,18 @@ window.LayerTimeline=function(host,ctx){
   if(bar.dataset.kind!==kind)strip.replaceChildren()
   bar.dataset.kind=kind
   bar.classList.toggle('lt-dim',!!l.hidden)
-  const text=l.text||m?.name||names[l.kind]
+  const text=l.kind==='adjust'?'Lớp điều chỉnh':l.text||m?.name||names[l.kind]
   if(caption.textContent!==text)caption.textContent=text
   bar.title=text+' · '+clock(l.at)+' – '+clock(end(l))
   showBar(bar,l)
   part.l=l;part.m=m
   if(l.kind==='image'&&m&&!strip.querySelector('img'))node(strip,'img','thumb').alt=''
  }
- function updateRow(row,l,i,m){
+ function updateRow(row,l,i,m,team){
   row.name.textContent=names[l.kind]+' '+(i+1)
+  row.group.hidden=!team
+  row.group.textContent=team?'N'+team:''
+  row.group.title=team?'Nhóm '+team:''
   flag(row.locked,!!l.locked,l.locked?'Mở khóa':'Khóa',l.locked?'🔒':'🔓')
   flag(row.hidden,!!l.hidden,l.hidden?'Hiện lớp':'Ẩn lớp',l.hidden?'○':'◉')
   flag(row.muted,!!l.muted,l.muted?'Bật tiếng':'Tắt tiếng',l.muted?'🔇':'♪')
@@ -233,7 +242,11 @@ window.LayerTimeline=function(host,ctx){
   row.muted.hidden=!media(l)
   const part=row.parts[0],{bar}=part
   updateBar(part,l,m,l.kind)
-  bar.setAttribute('aria-label',names[l.kind]+': '+part.caption.textContent+', '+clock(l.at)+' đến '+clock(end(l))+(l.locked?', đang khóa':''))
+  const tint=team?tints[(team-1)%tints.length]:''
+  for(const el of [bar,row.group])el.style.setProperty('--group',tint)
+  bar.classList.toggle('lt-grouped',!!team)
+  if(team)bar.title+=' · Nhóm '+team
+  bar.setAttribute('aria-label',names[l.kind]+': '+part.caption.textContent+', '+clock(l.at)+' đến '+clock(end(l))+(team?', thuộc nhóm '+team:'')+(l.locked?', đang khóa':''))
   for(const el of bar.querySelectorAll('.lt-key,.lt-edge'))el.remove()
   for(const key of l.keys||[])if(key.t>=0&&key.t<=l.duration){
    const mark=node(bar,'span','key');mark.style.left=100*key.t/l.duration+'%'
@@ -263,7 +276,7 @@ window.LayerTimeline=function(host,ctx){
    const i=layers.findIndex(l=>l.uid===uid)
    if(uid==='base')wanted.add(n);else if(i>=0)wanted.add(n-1-i)
   }
-  const next=[]
+  const next=[],teams=[...Edits.groups(layers).keys()]
   let before=ruler
   for(const r of [...wanted].sort((a,b)=>a-b)){
    const i=n-1-r,l=r<n?layers[i]:null,key=l?l.uid:'base'
@@ -272,11 +285,12 @@ window.LayerTimeline=function(host,ctx){
    row.el.style.top=TOP+r*ROW+'px'
    row.el.classList.toggle('lt-odd',r%2===0)
    const m=l&&assets.find(a=>a.id===l.id)
-   const sig=px+(l?'|'+i+'|'+(m?.name||'')+JSON.stringify({...l,beats:l.beats?.length}):'|'+JSON.stringify(clips.map(c=>[c.id,c.start,c.end])))
+   const team=l?teams.indexOf(l.group)+1:0
+   const sig=px+(l?'|'+i+'|'+team+'|'+(m?.name||'')+JSON.stringify({...l,beats:l.beats?.length}):'|'+JSON.stringify(clips.map(c=>[c.id,c.start,c.end])))
    row.l=l
    if(row.sig!==sig||l&&row.beats!==l.beats){
     row.sig=sig
-    if(l)updateRow(row,l,i,m);else updateBase(row,clips,assets)
+    if(l)updateRow(row,l,i,m,team);else updateBase(row,clips,assets)
    }
    if(drag?.next?.has(key))showBar(row.parts[0].bar,drag.next.get(key))
    if(l){
@@ -478,9 +492,12 @@ window.LayerTimeline=function(host,ctx){
   scroll.focus({preventScroll:true})
   const l=row.l
   if(e.shiftKey||(mac?e.metaKey:e.ctrlKey)){ctx.select(l.uid,'toggle');return}
-  if(l.locked){ctx.select(l.uid);return}
+  // Alt with a click picks one member of a group; Alt with a drag moves as usual, without snapping.
+  const alone=e.altKey
+  if(l.locked){ctx.select(l.uid,alone?'single':undefined);return}
   const {layers,assets}=ctx.get(),side=e.target.dataset.side,sel=chosen(),m=assets.find(a=>a.id===l.id)
-  const group=!side&&sel.has(l.uid)?layers.filter(x=>sel.has(x.uid)&&!x.locked):[l]
+  const mine=sel.has(l.uid)?sel:new Set(Edits.members(layers,l.uid)),single=sel.size===1&&sel.has(l.uid)
+  const group=!side?layers.filter(x=>mine.has(x.uid)&&!x.locked):[l]
   const points=snapPoints(new Set(group.map(x=>x.uid)))
   const low=-Math.min(...group.map(x=>x.at)),high=Math.max(0,span-Math.max(...group.map(end)))
   const first=atPointer(e)
@@ -538,7 +555,7 @@ window.LayerTimeline=function(host,ctx){
      const gap=side==='start'?{from:was.at,to:cut.at}:{from:end(cut),to:was.end}
      rows.splice(0,rows.length,...Edits.close(rows,[{kind:l.kind,...gap}]))
     })
-    ctx.select(l.uid,next&&group.length>1?'keep':undefined)
+    ctx.select(l.uid,next&&group.length>1?'keep':next?single?'single':undefined:alone?'single':undefined)
     if(!next)ctx.seek(first)
    }
    draw()
