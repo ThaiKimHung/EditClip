@@ -1,5 +1,6 @@
 const http=require('node:http'),fs=require('node:fs'),p=require('node:path'),{randomUUID:uid}=require('node:crypto'),{pipeline}=require('node:stream/promises'),{spawn}=require('node:child_process')
 const {task,probe,media,root,out,ff,home}=require('./engine.cjs')
+const {opener}=require('./platform.cjs')
 let key='/',last=Date.now(),job={},origin
 let projects
 const history=require('./history.cjs')({home}),channels=require('./channels.cjs')({home})
@@ -23,7 +24,9 @@ function automation(){
 const resources=require('./resources.cjs')({home,busy:()=>!!job.busy||projects.busy()})
 const recent=new Map()
 const {cutout,sample}=require('./layer-media.cjs')
-const files=['auto.js','batch.js','words.js','studio.js','studio.css','app.js','app.css','projects.js','projects.css','workspace.js','workspace.css','resources.js','resources.css','automation.js','automation.css']
+// Pages may load any script or style that sits directly in src/web or src/shared.
+const pages=['../shared','../web'].map(x=>p.join(__dirname,x))
+const page=name=>pages.map(dir=>p.join(dir,name)).find(f=>fs.existsSync(f))
 const server=http.createServer(async(req,res)=>{
  try{
  if(req.headers.host!==origin.slice(7)||(req.headers['sec-fetch-site']==='cross-site'&&req.url!=='/')||!req.url.startsWith(key)||(req.headers.origin&&req.headers.origin!==origin))return res.writeHead(403).end()
@@ -63,11 +66,11 @@ const server=http.createServer(async(req,res)=>{
  if(frame.length){res.setHeader('Content-Type','image/jpeg');return res.end(frame)}
  }
  if(path.startsWith('get/')){let name=path.slice(4);if(!/^(Clip-[0-9A-Za-z-]+[.]mp4|Bai-dang-[0-9a-f]+[.]txt|LumaCut-[0-9a-f]+[.]zip)$/.test(name))return res.writeHead(404).end();let f=p.join(out,name);res.writeHead(200,{'Content-Disposition':'attachment; filename='+name,'Content-Type':'application/octet-stream','Content-Length':fs.statSync(f).size});return await pipeline(fs.createReadStream(f),res)}
- if(path===''||path==='editor'||files.includes(path)||/^(timeline|inspector|layers|review|dubbing|subtitles)\.(js|css)$/.test(path)){
- const type=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'
+ const asset=path===''?'studio.html':path==='editor'?'index.html':/^[a-z-]+\.(js|css)$/.test(path)?path:''
+ if(asset&&page(asset)){
+ const type=asset.endsWith('.js')?'text/javascript':asset.endsWith('.css')?'text/css':'text/html'
  res.setHeader('Content-Type',type+';charset=utf-8')
- const name=path==='editor'?'index.html':path||'studio.html',shared=p.join(__dirname,'../shared',name)
- return res.end(fs.readFileSync(fs.existsSync(shared)?shared:p.join(__dirname,'../web',name)))
+ return res.end(fs.readFileSync(page(asset)))
  }
  const studioOutput=/^studio-output\/Studio-[0-9a-f-]{36}\.mp4$/.test(path)
  if(studioOutput||path==='preview.mp4'||path.startsWith('file/')||path.startsWith('thumb/')){
@@ -133,7 +136,7 @@ const server=http.createServer(async(req,res)=>{
  for(let i=0;i<50&&automate.busy();i++)await new Promise(ok=>setTimeout(ok,100))
  json(true);server.close();setTimeout(()=>process.exit(),500);return
  }
- if(path==='folder'){spawn('explorer.exe',[out],{windowsHide:true});return json(true)}
+ if(path==='folder'){const [app,args]=opener(out);spawn(app,args,{windowsHide:true}).on('error',()=>{});return json(true)}
  if(path==='cancel'){if(pid!==job.pid)throw Error('Không có tác vụ trong dự án');job.cancel=true;job.child?.kill();return json(true)}
  if(path==='run'){
  if(job.busy||projects.busy())throw Error('Đang xử lý. Hãy tạm dừng hàng đợi và chờ video hiện tại hoàn tất.')
@@ -160,8 +163,8 @@ const server=http.createServer(async(req,res)=>{
 const testing=process.argv.includes('--test')
 const launch=url=>{
  if(testing||process.argv.includes('--headless'))return
- const edge=['ProgramFiles(x86)','ProgramFiles','LOCALAPPDATA'].map(k=>p.join(process.env[k]||'','Microsoft','Edge','Application','msedge.exe')).find(x=>fs.existsSync(x))
- const proc=edge?spawn(edge,['--new-window',url],{detached:true,stdio:'ignore'}):spawn('explorer.exe',[url])
+ const [app,args]=opener(url,true),proc=spawn(app,args,{detached:true,stdio:'ignore'})
+ proc.on('error',()=>console.log('Mở trình duyệt tại',url))
  proc.unref()
 }
 server.on('error',async e=>{

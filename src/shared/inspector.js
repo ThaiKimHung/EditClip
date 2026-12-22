@@ -2,38 +2,10 @@
 (()=>{
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  const names={video:'Video',image:'Ảnh',text:'Chữ',subtitle:'Phụ đề',audio:'Âm thanh'}
- const props=['x','y','scale','rotation','opacity']
- const defaults={x:.5,y:.5,scale:.4,rotation:0,opacity:1}
- const textLayer=l=>l.kind==='text'||l.kind==='subtitle'
+ const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
+ const {pose,putKey,animated,textLayer,sameKey,eases}=motion
  const local=(l,time)=>clamp(time-l.at,0,l.duration)
  const round=x=>Math.round(x*1000)/1000
- const sameKey=(k,t)=>Math.abs(k.t-t)<.001
- function pose(l,t){
-  const keys=l.keys||[]
-  const a=keys.findLast(k=>k.t<=t)||keys[0]||l
-  const b=keys.find(k=>k.t>t)||a
-  const fraction=a===b?0:(t-a.t)/(b.t-a.t)
-  const result={}
-  for(const prop of props){
-   const initial=l[prop]??(prop==='scale'&&textLayer(l)?.07:defaults[prop])
-   const start=a[prop]??initial
-   result[prop]=start+((b[prop]??initial)-start)*fraction
-  }
-  return result
- }
- function putKey(l,t,values){
-  const keys=l.keys??=[]
-  const key=keys.find(k=>sameKey(k,t))
-  if(key)Object.assign(key,values)
-  else keys.push({...pose(l,t),...values,t})
-  keys.sort((a,b)=>a.t-b.t)
- }
- function animated(l,t){
-  const p=pose(l,t)
-  if(l.transition==='fade')p.opacity*=clamp(Math.min(t,l.duration-t)/Math.min(.35,l.duration/2),0,1)
-  if(l.transition==='slide')p.x-=clamp(1-t/Math.min(.35,l.duration),0,1)
-  return p
- }
  function sourceTime(l,t){
   return (l.offset||0)+(l.reverse?l.duration-t:t)*(l.speed||1)
  }
@@ -60,24 +32,24 @@
   parent.append(node)
   return node
  }
- const effects={'':'Gốc',mono:'Đen trắng',warm:'Nắng ấm',bold:'Rực rỡ'}
  const transitions={'':'Không',fade:'Mờ dần',slide:'Trượt vào'}
- const filters={mono:'grayscale(1)',warm:'sepia(.3) saturate(1.1)',bold:'saturate(1.35) contrast(1.1)'}
+ // Panels in panel-*.js add their own controls here. Each one receives (ui, layer).
+ const panels=window.LayerPanels??={}
  window.LayerInspector=(host,overlay,ctx)=>{
   host.classList.add('li-inspector')
   overlay.classList.add('li-overlay')
   const nodes=new Map()
   let previous,playing=false,draft,updateTime=()=>{}
-  function sync(node,l,time,active){
+  function sync(node,l,t,active){
    if(!active){
     if(!node.paused)node.pause()
     return
    }
    const speed=l.speed||1
-   const target=clamp(sourceTime(l,time),0,Number.isFinite(node.duration)?Math.max(0,node.duration-.001):Infinity)
+   const target=clamp(sourceTime(l,t),0,Number.isFinite(node.duration)?Math.max(0,node.duration-.001):Infinity)
    const play=playing&&!l.reverse
    node.muted=!!(l.muted||l.reverse)
-   node.volume=clamp(l.volume??1,0,1)
+   node.volume=clamp(Sound.gain(l,t),0,1)
    if(node.playbackRate!==speed)node.playbackRate=speed
    if(!play&&!node.paused)node.pause()
    if(Math.abs(node.currentTime-target)>(play ? .12 : .004)&&!(playing&&node.seeking)){
@@ -88,7 +60,7 @@
   function tick(run=playing){
    playing=!!run
    const {layers,time}=ctx.get()
-   const height=overlay.clientHeight
+   const box={width:overlay.clientWidth,height:overlay.clientHeight}
    for(const original of layers){
     const l=draft?.uid===original.uid?draft:original
     const node=nodes.get(l.uid)
@@ -102,13 +74,7 @@
     style.top=p.y*100+'%'
     style.transform='translate(-50%,-50%) rotate('+p.rotation+'deg)'
     style.opacity=p.opacity
-    if(textLayer(l)){
-     if(node.textContent!==l.text)node.textContent=l.text||''
-     style.fontSize=height*p.scale+'px'
-    }else{
-     style.width=p.scale*100+'%'
-     style.filter=(filters[l.fx]||'')+' brightness('+(1+(l.brightness||0))+') contrast('+(l.contrast??1)+') saturate('+(l.saturation??1)+')'
-    }
+    ;(textLayer(l)?TextStyle:Look).paint(node,l,t,p,box)
    }
    updateTime(time)
   }
@@ -205,19 +171,43 @@
      btn.setAttribute('aria-pressed',String((l[prop]||'')===value))
     }
    }
+   // Changes the preview while the control is being used without saving yet.
+   const preview=fn=>{draft=structuredClone(l);fn(draft);tick()}
+   function choose(parent,label,value,labels,apply){
+    const input=el(el(parent,'label',label),'select')
+    for(const [id,name] of Object.entries(labels))input.add(new Option(name,id,false,id===value))
+    input.onchange=()=>edit(row=>apply(row,input.value))
+    return input
+   }
+   function color(parent,label,value,apply){
+    const input=el(el(parent,'label',label),'input')
+    input.type='color';input.value=value
+    input.oninput=()=>preview(row=>apply(row,input.value))
+    input.onchange=()=>edit(row=>apply(row,input.value))
+    return input
+   }
+   function toggle(parent,label,value,apply){
+    const box=el(parent,'label','','li-check'),input=el(box,'input')
+    input.type='checkbox';input.checked=!!value
+    box.append(' '+label)
+    input.onchange=()=>edit(row=>apply(row,input.checked))
+    return input
+   }
+   const ui={body,ctx,el,edit,preview,section,button,numeric,options,choose,color,toggle,draw}
    if(textLayer(l)){
     const box=el(body,'label','Nội dung')
     const input=el(box,'textarea')
     input.rows=3;input.value=l.text||''
     input.oninput=()=>{draft={...l,text:input.value};tick()}
     input.onchange=()=>edit(row=>row.text=input.value)
+    panels.text?.(ui,l)
    }
    if(l.kind!=='audio'){
     section('Biến đổi')
     const keyBar=el(body,'div','','li-options')
     const keys=l.keys||[]
     const back=button(keyBar,'‹',()=>ctx.seek(l.at+keys.findLast(k=>k.t<local(l,ctx.get().time)-.001).t))
-    const toggle=button(keyBar,'',()=>{
+    const mark=button(keyBar,'',()=>{
      const t=local(l,ctx.get().time)
      edit(row=>{
       if(keys.some(k=>sameKey(k,t))){
@@ -238,14 +228,21 @@
      fields[prop]={input,mult}
     }
     const clock=el(grid,'small')
+    const easing=choose(body,'Nhịp chuyển động sau mốc','',Object.fromEntries(Object.entries(eases).map(([id,x])=>[id,x.label])),(row,value)=>{
+     const t=local(l,ctx.get().time),key=row.keys.findLast(k=>k.t<=t+.001)
+     if(key)key.ease=value
+    })
     updateTime=time=>{
      const t=local(l,time),p=pose(l,t)
      back.disabled=!keys.some(k=>k.t<t-.001)
      next.disabled=!keys.some(k=>k.t>t+.001)
      const label=keys.some(k=>sameKey(k,t))?'◆ Xóa keyframe':'◇ Thêm keyframe'
-     if(toggle.textContent!==label)toggle.textContent=label
+     if(mark.textContent!==label)mark.textContent=label
      const stamp=keys.length+' mốc · '+t.toFixed(2)+'s'
      if(clock.textContent!==stamp)clock.textContent=stamp
+     const segment=keys.findLast(k=>k.t<=t+.001&&k.t<keys.at(-1).t)
+     easing.disabled=!segment
+     if(document.activeElement!==easing)easing.value=segment?.ease||''
      for(const [prop,{input,mult}] of Object.entries(fields)){
       const value=round(p[prop]*mult)
       if(document.activeElement!==input&&input.valueAsNumber!==value)input.value=value
@@ -258,29 +255,11 @@
    if(l.kind==='video'||l.kind==='audio'){
     section('Phát lại')
     numeric(body,'Tốc độ (×)',l.speed||1,.25,4,.05,(row,n)=>retime(row,n,ctx.get().duration))
-    const reverse=el(body,'label','','li-check'),check=el(reverse,'input')
-    check.type='checkbox';check.checked=!!l.reverse
-    reverse.append(' Đảo ngược')
-    check.onchange=()=>edit(row=>row.reverse=check.checked)
-    numeric(body,'Âm lượng (%)',(l.volume??1)*100,0,100,1,(row,n)=>row.volume=n/100,true)
-    if(l.reverse)el(body,'small','Dựng thử MP4 để nghe âm thanh đảo ngược.')
+    toggle(body,'Đảo ngược',l.reverse,(row,on)=>row.reverse=on)
+    panels.sound?.(ui,l)
    }
    if(l.kind==='image'||l.kind==='video'){
-    section('Màu sắc')
-    options('fx',effects)
-    numeric(body,'Độ sáng',l.brightness??0,-1,1,.01,(row,n)=>row.brightness=n,true)
-    numeric(body,'Tương phản',l.contrast??1,0,2,.01,(row,n)=>row.contrast=n,true)
-    numeric(body,'Bão hòa',l.saturation??1,0,2,.01,(row,n)=>row.saturation=n,true)
-    if(l.lut)el(body,'p',assets.find(m=>m.id===l.lut)?.name||l.lut)
-    const lutBar=el(body,'div','','li-options')
-    button(lutBar,'Chọn LUT .cube',async()=>{
-     try{
-      const id=await ctx.importLut()
-      if(id)edit(row=>row.lut=id)
-     }catch(e){el(body,'p',e.message)}
-    })
-    if(l.lut)button(lutBar,'Gỡ LUT',()=>edit(row=>delete row.lut))
-    el(body,'small','Màu xem nhanh là ước tính. Dựng thử MP4 để xem màu chính xác và LUT.')
+    panels.visual?.(ui,l)
    }
    host.scrollTop=scroll
   }

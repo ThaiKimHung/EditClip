@@ -1,4 +1,5 @@
 const effects=require('./effects.cjs')
+const platform=require('./platform.cjs')
 const Words=require('../shared/words.js')
 const fs=require('node:fs'),os=require('node:os'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID:uid}=require('node:crypto')
 const root=p.resolve(__dirname,'../..'), bin=p.join(root,'bin'), home=process.env.LUMACUT_TEST_HOME||root,data=p.join(home,'Media'),out=p.join(home,'Renders')
@@ -11,7 +12,7 @@ function lower(child,job){
 function run(tool,args,cwd=root,job={}){
  if(job.cancel)throw Error('Đã hủy')
  return new Promise((ok,no)=>{
- let child=job.child=spawn(p.join(bin,tool+'.exe'),args,{cwd,windowsHide:true}),a='',b=''
+ let child=job.child=spawn(platform.tool(tool),args,{cwd,windowsHide:true}),a='',b=''
  lower(child,job)
  child.stdout.setEncoding('utf8').on('data',d=>a+=d)
  child.stderr.setEncoding('utf8').on('data',d=>b=(b+d).slice(-8000))
@@ -157,7 +158,7 @@ async function task(req,j){
  fs.writeFileSync(p.join(out,index),JSON.stringify(names.map((file,i)=>({file,source:clips[i].source,score:clips[i].score,title:clips[i].caption,description:clips[i].description,hashtags:clips[i].hashtags,story:clips[i].story,points:clips[i].points,topic:clips[i].topic,topicStart:clips[i].topicStart,topicEnd:clips[i].topicEnd,signals:clips[i].signals,standalone:clips[i].standalone,splitScreen:!!clips[i].splitScreen&&opt.ratio==="9:16",alternatives:clips[i].choices,writer:clips[i].writer,start:clips[i].start,end:clips[i].end,why:clips[i].why,edits:clips[i].edits,transcript:clips[i].clean,originalTranscript:clips[i].transcript||clips[i].lines})),null,2))
  try{
  j.status='Đóng gói ZIP'
- await new Promise((ok,no)=>{const child=j.child=spawn(p.join(process.env.SystemRoot,'System32','tar.exe'),['-a','-cf',archive,index,posts,...names],{cwd:out,windowsHide:true});lower(child,j);child.on('error',no).on('close',code=>code?no(Error('zip')):ok())})
+ await new Promise((ok,no)=>{const child=j.child=spawn(platform.tar(),['-a','-cf',archive,index,posts,...names],{cwd:out,windowsHide:true});lower(child,j);child.on('error',no).on('close',code=>code?no(Error('zip')):ok())})
  return {names,archive,posts,gpu:j.gpu}
  }catch(e){if(j.cancel)throw Error('Đã hủy');return {names,posts,gpu:j.gpu}}
  }

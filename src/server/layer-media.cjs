@@ -1,9 +1,9 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID}=require('node:crypto')
 const {root,media,probe,ff}=require('./engine.cjs')
-const binary=p.join(root,'bin','ffmpeg.exe')
+const {tool}=require('./platform.cjs')
 function processVideo(args,job){
- const child=spawn(binary,['-nostdin','-v','error','-protocol_whitelist','file,pipe',...args],{windowsHide:true})
+ const child=spawn(tool('ffmpeg'),['-nostdin','-v','error','-protocol_whitelist','file,pipe',...args],{windowsHide:true})
  let message=''
  child.stderr.on('data',d=>message=(message+d).slice(-800))
  child.stdin.on('error',()=>{})

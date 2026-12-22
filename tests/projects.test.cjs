@@ -44,7 +44,7 @@ test('v0.5 migration, queue isolation, relink and restart',async t=>{
  await assert.rejects(api('save',copy,id),/tab/)
  await assert.rejects(api('state',undefined,'../bad'))
  assert.deepEqual(await api('state'),state)
- execFileSync(p.join(__dirname,'../bin/ffmpeg.exe'),['-loglevel','error','-f','lavfi','-i','color=size=64x64:duration=1',p.join(home,'Media',replacement)],{windowsHide:true})
+ execFileSync(require('../src/server/platform.cjs').tool('ffmpeg'),['-loglevel','error','-f','lavfi','-i','color=size=64x64:duration=1',p.join(home,'Media',replacement)],{windowsHide:true})
  await api('projects',{action:'relink',id:db.defaultId,source,replacement})
  assert.equal((await api('queue')).items[0].source,replacement)
  assert.equal((await api('state')).studio.items[0].id,replacement)

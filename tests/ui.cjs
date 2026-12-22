@@ -1,4 +1,5 @@
 'use strict'
+const {tool}=require('../src/server/platform.cjs')
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const {spawn,execFileSync}=require('node:child_process')
 const root=path.resolve(__dirname,'..'),home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'luma-ui-'))
@@ -8,8 +9,8 @@ async function test(){
  let browser
  try{
  const url=await new Promise((ok,no)=>{child.stdout.once('data',d=>ok(String(d).trim()));child.once('exit',()=>no(Error('Server stopped')))})
- execFileSync(path.join(root,'bin','ffmpeg.exe'),['-loglevel','error','-f','lavfi','-i','testsrc2=size=320x180:rate=25','-f','lavfi','-i','sine=frequency=500','-t','8','-c:v','libx264','-c:a','aac',sample],{windowsHide:true})
- browser=await chromium.launch({channel:'msedge',headless:true})
+ execFileSync(tool('ffmpeg'),['-loglevel','error','-f','lavfi','-i','testsrc2=size=320x180:rate=25','-f','lavfi','-i','sine=frequency=500','-t','8','-c:v','libx264','-c:a','aac',sample],{windowsHide:true})
+ browser=await chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true})
  const ctx=await browser.newContext({viewport:{width:1366,height:768}})
  const errors=[]
  if(process.argv.includes('--review')||process.argv.includes('--studio'))await ctx.route('**/*',route=>{
@@ -127,7 +128,7 @@ async function test(){
  await page.fill('#project','Test B');await page.locator('#project').blur();await ready()
  assert.equal((await state(id)).name,'Test B')
  await second.fill('#project','Conflict');await second.locator('#project').blur()
- await second.waitForFunction(()=>document.querySelector('#saved').textContent==='Chưa lưu')
+ await second.waitForFunction(()=>document.querySelector('#saved').textContent.startsWith('Chưa lưu'))
  await second.close()
  assert.equal((await state(id)).name,'Test B')
  assert.equal((await state('default')).assets.length,0)
@@ -159,7 +160,7 @@ async function test(){
  if(process.argv.includes('--layers')){
   const projectId=new URL(page.url()).searchParams.get('pid')
   const music=path.join(home,'music.wav'),image=path.join(home,'badge.png')
-  const generate=args=>execFileSync(path.join(root,'bin','ffmpeg.exe'),['-v','error','-f','lavfi','-i',...args],{windowsHide:true})
+  const generate=args=>execFileSync(tool('ffmpeg'),['-v','error','-f','lavfi','-i',...args],{windowsHide:true})
   generate(['sine=frequency=880:duration=8',music])
   generate(['color=c=red:size=100x100','-frames:v','1',image])
   await page.setViewportSize({width:1366,height:768})
@@ -176,8 +177,12 @@ async function test(){
   }
   await addFile(image)
   await page.waitForSelector('#mlOverlay img')
-  await click('#mlCut')
-  await page.waitForFunction(()=>document.querySelector('#mlOverlay img')?.src.includes('.png')&&!document.querySelector('.ml-main').inert)
+  // The background model is a separate download.
+  const cutout=fs.existsSync(path.join(root,'ai','u2netp.onnx'))
+  if(cutout){
+   await click('#mlCut')
+   await page.waitForFunction(()=>document.querySelector('#mlOverlay img')?.src.includes('.png')&&!document.querySelector('.ml-main').inert)
+  }
   await addFile(music)
   await page.waitForSelector('#mlOverlay audio',{state:'attached'})
   await click('#mlText')
@@ -189,7 +194,7 @@ async function test(){
   const rows=(await state(projectId)).layers
   assert.deepEqual(rows.map(r=>r.kind),['video','image','audio','text'])
   assert.equal(rows[3].text,'Tiêu đề thử')
-  assert.equal(rows[1].alpha,true)
+  if(cutout)assert.equal(rows[1].alpha,true)
   await page.reload();await ready();await click('#multi')
   assert.equal(await page.locator('#mlOverlay>*').count(),4)
   await click('#mlPlay');await page.waitForFunction(()=>document.querySelector('#mlBase').currentTime>.3)
@@ -201,7 +206,7 @@ async function test(){
   await page.waitForFunction(()=>document.querySelector('#mlResult video').readyState>=2)
   await click('#mlResult button')
   await click('#mlClose')
-  console.log('OK: media, waveform, timed thumbnail, cutout, music, text, undo, reload, playback, preview')
+  console.log('OK: media, waveform, timed thumbnail'+(cutout?', cutout':'')+', music, text, undo, reload, playback, preview')
  }
  assert.deepEqual(errors,[])
  console.log('OK: create, import, editor, conflict, duplicate, reopen, relink')
@@ -234,7 +239,7 @@ async function test(){
    if(['queued','running'].includes(job.state))continue
    assert.equal(job.state,'done',job.info)
    const mp4=path.join(home,'Renders',job.result.names[0])
-   const codecs=execFileSync(path.join(root,'bin','ffprobe.exe'),['-v','error','-show_entries','stream=codec_name','-of','csv=p=0',mp4],{windowsHide:true}).toString()
+   const codecs=execFileSync(tool('ffprobe'),['-v','error','-show_entries','stream=codec_name','-of','csv=p=0',mp4],{windowsHide:true}).toString()
    assert.match(codecs,/h264/);assert.match(codecs,/aac/)
    console.log('Preview + queue OK',codecs,Date.now()-start,'ms')
    break

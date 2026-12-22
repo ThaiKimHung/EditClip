@@ -1,10 +1,11 @@
 'use strict'
+const {tool}=require('../src/server/platform.cjs')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto'),{execFile,execFileSync}=require('node:child_process')
 const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-layers-'))
 const {media,task,ff,out,root}=require('../src/server/engine.cjs'),{sample,cutout}=require('../src/server/layer-media.cjs')
 const video=randomUUID()+'.mp4',photo=randomUUID()+'.png'
-const probe=file=>JSON.parse(execFileSync(path.join(root,'bin','ffprobe.exe'),['-v','error','-show_streams','-of','json',file],{windowsHide:true})).streams
+const probe=file=>JSON.parse(execFileSync(tool('ffprobe'),['-v','error','-show_streams','-of','json',file],{windowsHide:true})).streams
 async function test(){
  await ff(['-f','lavfi','-i','color=c=blue:size=320x180:rate=60','-f','lavfi','-i','sine=frequency=500','-t','1','-c:v','libx264','-c:a','aac',media(video)])
  await ff(['-f','lavfi','-i','color=c=red:size=80x80','-frames:v','1',media(photo)])
@@ -43,7 +44,7 @@ async function test(){
    const preview=path.join(home,'Preview.mp4')
    for(const f of [preview,file]){
     for(const t of [.2,.8]){
-     const rgb=execFileSync(path.join(root,'bin','ffmpeg.exe'),['-loglevel','error','-ss',String(t),'-i',f,'-frames:v','1','-vf','crop=8:8:'+Math.round(1280*(.25+.5*t))+':360','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{windowsHide:true})
+     const rgb=execFileSync(tool('ffmpeg'),['-loglevel','error','-ss',String(t),'-i',f,'-frames:v','1','-vf','crop=8:8:'+Math.round(1280*(.25+.5*t))+':360','-pix_fmt','rgb24','-f','rawvideo','pipe:1'],{windowsHide:true})
      assert.ok(rgb[0]>200&&rgb[2]<50,'overlay '+rgb.slice(0,3).toJSON().data)
     }
    }

@@ -5,21 +5,14 @@ const end=l=>l.at+l.duration
 const fields=['x','y','scale','rotation','opacity']
 const media=l=>l.kind==='video'||l.kind==='audio'
 const sourceAt=(l,t)=>(l.offset||0)+(l.reverse?l.duration-t:t)*(l.speed||1)
-function interpolate(keys,t){
- const b=keys.find(k=>k.t>=t)||keys.at(-1)
- const a=keys.findLast(k=>k.t<=t)||keys[0]
- const f=a.t===b.t?0:(t-a.t)/(b.t-a.t)
- const key={t}
- for(const field of fields)key[field]=a[field]+f*(b[field]-a[field])
- return key
-}
+const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
+const interpolate=(l,t)=>motion.pose(l,t)
 // [a,b] is a slice in local presentation time. Reversed clips count from the high source bound.
 function slice(l,a,b){
  const next={...l,at:l.at+a,duration:b-a}
  if(media(l))next.offset=Math.max(0,sourceAt(l,l.reverse?b:a))
  if(l.keys?.length){
-  const keys=[...l.keys].sort((x,y)=>x.t-y.t)
-  next.keys=[interpolate(keys,a),...keys.filter(k=>k.t>a&&k.t<b),interpolate(keys,b)].map(k=>({...k,t:k.t-a}))
+  next.keys=motion.cut(l,a,b)
  }
  return next
 }
@@ -31,7 +24,7 @@ function compatible(a,b){
  }
  if(!!a.keys?.length!==!!b.keys?.length)return false
  if(a.keys?.length){
-  const left=interpolate(a.keys,a.duration),right=interpolate(b.keys,0)
+  const left=interpolate(a,a.duration),right=interpolate(b,0)
   if(fields.some(f=>Math.abs(left[f]-right[f])>1e-6))return false
  }
  return true
@@ -39,7 +32,7 @@ function compatible(a,b){
 function join(a,b){
  const merged={...a,duration:a.duration+b.duration}
  if(media(a)&&a.reverse)merged.offset=b.offset
- if(a.keys?.length)merged.keys=[...a.keys.filter(k=>k.t<a.duration),interpolate(a.keys,a.duration),...b.keys.filter(k=>k.t>0).map(k=>({...k,t:k.t+a.duration}))]
+ if(a.keys?.length)merged.keys=[...a.keys.filter(k=>k.t<a.duration),{...interpolate(a,a.duration),...(b.keys[0].t===0&&b.keys[0].ease?{ease:b.keys[0].ease}:{}),t:a.duration},...b.keys.filter(k=>k.t>0).map(k=>({...k,t:k.t+a.duration}))]
  return merged
 }
 if(typeof module!=='undefined'){module.exports={slice,compatible,join,sourceAt};return}
