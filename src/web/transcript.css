@@ -1,0 +1,39 @@
+/* "Lời thoại": the panel gets a wider column and its text scrolls on its own. */
+.ws-editor main.reading { grid-template-columns:clamp(190px,17vw,300px) minmax(0,1fr) clamp(320px,31vw,540px) }
+.right.reading { display:flex; flex-direction:column; overflow:hidden; padding:12px }
+.right.reading .tabs { flex:none; margin-bottom:8px }
+.tr { flex:1; min-height:0; display:flex; flex-direction:column; gap:6px }
+.tr[hidden],.tr [hidden] { display:none }
+.tr-empty p { margin:4px 0 }
+.tr-search { display:flex; align-items:center; gap:4px }
+.tr-search input { flex:1; padding:6px 9px }
+.tr-search button { flex:none; padding:6px 10px }
+.tr-search small:empty { display:none }
+.tr-actions { display:flex; gap:4px }
+.tr-actions button { flex:auto; padding:6px; font-size:12px }
+.tr .group { flex:none; margin:0; padding:5px 10px }
+.tr .group[open] summary { margin-bottom:4px }
+.tr .group label { display:flex; align-items:center; gap:8px; margin:0 }
+.tr .group label input { width:80px; margin:0; padding:4px 8px }
+.tr .group .wide { margin:4px 0; padding:5px; font-size:12px }
+#trText { flex:1; min-height:60px; overflow:auto; background:#0e1016; border:1px solid var(--line); border-radius:8px; padding:4px 8px; line-height:2; user-select:none }
+#trText:focus-visible { outline:2px solid var(--mint); outline-offset:-2px }
+.tr-head { position:sticky; top:-4px; z-index:1; background:#0e1016; color:var(--mint); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:2px 0 }
+/* Long transcripts: paragraphs off screen are not laid out or painted. */
+.tr-para { content-visibility:auto; contain-intrinsic-size:auto 80px; margin-bottom:8px }
+.tr-time { color:#7d879b; font-size:11px; margin-right:6px }
+.tr-u { border-radius:4px; padding:1px 2px; cursor:pointer }
+.tr-u:hover { background:#242833 }
+.tr-pause { color:#8f9bb3; font-size:11px; border:1px solid #343b49 }
+.tr-whole { border-bottom:1px dotted #8f9bb3 }
+.tr-hit { background:#4a3d12 }
+.tr-now { box-shadow:inset 0 -2px var(--mint) }
+.tr-u.tr-sel { background:#1f5a52; color:white }
+#trText:focus .tr-focus { outline:1px solid var(--mint) }
+.tr-cut { text-decoration:line-through 2px #ff8d8d; color:#737b8d }
+.tr-auto { opacity:.45 }
+#trHelp { flex:none; font-size:11px; line-height:1.4 }
+#trLive { flex:none; margin:0; color:var(--mint); line-height:1.4; max-height:2.8em; overflow:hidden }
+#trLive:empty { display:none }
+/* The narrow window stacks nothing more; the list only needs to stay usable. */
+@media(max-height:820px) { #trHelp { display:none } }

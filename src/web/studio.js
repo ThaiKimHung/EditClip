@@ -168,6 +168,9 @@ function tick(){
  const c=active();if(!c)return
  const t=v.currentTime
  Review.limit(t)
+ // Parts removed in the transcript are jumped over, as in the export.
+ const skip=!v.paused&&c.removed&&Track.gapEnd(c,Auto.plan(c,state.opt),t)
+ if(skip)return v.currentTime=Math.min(skip,c.end)
  if(t>=c.end&&!v.paused)v.pause()
  $('clock').textContent=stamp(t)+' / '+stamp(c.end);$('seek').value=t-c.start
  const track=c.track
@@ -198,7 +201,7 @@ function mark(flag){
 for(let k of controls)$(k).onchange=()=>{$('preset').value='';settings();if(k==='min')mark(null);fit();save()}
 on('all',()=>mark(true));on('none',()=>mark(false));on('threshold',()=>mark(null))
 function cuts(){
- return selected().map(c=>({quiet:c.quiet,keep:c.keep,auto:structuredClone(state.opt),id:c.id,splitScreen:!!c.splitScreen,visualRolls:c.visualRolls,topic:c.topic,topicStart:c.topicStart,topicEnd:c.topicEnd,signals:c.signals,standalone:c.standalone,points:c.points,source:asset(c.id).name,score:c.score,caption:c.title,description:c.description,hashtags:c.hashtags,story:c.story,karaoke:state.opt.karaoke,why:c.why,transcript:c.lines,start:c.start,end:c.end,volume:1,choices:c.choices,writer:c.title===c.choices?.[0]&&c.writer==='Qwen'?'Qwen':c.choices?.includes(c.title)?'excerpt':'manual',track:c.track&&(!state.opt.speaker&&c.track.neutral?{...c.track,offsets:c.track.neutral}:c.track),headlineSeconds:3,title:state.opt.headline?c.title:'',fx:'',lines:state.opt.subs?c.lines:[]}))
+ return selected().map(c=>({quiet:c.quiet,keep:c.keep,removed:c.removed,auto:structuredClone(state.opt),id:c.id,splitScreen:!!c.splitScreen,visualRolls:c.visualRolls,topic:c.topic,topicStart:c.topicStart,topicEnd:c.topicEnd,signals:c.signals,standalone:c.standalone,points:c.points,source:asset(c.id).name,score:c.score,caption:c.title,description:c.description,hashtags:c.hashtags,story:c.story,karaoke:state.opt.karaoke,why:c.why,transcript:c.lines,start:c.start,end:c.end,volume:1,choices:c.choices,writer:c.title===c.choices?.[0]&&c.writer==='Qwen'?'Qwen':c.choices?.includes(c.title)?'excerpt':'manual',track:c.track&&(!state.opt.speaker&&c.track.neutral?{...c.track,offsets:c.track.neutral}:c.track),headlineSeconds:3,title:state.opt.headline?c.title:'',fx:'',lines:state.opt.subs?c.lines:[]}))
 }
 function results(){
  const r=state.last;$('done').hidden=!r
