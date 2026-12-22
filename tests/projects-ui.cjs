@@ -156,6 +156,12 @@ async function test(){
   await click(template.getByRole('button',{name:/^Xóa mẫu/}))
   await page.waitForFunction(()=>!document.querySelector('#projectPanel .templates article'))
   assert.match(await page.textContent('#projectPanel .templates'),/Chưa có mẫu nào/)
+
+  // A draft or a JSON copy opens as a project of its own from AI Clips too.
+  await page.goto(url+'?pid=default');await ready()
+  await Promise.all([page.waitForURL(u=>u.searchParams.get('pid')!=='default'),page.evaluate(()=>{Projects.importCopy({...project,name:'Bản nháp'})})])
+  await ready()
+  assert.deepEqual([(await state(current())).name,(await state(current())).assets.length],['Bản nháp',3])
   assert.deepEqual(errors,[])
   console.log('OK: versions (save, delete, restore) and templates (save, rename, use, delete) on both pages')
  }finally{

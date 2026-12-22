@@ -160,7 +160,7 @@ const Projects=(()=>{
       drop(draft)
       return
      }catch(e){
-      say('Chưa mở được bản nháp thành dự án riêng, bản nháp vẫn được giữ. '+e.message)
+      say('Chưa mở được bản nháp thành dự án riêng, bản nháp vẫn được giữ. '+Track.friendly(e))
       continue
      }
     }else if(confirm('Xóa hẳn bản nháp lúc '+time+'?\nChọn Hủy để giữ lại.')){
