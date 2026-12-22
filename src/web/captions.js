@@ -193,7 +193,7 @@
   if(!file)return
   if(file.size>CaptionLines.limit)return status('Tệp lớn hơn 5 MB nên chưa nhập.')
   try{read=CaptionLines.parse(CaptionLines.decode(await file.arrayBuffer()))}
-  catch(err){return status(err.message)}
+  catch(err){return status(Track.friendly(err))}
   if(!read.cues.length)return status('Không tìm thấy câu phụ đề nào trong tệp'+(read.skipped?', đã bỏ qua '+read.skipped+' mục lỗi.':'.'))
   $('capImportInfo').textContent='Đọc được '+read.cues.length+' câu'+(read.skipped?', bỏ qua '+read.skipped+' mục lỗi':'')+'. Mốc giờ được tính theo video đã ghép.'
   $('capImport').showModal()

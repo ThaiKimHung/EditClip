@@ -245,7 +245,7 @@ for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{
  if(b.dataset.preset==='social'&&d.opt.ratio!=='9:16')$('exNote').textContent+=' Khung hình đang là '+d.opt.ratio+'; chọn 9:16 ở phần xem trước nếu đăng dọc.'
 }
 on('export',()=>openExport(run));on('close',()=>$('modal').close())
-on('speech',()=>run('speech'))
+on('speech',()=>{if(!d.clips.some(c=>c.lines.length)||confirm('Phụ đề hiện có, kể cả chỗ bạn đã sửa, sẽ được thay bằng bản nhận diện mới. Tiếp tục?'))run('speech')})
 for(let mode of ['merge','batch'])on(mode,()=>{$('modal').close();exportRun(mode)})
 on('cancel',()=>api('cancel',{}))
 // The video a steadied copy was made from, when the project still has it.

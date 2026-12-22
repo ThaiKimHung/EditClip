@@ -46,7 +46,7 @@ const Review=(()=>{
    const words=c.lines.filter(x=>x.s>=r.s-.001&&x.s<r.e-.001).map(x=>x.t).join(' ')
    b.append(el('small','▶ '+(i+1)+' · nguồn '+r.s.toFixed(2)+' – '+r.e.toFixed(2)+' s'),el('span',words||r.text))
    b.onclick=()=>{
-    stopAt=r.e;v.currentTime=r.s;v.play().catch(e=>notice(e.message))
+    stopAt=r.e;v.currentTime=r.s;v.play().catch(e=>notice(Track.friendly(e)))
    }
    details.append(b)
   }

@@ -135,7 +135,7 @@
    clear.disabled=d.busy||!d.entries.length
    clear.textContent='Dọn cache ('+d.entries.length+')'
    message.textContent=d.busy?'Chờ xử lý xong rồi tải lại để dọn cache.':remove?'Đã dọn cache.':d.entries.length?'':'Không có cache cần dọn.'
-  }catch(e){message.textContent=e.message}
+  }catch(e){message.textContent=Track.friendly(e)}
   finally{refresh.disabled=false}
  }
  button.onclick=()=>{panel.showModal();load()}

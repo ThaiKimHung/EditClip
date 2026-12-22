@@ -24,7 +24,7 @@ function editInfo(){
  const row=el('div','','row proposal'),check=el('input',''),jump=el('button','▶  '+(p.a/30).toFixed(2)+'s'),desc=el('span',p.label+' · '+((p.b-p.a)/30).toFixed(2)+'s')
  check.type='checkbox';check.checked=!p.skip
  check.onchange=()=>{const keep=new Set(c.keep||[]);if(check.checked)keep.delete(p.id);else keep.add(p.id);c.keep=[...keep];editInfo();save()}
- jump.onclick=()=>{v.currentTime=Math.max(c.start,c.start+p.a/30-.45);v.play().catch(e=>notice(e.message))}
+ jump.onclick=()=>{v.currentTime=Math.max(c.start,c.start+p.a/30-.45);v.play().catch(e=>notice(Track.friendly(e)))}
  row.append(check,desc,jump);list.append(row)
  }
  for(const r of plan.rolls)list.append(el('p','B-roll · '+r.s.toFixed(1)+'s · '+r.name+(r.visual?' · Hình ảnh · '+r.visual:r.matched?' · khớp từ khóa':' · luân phiên')))
@@ -166,7 +166,7 @@ async function changeWindow(value){
 for(const id of ['windowFrom','windowTo'])$(id).oninput=()=>windowDirty=true
 on('setWindow',()=>{
  let value
- try{value=Automation.windowSpec($('windowFrom').value,$('windowTo').value)}catch(e){return notice(e.message)}
+ try{value=Automation.windowSpec($('windowFrom').value,$('windowTo').value)}catch(e){return notice(Track.friendly(e))}
  return changeWindow(value)
 })
 on('clearWindow',()=>changeWindow(null))
@@ -186,7 +186,7 @@ $('limitFree').onchange=()=>{
 async function changeJobs(spec){
  edits++
  try{const data=await api('queue',spec);drawQueue(data);return data}
- catch(e){notice(e.message)}
+ catch(e){notice(Track.friendly(e))}
  finally{edits++}
 }
 // A poll that started before a change carries old data, so it is dropped.

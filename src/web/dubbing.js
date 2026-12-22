@@ -127,7 +127,7 @@
    if(!m.video)throw Error('Không tìm thấy hình.')
    project.assets.push({...m,name:f.name});db().lastSource=m.id
    populate(m.id);tab('Lines');sources();await persist()
-  }catch(err){message(err.message)}finally{setBusy(false)}
+  }catch(err){message(Track.friendly(err))}finally{setBusy(false)}
  }
  function setBusy(value,cancel=true){
   running=busy=value
@@ -139,7 +139,7 @@
  modal.oncancel=e=>{if(running)e.preventDefault()}
  modal.onclose=()=>{video.pause();audio.pause();video.removeAttribute('src');video.load()}
  on('duFolder',()=>api('folder',{}))
- on('duStop',()=>api('cancel',{}).catch(e=>message(e.message)))
+ on('duStop',()=>api('cancel',{}).catch(e=>message(Track.friendly(e))))
  function download(text,ext){
   const a=el('a','')
   a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/plain;charset=utf-8'}))
@@ -150,12 +150,12 @@
   video.pause();$('duListen').hidden=false
   audio.src='file/'+track.id
   $('duWav').href=audio.src;$('duWav').download=filename(track.name)
-  audio.play().catch(e=>message(e.message))
+  audio.play().catch(e=>message(Track.friendly(e)))
  }
  function jump(r){
   if(!Number.isFinite(r.s)||!Number.isFinite(r.e))return
   audio.pause();until=r.e;video.currentTime=r.s
-  video.play().catch(e=>message(e.message))
+  video.play().catch(e=>message(Track.friendly(e)))
  }
  function caption(){
   if(!currentDoc)return
@@ -201,7 +201,7 @@
    }
    head.append(el('span','','spacer'))
    button('Dịch',()=>work('translate',{rows:[r]},res=>{currentDoc.rows[index]=res[0];currentDoc.script=[]})).disabled=currentDoc.lang==='vi'
-   button('Đọc lại',()=>{try{valid();speak()}catch(e){message(e.message)}})
+   button('Đọc lại',()=>{try{valid();speak()}catch(e){message(Track.friendly(e))}})
    const play=button('Nghe',()=>listen(r.audio));play.disabled=!r.audio
    button('Xóa',()=>{currentDoc.rows.splice(index,1);changed(r);renderRows()})
    warn.textContent=[...(r.warnings||[]),r.audio?.speed>1.5?'Lời đọc nhanh '+r.audio.speed.toFixed(1)+'×. Nên rút ngắn câu.':''].filter(Boolean).join(' ')
@@ -248,7 +248,7 @@
     }
     message(r.status);await new Promise(resolve=>setTimeout(resolve,350))
    }
-  }catch(e){message(e.message)}finally{setBusy(false);window.resourceProgress?.()}
+  }catch(e){message(Track.friendly(e))}finally{setBusy(false);window.resourceProgress?.()}
  }
  for(const key of ['lang','level','mix','dub','subs']){
   const input=$('du'+key[0].toUpperCase()+key.slice(1))
@@ -286,7 +286,7 @@
  })
  on('duSaveScript',()=>download(currentDoc.script.map(r=>stamp(r.s)+' – '+stamp(r.e)+'  '+r.t).join('\r\n'),'txt'))
  on('duDownload',()=>{
-  try{valid();download(Subtitles.encode(currentDoc.rows,currentDoc.subs==='none'?'both':currentDoc.subs),'srt')}catch(e){message(e.message)}
+  try{valid();download(Subtitles.encode(currentDoc.rows,currentDoc.subs==='none'?'both':currentDoc.subs),'srt')}catch(e){message(Track.friendly(e))}
  })
  on('duAdd',()=>{
   const rows=currentDoc.rows,t=video.currentTime||0
@@ -307,7 +307,7 @@
    if(currentDoc.rows.length&&!confirm('Thay lời thoại hiện tại bằng tệp SRT?'))return
    if(currentDoc.lang==='vi')for(const r of rows)r.vi||=r.t
    replace(rows);renderRows();persist();message('Đã nhập '+rows.length+' câu.')
-  }catch(err){message(err.message)}
+  }catch(err){message(Track.friendly(err))}
  }
  on('duExport',()=>{
   const {rows,dub,mix,level,subs,stems}=currentDoc

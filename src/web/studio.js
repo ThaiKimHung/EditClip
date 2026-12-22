@@ -65,7 +65,7 @@ async function ingest(files,roll=false){
  if(!m.video)throw Error('Không có hình')
  project.assets.push({...m,name:f.name,roll});if(roll)$('roll').checked=true
  settings();sources();await save()
- }catch(e){errors.push(f.name+' • '+e.message)}
+ }catch(e){errors.push(f.name+' • '+Track.friendly(e))}
  }
  notice(errors.join(' / ')||(state.items.length?'Đã thêm nguồn. Phân tích lại để cập nhật các cảnh bên dưới.':''))
  }finally{lock(false)}
@@ -108,7 +108,7 @@ function moments(c){
  if(!x||x.e<=c.start||x.s>=c.end)continue
  const b=el('button','','moment'),a=Math.max(c.start,x.s)
  b.append(el('small','▶  '+label+'  ·  '+stamp(a)+' – '+stamp(Math.min(c.end,x.e))+' · nguồn'),el('span',x.text))
- b.onclick=()=>{v.currentTime=a;v.play().catch(e=>notice(e.message))}
+ b.onclick=()=>{v.currentTime=a;v.play().catch(e=>notice(Track.friendly(e)))}
  box.append(b)
  }
  if(!box.childElementCount)box.append(el('p','Chưa đủ lời thoại để xác định điểm nhấn.'))
@@ -190,7 +190,7 @@ function tick(){
 if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(function shown(){if(v.paused)tick();v.requestVideoFrameCallback(shown)})
 v.onseeked=tick;v.onplay=()=>{$('play').textContent='Ⅱ';function loop(){tick();if(!v.paused)requestAnimationFrame(loop)}loop()}
 v.onpause=()=>$('play').textContent='▶'
-on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=active().end-.05||v.currentTime<active().start)v.currentTime=active().start;v.play().catch(e=>notice(e.message))})
+on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=active().end-.05||v.currentTime<active().start)v.currentTime=active().start;v.play().catch(e=>notice(Track.friendly(e)))})
 $('seek').oninput=()=>v.currentTime=active().start+ +$('seek').value
 for(let k of ['start','end'])$(k).onchange=()=>{
  let c=active(),a=+$('start').value,b=+$('end').value
@@ -246,7 +246,7 @@ async function run(mode,resume=false){
  notice((r.batch?'Video '+r.batch+'  ·  ':'')+r.status)
  await new Promise(ok=>setTimeout(ok,450))
  }
- }catch(e){notice(e.message);$("notice").scrollIntoView()}finally{window.resourceProgress?.();lock(false)}
+ }catch(e){notice(Track.friendly(e));$("notice").scrollIntoView()}finally{window.resourceProgress?.();lock(false)}
  if(auto)await run('batch')
 }
 on('go',()=>run('viral'));on('export',()=>run('batch'));on('cancel',()=>api('cancel',{}))
@@ -254,7 +254,7 @@ on('folder',()=>api('folder',{}))
 on('shutdown',async()=>{
  if(busy||!confirm('Dừng LumaCut trên máy? Để mở lại, chạy Mo-Web.cmd.'))return
  if(!await Projects.flush())return
- try{await api('shutdown',{})}catch(e){return notice(e.message)}
+ try{await api('shutdown',{})}catch(e){return notice(Track.friendly(e))}
  clearInterval(heartbeat);lock(true);notice('Đã dừng web. Mở Mo-Web.cmd để khởi động lại.')
 })
 on('send',async()=>{
@@ -277,6 +277,6 @@ async function start(){
  const job=await api('status')
  lock(false)
  if(job.busy&&['viral','batch','preview'].includes(job.mode))await run(job.mode,true)
- }catch(e){notice(e.message);lock(false)}
+ }catch(e){notice(Track.friendly(e));lock(false)}
 }
 const heartbeat=setInterval(()=>api('ping').catch(()=>notice('Mất kết nối. Mở lại Mo-Web.cmd.')),30000)

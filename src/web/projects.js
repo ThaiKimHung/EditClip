@@ -129,7 +129,7 @@ const Projects=(()=>{
   if(restored)return restored
   if(current.missing.length){
    panel.showModal()
-   render().catch(e=>error.textContent=e.message)
+   render().catch(e=>error.textContent=Track.friendly(e))
   }
   return data
  }
@@ -233,7 +233,7 @@ const Projects=(()=>{
     if(wait)timer=setTimeout(()=>push(true),wait)
     report(!stored?'Chưa lưu · Hết chỗ giữ bản nháp':wait?'Chưa lưu · Thử lại sau '+wait/1000+' giây':'Chưa lưu · Sửa tiếp để thử lại')
    }
-   if(!retry)say(e.name==='TypeError'?'Mất kết nối với LumaCut. Mở lại Mo-Web.cmd.':e.message)
+   if(!retry)say(e.name==='TypeError'?'Mất kết nối với LumaCut. Mở lại Mo-Web.cmd.':Track.friendly(e))
    return false
   }finally{pending--}
  }
@@ -264,7 +264,7 @@ const Projects=(()=>{
    if(busy)throw Error('Chờ tác vụ hiện tại hoàn tất.')
    if(!await flush())throw Error('Thay đổi chưa được lưu. Kiểm tra kết nối hoặc lưu bản sao trước khi chuyển dự án.')
    await action()
-  }catch(e){error.textContent=e.message}
+  }catch(e){error.textContent=Track.friendly(e)}
   finally{panel.inert=false}
  }
  async function change(action,id,name,extra){
