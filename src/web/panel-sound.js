@@ -68,13 +68,14 @@
    percent(body,'duck','Tự nhỏ khi video gốc có tiếng nói (%)',Sound.value(l.duck,0,1,0),0,100,(row,n)=>row.duck=n)
    const actions=el(body,'div','','li-options')
    const find=keep(button(actions,'Tìm nhịp',async()=>{
-    const uid=l.uid
+    const {uid,id}=l
     searching.add(uid);messages.delete(uid)
     find.disabled=true;note.textContent='Đang tìm nhịp…'
     try{
      const beats=await Beats.analyze('file/'+encodeURIComponent(l.id))
      searching.delete(uid)
-     if(beats.length)edit(row=>row.beats=beats)
+     // The media may have been replaced meanwhile.
+     if(beats.length)edit(row=>{if(row.id===id)row.beats=beats})
      else messages.set(uid,'Không thấy nhịp rõ ràng trong âm thanh này.')
     }catch{messages.set(uid,'Không đọc được âm thanh của tệp này.')}
     searching.delete(uid)

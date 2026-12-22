@@ -139,7 +139,8 @@ async function render(clips,opt,dir,j,reserve){
  const choice=exporter.profile(opt,stage),where={ff,dir,j,w,h}
  // Each AAC file carries padding that stream copy would add up, clip after clip. Joined clips therefore keep
  // PCM sound, which is encoded once when they are joined; the picture is still copied.
- const joined=items.length>1,aac=['-c:a','aac','-b:a',choice.audio]
+ // The same padding would shift a single clip against its layers.
+ const joined=items.length>1||layers.length>0,aac=['-c:a','aac','-b:a',choice.audio]
  let hardware
  for(let i=0;i<items.length;i++){
  const {c,file,m,start,end,d,prepared,plan,seconds,out}=items[i],into=items[i-1]?.out,speed=plan.speed

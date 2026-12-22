@@ -113,9 +113,10 @@ function fade(src,i,opacity,d,fps,graph){
 }
 // Applies opacity, rotation and position to any visible layer, text included, and draws it on `video`.
 // Pushes graph lines and returns the label of the new picture.
-function place({l,i,src,video,at,d,w,h,fps,graph}){
+function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  const opacity=Motion.expression(l,'opacity',0,1,1,'T'),rotation=Motion.expression(l,'rotation',-3600,3600,0)
- const pictured=l.kind==='image'||l.kind==='video',scale=pictured&&baseScale(l),blend=pictured?Look.blends[Look.spec(l).blend][1]:''
+ const pictured=l.kind==='image'||l.kind==='video',blend=pictured?Look.blends[Look.spec(l).blend][1]:''
+ if(pictured)scale=baseScale(l)
  src+=',format=rgba'
  if(opacity!=='1'){
   if(Number.isFinite(+opacity))src+=',colorchannelmixer=aa='+opacity
@@ -129,8 +130,8 @@ function place({l,i,src,video,at,d,w,h,fps,graph}){
  // Changing the size must be the last step: FFmpeg would scale the frames back to the first size
  // wherever it has to convert the pixel format later on.
  let resize=''
- if(scale.moving){
-  const factor='('+sizeExpr(l)+')/'+scale.value
+ if(scale?.moving){
+  const factor='('+(scale.size||sizeExpr(l))+')/'+scale.value
   resize=',scale=w=\'max(2,round(iw*'+factor+'/2)*2)\':h=\'max(2,round(ih*'+factor+'/2)*2)\':eval=frame'
  }
  const delay=',setpts=PTS-STARTPTS+'+at+'/TB'

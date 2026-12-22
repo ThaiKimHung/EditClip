@@ -4,6 +4,7 @@
  const node=typeof module!=='undefined'
  const {slice,cutAt,sourceAt}=node?require('./timeline.js'):window.Segments
  const Motion=node?require('./motion.js'):window.Motion
+const Sound=()=>node?require('./sound.js'):window.Sound
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  const end=l=>l.at+l.duration
  const SHORT=.1,STILL=2
@@ -97,6 +98,16 @@
   if(media(l)&&l.reverse)next.offset=Math.max(0,(l.offset||0)-(duration-l.duration)*(l.speed||1))
   return next
  }
+ // What changes when the layer gets a file of its own that holds just the part it shows, starting at zero.
+ function ownSource(l,id){
+  const from=l.offset||0,next={id,offset:0}
+  if(l.volKeys?.length){
+   const later=l.volKeys.filter(k=>k.t>from)
+   // Points before the start still shaped the volume there, so that value is kept as a point.
+   next.volKeys=[...(later.length<l.volKeys.length?[{t:0,v:Sound().envelope(l,l.reverse?l.duration:0)}]:[]),...later.map(k=>({...k,t:k.t-from}))]
+  }
+  return next
+ }
  // Swaps the source and keeps the rest. The length shrinks only when the new source is too short.
  function replaceSource(l,m){
   const kind=m.image?'image':m.video?'video':'audio'
@@ -171,6 +182,6 @@
   }
   return {layers:layers.map(l=>placed.get(l)||l),count:placed.size}
  }
- const api={targets,close,remove,split,trim,move,fit,paste,duplicate,pasteLook,family,resize,replaceSource,freeze,beatTimes,beatPoints,beatLayout,cleanMarkers,toggleMarker,nextMarker,sourceAt}
+ const api={targets,close,remove,split,trim,move,fit,paste,duplicate,pasteLook,family,resize,replaceSource,ownSource,freeze,beatTimes,beatPoints,beatLayout,cleanMarkers,toggleMarker,nextMarker,sourceAt}
  if(node)module.exports=api;else window.Edits=api
 })()

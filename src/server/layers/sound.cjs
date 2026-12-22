@@ -1,8 +1,11 @@
 'use strict'
 const {num}=require('../../shared/motion.js')
 const Sound=require('../../shared/sound.js')
+// atempo loses half of its window, 1024 samples at 48 kHz, at the start; without the added silence the sound of a
+// layer would run ahead of its picture.
 function tempo(speed){
- return speed<.5?'atempo=0.5,atempo='+speed*2:speed>2?'atempo=2,atempo='+speed/2:'atempo='+speed
+ const stages=speed<.5?[.5,speed*2]:speed>2?[2,speed/2]:[speed]
+ return stages.filter(x=>x!==1).map(x=>'adelay=1024S:all=1,atempo='+x)
 }
 const voices={
  deep:'rubberband=pitch=0.78',
@@ -38,7 +41,7 @@ function layer({l,at,d,speed}){
  const changed=effects.length||points.length||fadeIn||fadeOut||pan||pitched
  const chain=['asetpts=PTS-STARTPTS']
  if(l.reverse)chain.push('areverse')
- chain.push(pitched?'aresample=48000,asetrate='+Math.round(48000*speed):tempo(speed),'aresample=48000')
+ chain.push('aresample=48000',...(pitched?['asetrate='+Math.round(48000*speed),'aresample=48000']:tempo(speed)))
  // Float samples, so that nothing clips before the limiter of the mix.
  if(changed)chain.push('aformat=sample_fmts=fltp:channel_layouts=stereo')
  chain.push('atrim=duration='+d)

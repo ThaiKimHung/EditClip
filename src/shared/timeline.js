@@ -9,7 +9,8 @@ const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
 const interpolate=(l,t)=>motion.pose(l,t)
 // [a,b] is a slice in local presentation time. Reversed clips count from the high source bound.
 function slice(l,a,b){
- const next={...l,at:l.at+a,duration:b-a}
+ // A deep copy: the two pieces of a cut must not share keyframes or volume points.
+ const next={...structuredClone(l),at:l.at+a,duration:b-a}
  if(media(l))next.offset=Math.max(0,sourceAt(l,l.reverse?b:a))
  if(l.keys?.length){
   next.keys=motion.cut(l,a,b)

@@ -8,9 +8,10 @@ test.after(()=>fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3}))
 const layer=extra=>({kind:'text',text:'Chữ',at:0,duration:2,x:.5,y:.5,scale:.2,...extra})
 const W=320,H=180,fps=30,blue=[0,0,128]
 // Draws one text layer over navy the way composite.cjs does and returns the frame at each time.
-function render(l,times){
- const dir=fs.mkdtempSync(path.join(tmp,'r-')),d=2,graph=[]
- visual.place({l,i:0,src:text({l,i:0,d,w:W,h:H,fps,dir}),video:'[0:v]',at:0,d,w:W,h:H,fps,graph})
+const ff=async(args,cwd)=>execFileSync(tool('ffmpeg'),['-v','error','-y',...args],{cwd})
+async function render(l,times,d=2){
+ const dir=fs.mkdtempSync(path.join(tmp,'r-')),graph=[]
+ visual.place({l,i:0,...await text({l,i:0,d,w:W,h:H,fps,dir,ff}),video:'[0:v]',at:0,d,w:W,h:H,fps,graph})
  const pick=times.map(t=>'eq(n,'+Math.round(t*fps)+')').join('+')
  graph.push("[mix0]select='"+pick+"',format=rgb24[out]")
  fs.writeFileSync(path.join(dir,'graph.txt'),graph.join(';\n'))
@@ -31,10 +32,11 @@ const ink=f=>find(f,(r,g,b)=>Math.abs(r-blue[0])+Math.abs(g-blue[1])+Math.abs(b-
 const white=(r,g,b)=>r>220&&g>220&&b>220,red=(r,g,b)=>r>180&&g<70&&b<70,green=(r,g,b)=>g>180&&r<90&&b<90
 const near=(actual,expected,slack=6)=>assert.ok(actual.every((v,i)=>Math.abs(v-expected[i])<=slack),actual+' is not near '+expected)
 
-test('a layer without style fields keeps the drawtext chain of earlier versions',()=>{
+test('a layer without style fields keeps the drawtext chain of earlier versions',async()=>{
  const dir=fs.mkdtempSync(path.join(tmp,'old-'))
- const chain=text({l:{kind:'subtitle',text:'Cũ',scale:.05},i:3,d:2,w:1280,h:720,fps:30,dir})
+ const {src:chain,scale}=await text({l:{kind:'subtitle',text:'Cũ',scale:.05},i:3,d:2,w:1280,h:720,fps:30,dir})
  assert.equal(chain,"color=black@0:s=1280x90:r=30:d=2,format=rgba,drawtext=fontfile=font3.ttf:textfile=label3.txt:expansion=none:fontcolor=white:shadowcolor=black:shadowx=2:shadowy=2:fontsize='(0.05)*720':x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.72:boxborderw=6")
+ assert.equal(scale,undefined)
  assert.equal(TextStyle.styled({kind:'text',text:'a',x:.2,scale:.1,keys:[]}),false)
 })
 
@@ -72,7 +74,7 @@ test('wrapping depends only on the layer and the frame shape, and keeps every wo
  assert.equal(TextStyle.layout(layer({text:'Tiếng Việt'.normalize('NFD')}),1).width,TextStyle.layout(layer({text:'Tiếng Việt'}),1).width)
 })
 
-test('emoji are left out, commands stay text and thin fonts fall back for Vietnamese',()=>{
+test('emoji are left out, commands stay text and thin fonts fall back for Vietnamese',async()=>{
  const l=layer({text:'Vui 😀❤️👨‍👩‍👧 quá © ♥ 100% "a" \\N {\\b0}',color:'#ffffff'})
  assert.equal(TextStyle.hasEmoji(l.text),true);assert.equal(TextStyle.hasEmoji('© ♥ 100%'),false)
  assert.equal(TextStyle.layout(l,16/9).lines[0].text,'Vui  quá © ♥ 100% "a" \\N {\\b0}')
@@ -82,72 +84,88 @@ test('emoji are left out, commands stay text and thin fonts fall back for Vietna
  assert.equal(TextStyle.used(layer({font:'impact',text:'Chào bạn nhé, ở lại'})),'arial')
  assert.equal(TextStyle.used(layer({font:'tahoma',text:'ở lại'})),'tahoma')
  // Braces and backslashes are drawn instead of being swallowed as commands.
- const [plain]=render(layer({text:'ab',color:'#ffffff',scale:.12}),[0]),[braces]=render(layer({text:'a{\\b0}b',color:'#ffffff',scale:.12}),[0])
+ const [plain]=await render(layer({text:'ab',color:'#ffffff',scale:.12}),[0]),[braces]=await render(layer({text:'a{\\b0}b',color:'#ffffff',scale:.12}),[0])
  assert.ok(find(braces,white).x1-find(braces,white).x0>find(plain,white).x1-find(plain,white).x0+30)
 })
 
-test('colour, outline, see-through box and gradient reach the picture',()=>{
- const [color]=render(layer({text:'MÀU',color:'#ff0000',shade:0}),[.5])
+test('colour, outline, see-through box and gradient reach the picture',async()=>{
+ const [color]=await render(layer({text:'MÀU',color:'#ff0000',shade:0}),[.5])
  assert.ok(find(color,red).n>300&&find(color,white).n===0)
- const [plain]=render(layer({text:'IIII',color:'#ffffff',shade:0}),[.5]),[stroked]=render(layer({text:'IIII',stroke:{w:1,color:'#00ff00'},shade:0}),[.5])
+ const [plain]=await render(layer({text:'IIII',color:'#ffffff',shade:0}),[.5]),[stroked]=await render(layer({text:'IIII',stroke:{w:1,color:'#00ff00'},shade:0}),[.5])
  assert.equal(find(plain,green).n,0)
  assert.ok(find(stroked,green).n>200&&find(stroked,white).n>.8*find(plain,white).n)
  // Half black over navy gives half navy, whatever the FFmpeg version does with alpha.
- const [boxed]=render(layer({text:'a   a',box:{color:'#000000',opacity:.5,pad:.4},shade:0}),[.5])
+ const [boxed]=await render(layer({text:'a   a',box:{color:'#000000',opacity:.5,pad:.4},shade:0}),[.5])
  near(at(boxed,W/2,H/2),[0,0,64])
  near(at(boxed,4,4),blue,4)
- const [grad]=render(layer({text:'HHHH',color:'#ff0000',gradient:'#00ff00',scale:.3,shade:0}),[.5])
+ const [grad]=await render(layer({text:'HHHH',color:'#ff0000',gradient:'#00ff00',scale:.3,shade:0}),[.5])
  const hot=find(grad,(r,g)=>r>150&&g<100),cold=find(grad,(r,g)=>g>150&&r<100)
  assert.ok(hot.n>50&&cold.n>50&&hot.y0<cold.y0&&hot.y1<cold.y1)
- const [glow]=render(layer({text:'O',glow:'#00ff00',scale:.3,shade:0}),[.5])
+ const [glow]=await render(layer({text:'O',glow:'#00ff00',scale:.3,shade:0}),[.5])
  assert.ok(ink(glow).x1-ink(glow).x0>find(glow,white).x1-find(glow,white).x0+10)
 })
 
-test('lines wrap and align in the export',()=>{
+test('lines wrap and align in the export',async()=>{
  const l=layer({text:'một hai ba bốn năm sáu bảy tám chín mười',scale:.12,color:'#ffffff'})
- const [one]=render(l,[0]),[many]=render({...l,wrap:.6},[0])
+ const [one]=await render(l,[0]),[many]=await render({...l,wrap:.6},[0])
  assert.ok(find(many,white).y1-find(many,white).y0>3*(find(one,white).y1-find(one,white).y0))
  assert.ok(find(many,white).x0>=W*.2-4&&find(many,white).x1<=W*.8+4)
- const rows=align=>{
-  const [f]=render(layer({text:'I\nMMMMMM',align,scale:.2,shade:0}),[0])
+ const rows=async align=>{
+  const [f]=await render(layer({text:'I\nMMMMMM',align,scale:.2,shade:0}),[0])
   return find(f.subarray(0,W*H/2*3),white)
  }
- assert.ok(rows('left').x0<rows('center').x0-20&&rows('center').x0<rows('right').x0-20)
+ assert.ok((await rows('left')).x0<(await rows('center')).x0-20&&(await rows('center')).x0<(await rows('right')).x0-20)
 })
 
-test('a still style is rendered once and stays for the whole layer',()=>{
+test('a still style is rendered once and stays for the whole layer',async()=>{
  const l=layer({text:'ĐỨNG',color:'#ff0000'})
  assert.equal(TextStyle.ass(l,{w:W,h:H,fps,d:2}).still,true)
  assert.equal(TextStyle.ass({...l,effect:'wave'},{w:W,h:H,fps,d:2}).still,false)
- const counts=render(l,[0,1,59/30]).map(f=>find(f,red).n)
+ const counts=(await render(l,[0,1,59/30])).map(f=>find(f,red).n)
  assert.ok(counts[0]>100&&counts.every(n=>n===counts[0]),counts)
 })
 
-test('effects change the picture over time',()=>{
+test('effects change the picture over time',async()=>{
  const base=layer({text:'MM MM MM',color:'#ffffff',scale:.18})
- const typed=render({...base,effect:'typewriter',effectSpeed:.25},[0,.6,1.9]).map(f=>find(f,white).n)
+ const typed=(await render({...base,effect:'typewriter',effectSpeed:.25},[0,.6,1.9])).map(f=>find(f,white).n)
  assert.ok(typed[0]>0&&typed[1]>typed[0]*1.5&&typed[2]>typed[1]*1.5,typed)
- const words=render({...base,effect:'words',effectSpeed:.5},[0,.8,1.9]).map(f=>find(f,white))
+ const words=(await render({...base,effect:'words',effectSpeed:.5},[0,.8,1.9])).map(f=>find(f,white))
  assert.ok(words[1].x1>words[0].x1+30&&words[2].x1>words[1].x1+30)
- const spoken=render({...base,effect:'karaoke',hot:'#00ff00'},[.1,1,1.9]).map(f=>find(f,green))
+ const spoken=(await render({...base,effect:'karaoke',hot:'#00ff00'},[.1,1,1.9])).map(f=>find(f,green))
  assert.ok(spoken.every(x=>x.n>50))
  assert.ok(spoken[0].x1<spoken[1].x0&&spoken[1].x1<spoken[2].x0)
- const [still]=render(base,[0])
- const waved=render({...base,effect:'wave'},[.25,.6]).map(f=>find(f,white))
+ const [still]=await render(base,[0])
+ const waved=(await render({...base,effect:'wave'},[.25,.6])).map(f=>find(f,white))
  assert.ok(waved.some(x=>x.y0<find(still,white).y0-2),JSON.stringify(waved))
- const [early,late]=render({...base,effect:'bounce'},[.02,1.9]).map(f=>find(f,white))
+ const [early,late]=(await render({...base,effect:'bounce'},[.02,1.9])).map(f=>find(f,white))
  assert.ok(early.y0<late.y0-8&&early.x1<late.x1-30)
  near([late.x0,late.x1,late.y0,late.y1],[find(still,white).x0,find(still,white).x1,find(still,white).y0,find(still,white).y1],2)
 })
 
-test('keyframed size grows the styled text, and rotation and fade still apply',()=>{
+test('keyframed size grows the styled text, and rotation and fade still apply',async()=>{
  const l=layer({text:'TO',color:'#ffffff',keys:[{t:0,scale:.1},{t:2,scale:.3,ease:''}]})
- const sizes=render(l,[0,1,1.9]).map(f=>find(f,white)).map(x=>x.y1-x.y0)
+ const sizes=(await render(l,[0,1,1.9])).map(f=>find(f,white)).map(x=>x.y1-x.y0)
  assert.ok(sizes[1]>sizes[0]*1.6&&sizes[2]>sizes[1]*1.2,sizes)
- const [turned]=render(layer({text:'IIIIIIII',color:'#ffffff',rotation:90}),[.5]),box=find(turned,white)
+ const [turned]=(await render(layer({text:'IIIIIIII',color:'#ffffff',rotation:90}),[.5])),box=find(turned,white)
  assert.ok(box.y1-box.y0>3*(box.x1-box.x0))
- const faded=render(layer({color:'#ffffff',transition:'fade'}),[0,1]).map(f=>find(f,white).n)
+ const faded=(await render(layer({color:'#ffffff',transition:'fade'}),[0,1])).map(f=>find(f,white).n)
  assert.ok(faded[0]===0&&faded[1]>100)
+})
+
+test('a long wave is drawn once and repeated, with a size that changes over time',async()=>{
+ const l=layer({text:'MM MM',color:'#ffffff',effect:'wave',scale:.15,duration:9})
+ const [a,b,c]=await render(l,[.25,3.25,8.25],9),box=f=>{const x=find(f,white);return [x.x0,x.x1,x.y0,x.y1]}
+ assert.deepEqual([box(b),box(c)],[box(a),box(a)])
+ assert.notDeepEqual(box((await render(l,[8.6],9))[0]),box(a))
+ const grown=await render({...l,keys:[{t:0,scale:.05},{t:8,scale:.15}]},[1,8.25],9),width=f=>box(f)[1]-box(f)[0]
+ near([width(grown[1])],[width(a)],2)
+ near([width(grown[0])/width(a)],[.0625/.15],.05)
+ for(const [effect,speed] of [['wave',1],['wave',.37],['karaoke',1],['typewriter',.25],['words',4],['bounce',1],['bounce',.25]]){
+  const started=performance.now(),out=TextStyle.ass({...l,text:Array(100).fill('chữ').join(' '),duration:1800,effect,effectSpeed:speed,gradient:'#ff0000',glow:'#00ff00'},{w:1280,h:720,fps:60,d:1800})
+  const time=performance.now()-started
+  assert.ok(out.script.length<1e8&&time<5000,effect+' '+speed+': '+Math.round(time)+' ms, '+out.script.length)
+  if(process.env.LUMA_TEST_VERBOSE)console.log(effect,speed,Math.round(time)+' ms',(out.script.length/1e6).toFixed(1)+' MB',out.cycle)
+ }
 })
 
 test('every ready-made style exports through the real render task',async()=>{

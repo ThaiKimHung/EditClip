@@ -52,7 +52,7 @@ async function render(clipId,seconds,opt){
 
 test('a project without the new fields renders with the same filters as before',()=>{
  const l={kind:'audio',volume:.9,fadeIn:0,fadeOut:0,voice:'',denoise:0,enhance:false,pan:0,keepPitch:true,duck:0,volKeys:[]}
- const old='asetpts=PTS-STARTPTS,atempo=0.5,atempo=0.5,aresample=48000,atrim=duration=1,volume=0.9,adelay=9600S:all=1'
+ const old='asetpts=PTS-STARTPTS,aresample=48000,adelay=1024S:all=1,atempo=0.5,adelay=1024S:all=1,atempo=0.5,atrim=duration=1,volume=0.9,adelay=9600S:all=1'
  assert.equal(sound.layer({l:{kind:'audio',volume:.9},at:.2,d:1,speed:.25}),old)
  assert.equal(sound.layer({l,at:.2,d:1,speed:.25}),old)
  assert.deepEqual(sound.music('m.mp3',{level:'0.18',layers:[l]},5),['-stream_loop','-1','-i','m.mp3','-filter_complex','[1:a]volume=0.18[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]','-map','0:v','-map','[a]','-c:a','aac'])
@@ -223,6 +223,18 @@ test('loudness leaves silent and audio-less videos alone and can be cancelled',a
  }})
  await assert.rejects(running,/Đã hủy/)
  assert.match(j.status,/Đang cân âm lượng/)
+})
+
+test('the sound of a video layer stays with its picture at every speed',async()=>{
+ const base=await video('0',5),id=randomUUID()+'.mp4'
+ await ff(['-f','lavfi','-i',"color=black:s=320x180:r=30,geq=lum='255*between(N,30,35)':cb=128:cr=128",'-f','lavfi','-i',"aevalsrc='0.5*sin(2*PI*1000*t)*between(t,1,1.2)':s=48000",'-t','3','-c:v','libx264','-c:a','aac',media(id)])
+ for(const [speed,offset] of [[1,0],[1,.5],[2,0],[.5,.25],[.25,.5]]){
+  const out=await render(base,5,{layers:[{kind:'video',id,at:.3,offset,speed,duration:Math.min(4.5,(3-offset)/speed),volume:1,scale:1,x:.5,y:.5}]})
+  const expected=.3+(1-offset)/speed,x=await samples(out)
+  await ff(['-i',out,'-vf','scale=1:1:flags=area','-pix_fmt','gray','-f','rawvideo',file('flash.raw')])
+  near(fs.readFileSync(file('flash.raw')).findIndex(v=>v>100)/30,expected,.034,'picture at '+speed)
+  near(x.findIndex(v=>Math.abs(v)>.05)/RATE,expected,.03,'sound at '+speed)
+ }
 })
 
 test('beats are found on click tracks with noise and not in silence',()=>{

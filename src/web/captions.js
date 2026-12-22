@@ -39,6 +39,8 @@
   }
   // A half-typed number reads as empty, so number boxes wait until the typing is done.
   if(input.type!=='number')input.oninput=apply
+  // Dragging back to the starting value ends without a change event.
+  input.onpointerdown=()=>{moving=false}
   input.onchange=()=>{if(!moving)apply();moving=false;save()}
  }
  const caption=(id,change)=>control(id,'captions',CaptionStyle.style,change)

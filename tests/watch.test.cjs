@@ -473,3 +473,19 @@ test('settings edited or relinked during an import',async t=>{
  release();await again
  assert.equal(calls.length,2)
 })
+test('files imported by versions that kept the order of the channels are still recognised',async t=>{
+ const {home,input,calls,watch,make}=setup(t,{options:{channels:['b','a'],opt:{min:5}}})
+ put(input,'one.mp4','same')
+ await settle(watch)
+ assert.equal(calls.length,1)
+ const file=p.join(home,'Watch.json'),state=JSON.parse(fs.readFileSync(file,'utf8')),[f]=state.folders
+ const mark=options=>f.imported[0].split(':')[0]+':'+createHash('sha256').update(JSON.stringify(options)).digest('hex').slice(0,16)
+ assert.notEqual(f.imported[0],mark(f.options))
+ f.imported=[mark(f.options)]
+ fs.writeFileSync(file,JSON.stringify(state))
+ const next=make()
+ put(input,'copy.mp4','same')
+ await settle(next)
+ assert.equal(calls.length,1)
+ assert.equal(states(next)['copy.mp4'],'duplicate')
+})

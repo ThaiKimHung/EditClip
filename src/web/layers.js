@@ -574,7 +574,10 @@
       player.src=Projects.route('preview.mp4');player.load();result.showModal();message('Đã dựng bản xem thử.')
      }else if(mode==='cutout'){
       const m={...r.result,enabled:false,name:'Tách nền · '+asset(l.id).name}
-      change(()=>{d.assets.push(m);l.id=m.id;l.offset=0;l.alpha=true})
+      change(()=>{
+       d.assets.push(m)
+       Object.assign(l,Edits.ownSource(l,m.id),{alpha:true})
+      })
      }else message('Đã xuất '+r.result.length+' tệp vào Renders • '+r.result[0])
      break
     }

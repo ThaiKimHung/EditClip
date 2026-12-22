@@ -173,6 +173,32 @@
   return n*(u-=2.625/2.75)*u+.984375
  }
  const round=x=>Math.round(x*1000)/1000
+ // How many letters or words have appeared.
+ const revealed=({style:s},t)=>Math.floor(t*(s.effect==='words'?3:15)*s.effectSpeed+1e-6)+1
+ // Which word is being said. Longer words take longer; all of them are spread over the life of the layer.
+ function spoken(look,t,duration){
+  const weights=look.weights??=look.lines.flatMap(line=>line.words).map(w=>Math.sqrt(w.text.length))
+  let left=clamp(t*look.style.effectSpeed/duration,0,.999999)*weights.reduce((a,b)=>a+b,0)
+  return weights.findIndex(w=>(left-=w)<0)
+ }
+ // Changes whenever frame() does, but is quick to work out for the many frames that repeat the one before.
+ function phase(look,t,duration){
+  const {effect,effectSpeed:speed}=look.style,words=look.lines.reduce((n,line)=>n+line.words.length,0)
+  if(effect==='typewriter')return Math.min(revealed(look,t),look.lines.reduce((n,line)=>n+line.text.length,0))
+  if(effect==='words')return Math.min(revealed(look,t),words)
+  if(effect==='karaoke')return spoken(look,t,duration)
+  if(effect==='bounce')return Math.min(t,(words*.15+.45)/speed)
+  return effect==='wave'?t:0
+ }
+ // The wave repeats, so only this many frames of it are drawn: whole waves in close to whole frames.
+ function waveFrames(speed,fps){
+  let best=[Infinity]
+  for(let n=1;n/speed<=4+1e-9&&best[0]>1e-6;n++){
+   const exact=n*fps/speed,off=Math.abs(exact-Math.round(exact))
+   if(off<best[0])best=[off,Math.round(exact)]
+  }
+  return best[1]
+ }
  // What is on screen t seconds after the layer starts: pieces of text with their left end and baseline.
  function frame(look,t,duration){
   const {effect,effectSpeed:speed}=look.style
@@ -188,14 +214,8 @@
    }))
   }
   let shown=Infinity,hot=-1
-  if(effect==='typewriter')shown=Math.floor(t*15*speed+1e-6)+1
-  if(effect==='words')shown=Math.floor(t*3*speed+1e-6)+1
-  if(effect==='karaoke'){
-   // Longer words take longer to say; all of them are spread over the life of the layer.
-   const weights=words.map(w=>Math.sqrt(w.text.length))
-   let left=clamp(t*speed/duration,0,.999999)*weights.reduce((a,b)=>a+b,0)
-   hot=weights.findIndex(w=>(left-=w)<0)
-  }
+  if(effect==='typewriter'||effect==='words')shown=revealed(look,t)
+  if(effect==='karaoke')hot=spoken(look,t,duration)
   let n=0
   return look.lines.map(line=>{
    const runs=[]
@@ -233,7 +253,8 @@
   return 'm '+p(x0+r,y0)+' l '+p(x1-r,y0)+' b '+p(x1-c,y0,x1,y0+c,x1,y0+r)+' l '+p(x1,y1-r)+' b '+p(x1,y1-c,x1-c,y1,x1-r,y1)+' l '+p(x0+r,y1)+' b '+p(x0+c,y1,x0,y1-c,x0,y1-r)+' l '+p(x0,y0+r)+' b '+p(x0,y0+c,x0+c,y0,x0+r,y0)
  }
  // The events of one picture: [layer, text] pairs for a W x H canvas whose centre is the centre of the block.
- function events(look,items,em,W,H){
+ // cache, an array kept between pictures of the same size, saves working out the pieces that did not move.
+ function events(look,items,em,W,H,cache=[]){
   const s=look.style,m=metricsOf(s),out=[],cx=W/2,cy=H/2
   if(!look.lines.some(line=>line.text))return out
   if(s.box.opacity){
@@ -242,12 +263,15 @@
   }
   // libass measures a font by its line box, not by its em square.
   const base='\\fs'+fix(em*(look.asc+look.desc))+'\\fsp'+fix(s.spacing*em)
-  for(const item of items){
+  for(const [n,item] of items.entries()){
+   const mark=item.x+' '+item.y+item.runs.map(r=>' '+r.hot+r.hidden+r.text).join('')
+   if(cache[n]?.mark===mark){out.push(...cache[n].pieces);continue}
+   const first=out.length
    const x=fix(cx+item.x*em),y=fix(cy+(item.y-(look.asc-look.desc)/2)*em)
    const head='{\\an4\\pos('+x+','+y+')'+base
    const body=paint=>item.runs.map(r=>'{\\alpha'+(r.hidden?'&HFF&':'&H00&')+(paint?paint(r):'')+'}'+escape(r.text)).join('')
    const visible=item.runs.some(r=>!r.hidden&&r.text.trim())
-   if(!visible)continue
+   if(!visible){cache[n]={mark,pieces:[]};continue}
    const solid=r=>'\\1c'+colour(r.hot?s.hot:s.color)
    if(s.glow)out.push([1,head+'\\bord'+fix(m.glow*em)+'\\blur'+fix(m.blur*em)+'\\shad0\\3c'+colour(s.glow)+'}'+body(r=>'\\1c'+colour(s.glow))])
    out.push([2,head+'\\bord'+fix(m.stroke*em)+'\\3c'+colour(s.stroke.color)+'\\xshad'+fix(m.shadow*em)+'\\yshad'+fix(m.shadow*em)+'\\4c&H000000&}'+item.runs.map(r=>'{'+(r.hidden?'\\alpha&HFF&':'\\alpha&H00&\\4a'+alpha(m.shadowAlpha))+solid(r)+'}'+escape(r.text)).join('')])
@@ -258,36 +282,50 @@
      out.push([3,head+'\\bord0\\shad0\\clip('+[0,Math.max(0,from),W,Math.max(0,to)].join(',')+')}'+body(r=>'\\1c'+colour(r.hot?s.hot:tone))])
     }
    }
+   cache[n]={mark,pieces:out.slice(first)}
   }
   return out
  }
  const stamp=cs=>Math.floor(cs/360000)+':'+String(Math.floor(cs/6000)%60).padStart(2,'0')+':'+String(Math.floor(cs/100)%60).padStart(2,'0')+'.'+String(cs%100).padStart(2,'0')
- // The script and canvas size for one layer of a w x h video, d seconds at fps.
+ // The script and canvas size for one layer of a w x h video, d seconds at fps. The text is drawn at its largest
+ // size; when resized is set, the renderer shrinks each frame. cycle is the number of frames before the picture
+ // repeats. Both keep the script short however long the layer is.
  function ass(l,{w,h,fps,d}){
   const look=layout(l,w/h),s=look.style,m=metricsOf(s),moving=safe(l),frames=Math.max(1,Math.ceil(d*fps))
-  const sizes=Array.from({length:frames},(_,i)=>size(Motion.animated(moving,i/fps).scale)*h)
-  const big=Math.max(...sizes)
+  let small=Infinity,big=0
+  for(let i=0;i<frames;i++){
+   const em=size(Motion.animated(moving,i/fps).scale)*h
+   small=Math.min(small,em);big=Math.max(big,em)
+  }
+  const cycle=s.effect==='wave'?Math.min(frames,waveFrames(s.effectSpeed,fps)):frames,duration=l.duration>0?+l.duration:d
   // Room around the block for padding, outline, shadow, glow, letters taller than the line and moving words.
   const edge=Math.max(s.box.opacity?m.padX:0,m.stroke,s.glow?m.glow+m.blur*2:0)+m.shadow+.4
   const rise=s.effect==='bounce'?.7:s.effect==='wave'?.2:0
   const W=Math.min(w*4,Math.ceil((look.width+2*edge)*big/2)*2),H=Math.min(h*3,Math.ceil((look.height+2*(edge+rise))*big/2)*2)
-  const lines=[]
-  let last=null,text=[],from=0,changes=0
-  const flush=to=>{
-   const start=stamp(Math.max(0,Math.round((from-.5)/fps*100))),end=stamp(Math.round((to-.5)/fps*100))
-   for(const [layer,body] of text)lines.push('Dialogue: '+layer+','+start+','+end+',S,,0,0,0,,'+body)
+  const lines=[],time=i=>stamp(Math.max(0,Math.round((i-.5)/fps*100)))
+  const cache=[]
+  let last=null,open=new Map(),changes=0
+  // Pieces that stay the same from one picture to the next keep one event.
+  const show=(i,pieces)=>{
+   const next=new Map()
+   for(const [layer,body] of pieces){
+    const key=layer+body
+    next.set(key,open.get(key)??lines.push({layer,body,from:time(i)})-1)
+   }
+   for(const [key,at] of open)if(!next.has(key))lines[at].to=time(i)
+   open=next
   }
-  for(let i=0;i<frames;i++){
-   const items=frame(look,i/fps,l.duration>0?+l.duration:d),key=sizes[i].toFixed(2)+JSON.stringify(items)
-   if(key===last)continue
-   if(i){flush(i);changes++}
-   last=key;from=i
-   text=events(look,items,sizes[i],W,H)
+  for(let i=0;i<cycle;i++){
+   const now=phase(look,i/fps,duration)
+   if(now===last)continue
+   if(i)changes++
+   last=now
+   show(i,events(look,frame(look,i/fps,duration),big,W,H,cache))
   }
-  flush(frames+1)
+  show(cycle+1,[])
   const script='[Script Info]\nScriptType: v4.00+\nPlayResX: '+W+'\nPlayResY: '+H+'\nWrapStyle: 2\nScaledBorderAndShadow: yes\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: S,'+look.family+',40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,'+(look.bold?-1:0)+',0,0,0,100,100,0,0,1,0,0,4,0,0,0,1\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
   // still: every frame is the same picture, so one rendered frame is enough.
-  return {script:script+lines.join('\n')+'\n',W,H,font:look.font,bold:look.bold,still:!changes,frames}
+  return {script:script+lines.map(x=>'Dialogue: '+x.layer+','+x.from+','+x.to+',S,,0,0,0,,'+x.body).join('\n')+'\n',W,H,font:look.font,bold:look.bold,still:!changes,frames,cycle,big:big/h,resized:big-small>.01}
  }
  // ---- Preview: SVG ----
  const svg=(tag,attrs={},parent)=>{

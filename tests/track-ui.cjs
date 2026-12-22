@@ -215,9 +215,23 @@ async function test(){
   await page.route('**/save*',route=>route.fulfill({status:500,body:'full disk'}))
   await click('#send');await page.waitForTimeout(500)
   await page.unroute('**/save*')
-  await click('#send');await page.waitForURL(/editor/);await ready()
+  await page.waitForFunction(()=>!document.querySelector('#send').disabled)
+  await page.locator('#send').dblclick({noWaitAfter:true});await page.waitForURL(/editor/);await ready()
   const got=await state()
-  assert.deepEqual([got.clips.length,got.opt.fill],[had+1,'blur'],'one failed and one good click add the clip once')
+  assert.deepEqual([got.clips.length,got.opt.fill],[had+1,'blur'],'one failed click and one good double click add the clip once')
+  // A slider dragged away and back ends without a change event; the next drag is still a step of its own.
+  await page.evaluate(()=>{for(const id of ['brightness','rotate'])for(let x=document.getElementById(id);x;x=x.parentElement)if(x.tagName==='DETAILS')x.open=true})
+  await page.locator('#brightness').scrollIntoViewIfNeeded()
+  const bar=await page.locator('#brightness').boundingBox(),middle=[bar.x+bar.width/2,bar.y+bar.height/2]
+  const drag=async(...stops)=>{await page.mouse.move(...middle);await page.mouse.down();for(const x of stops)await page.mouse.move(middle[0]+x,middle[1]);await page.mouse.up()}
+  const light=()=>page.evaluate(()=>cur().adj?.brightness||0)
+  await page.locator('#brightness').evaluate(x=>{x.value=0})
+  await drag(30,0)
+  await set('#rotate',90)
+  await drag(40)
+  assert.ok(await light()>0)
+  await click('#undo')
+  assert.deepEqual([await light(),await page.evaluate(()=>cur().rotate)],[0,90],'one undo takes back one drag')
   assert.deepEqual(errors,[])
   console.log('OK: inert until loaded, speed, framing, fill, colour (preview = export = still), transitions, gaps, export dialog, draft preview, batch, GIF')
  }finally{

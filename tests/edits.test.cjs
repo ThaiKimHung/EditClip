@@ -3,7 +3,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict')
 const Edits=require('../src/shared/edits.js')
 const {compatible,join,sourceAt}=require('../src/shared/timeline.js')
 const EditHistory=require('../src/web/history.js')
-const Motion=require('../src/shared/motion.js')
+const Motion=require('../src/shared/motion.js'),Sound=require('../src/shared/sound.js')
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' is not '+b)
 
 const layer=(uid,kind,at,duration,more={})=>({uid,kind,id:kind==='text'?undefined:kind+'.src',at,duration,offset:0,speed:1,reverse:false,x:.5,y:.5,scale:.4,rotation:0,opacity:1,keys:[],...more})
@@ -53,6 +53,21 @@ test('splitting keeps each end effect on its own side, and joining restores both
  assert.ok(!compatible(a,{...b,animIn:'pop'}))
  // Trimming keeps the effects of both ends.
  for(const cut of [Edits.trim([l],uids(),3,'left',false)[0],Edits.trim([l],uids(),3,'right',false)[0]])assert.deepEqual([cut.fadeIn,cut.fadeOut,cut.animIn,cut.transition],[1,2,'pop','slide'])
+})
+
+test('the pieces of a cut are independent',()=>{
+ const l=layer('v','video',0,10,{volKeys:[{t:0,v:1}],keys:[]}),{layers:[a,b]}=Edits.split([l],uids(),5,newId)
+ Sound.putPoint(b,0,.2);Motion.putKey(b,1,{x:.9})
+ assert.deepEqual([a.volKeys,a.keys,l.volKeys,l.keys],[[{t:0,v:1}],[],[{t:0,v:1}],[]])
+ near(Sound.envelope(a,4.9),1)
+})
+
+test('a layer with a file of its own keeps its volume over time',()=>{
+ for(const extra of [{},{reverse:true},{speed:2},{offset:0}]){
+  const l=layer('v','video',0,4,{offset:10,volKeys:[{t:2,v:0},{t:10,v:1},{t:12,v:.1},{t:16,v:.7}],...extra}),own={...l,...Edits.ownSource(l,'new')}
+  assert.deepEqual([own.id,own.offset],['new',0])
+  for(const t of [0,.5,1,2,3,4])near(Sound.envelope(own,t),Sound.envelope(l,t))
+ }
 })
 
 test('splitting an old fade leaves no dip at the cut',()=>{

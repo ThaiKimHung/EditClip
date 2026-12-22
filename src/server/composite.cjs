@@ -12,8 +12,8 @@ module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,pro
  for(const [i,l] of layers.entries()){
   const at=num(l.at,0,total),d=num(l.duration,.001,total-at),speed=num(l.speed,.25,4,1)
   const image=l.kind==='image'
-  let src
-  if(['text','subtitle'].includes(l.kind))src=text({l,i,d,w,h,fps,dir})
+  let src,scale
+  if(['text','subtitle'].includes(l.kind))({src,scale}=await text({l,i,d,w,h,fps,dir,j,ff}))
   else{
    if(!['video','image','audio'].includes(l.kind))throw Error('Loại lớp không hợp lệ')
    const file=media(l.id),meta=await probe(file)
@@ -29,7 +29,7 @@ module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,pro
    if(l.kind==='audio')continue
    src=visual.picture({l,i,index,image,speed,w,h,d,fps,dir,media,graph})
   }
-  video=visual.place({l,i,src,video,at,d,w,h,fps,graph})
+  video=visual.place({l,i,src,scale,video,at,d,w,h,fps,graph})
  }
  if(picture)graph.push(video+'fps='+fps+'[outv]')
  graph.push(...sound.mix(tracks))

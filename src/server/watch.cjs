@@ -15,9 +15,13 @@ function within(parent,child){
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const valid=f=>object(f)&&['id','path','pid'].every(k=>typeof f[k]==='string')&&typeof f.enabled==='boolean'&&
  object(f.options)&&object(f.files)&&Object.values(f.files).every(object)&&Array.isArray(f.imported)
-// The same content is imported again when the folder's channels or settings differ.
-const settings=({captionStyle,...options})=>createHash('sha256').update(JSON.stringify({...options,...(captionStyle?{captionStyle}:{}),channels:[...options.channels||[]].sort()})).digest('hex').slice(0,16)
-const receipt=(key,options)=>key+':'+settings(options)
+// The same content is imported again when the folder's channels or settings differ. The first mark is the one
+// written now; the second is that of earlier versions, which kept the channels in the order they were ticked.
+const marks=({captionStyle,...rest})=>{
+ const options={...rest,...(captionStyle?{captionStyle}:{})}
+ return [{...options,channels:[...options.channels||[]].sort()},options].map(x=>createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0,16))
+}
+const receipt=(key,options)=>key+':'+marks(options)[0]
 const same=(a,stat)=>a.size===stat.size&&a.mtime===stat.mtimeMs
 
 // ingest({file,name,pid,options,key,job}) is at-least-once: a crash after it resolves but before
@@ -137,12 +141,12 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
  function relink(pid,source,replacement){
   let touched=false
   for(const f of state.folders)if(f.pid===pid){
-   const rolls=(f.options.opt?.rolls||[]).filter(roll=>roll.id===source),before=settings(f.options)
+   const rolls=(f.options.opt?.rolls||[]).filter(roll=>roll.id===source),before=marks(f.options)
    if(!rolls.length)continue
    for(const roll of rolls)roll.id=replacement
    // Only the file name changed, so videos imported with these settings still count as imported.
-   const after=settings(f.options)
-   f.imported=f.imported.map(mark=>mark.endsWith(':'+before)?mark.slice(0,-before.length)+after:mark)
+   const [after]=marks(f.options)
+   f.imported=f.imported.map(mark=>before.includes(mark.split(':').at(-1))?mark.slice(0,mark.lastIndexOf(':')+1)+after:mark)
    touched=true
   }
   // An import in progress queues its job later, so its copy of the settings needs the new file as well.
@@ -181,9 +185,9 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
   if(!wanted())return
   const {key}=seen,next={id:seen.id,size:seen.size,mtime:seen.mtime,key}
   // Settings may be edited while the import runs, so remember what it was started with.
-  const options=structuredClone(folder.options),mark=receipt(key,options),job={}
+  const options=structuredClone(folder.options),known=marks(options).map(x=>key+':'+x),job={}
   if(record?.key===key&&['done','duplicate'].includes(record.state))next.state=record.state
-  else if(state.folders.some(f=>f.pid===folder.pid&&f.imported.includes(mark)))next.state='duplicate'
+  else if(state.folders.some(f=>f.pid===folder.pid&&known.some(mark=>f.imported.includes(mark))))next.state='duplicate'
   else try{
    active={id:folder.id,pid:folder.pid,options,job}
    const result=await ingest({file,name,pid:folder.pid,options,key,job})

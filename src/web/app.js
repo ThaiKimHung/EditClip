@@ -136,6 +136,8 @@ function slider(id,set){
   set(cur(),+$(id).value);clipControls();stylePreview()
  }
  $(id).oninput=apply
+ // Dragging back to the starting value ends without a change event.
+ $(id).onpointerdown=()=>{moving=false}
  $(id).onchange=()=>{if(!moving)apply();moving=false;save()}
 }
 for(const k of ['zoom','cx','cy'])slider(k,(c,n)=>c[k]=n)
