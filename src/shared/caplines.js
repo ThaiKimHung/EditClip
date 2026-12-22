@@ -93,7 +93,7 @@ function toClips(cues,clips,plans){
    const first=Math.max(cue.s,a),last=Math.min(cue.e,b)
    const source=t=>Track.sourceAt(c,plan,t-a)
    // The end is read just before the boundary, or a removed gap right after it would be included.
-   const line={s:round(source(first)),e:round(Math.min(c.end,source(last-.0005)+.0005*plan.speed)),t:words.map(w=>w.word).join(' ')}
+   const line={s:round(source(first)),e:round(Math.min(c.end,source(last-.0005)+.0005*(plan.ramp?plan.ramp.speedAt(last-a):plan.speed))),t:words.map(w=>w.word).join(' ')}
    if(line.e<=line.s)continue
    // Across a removed gap the words must be placed, or those estimated to lie inside it would be dropped.
    if(plan.gaps.some(g=>c.start+g.a/30<line.e&&c.start+g.b/30>line.s))line.times=words.map((w,k)=>k?round(source(clamp(w.s,first,last))):line.s)

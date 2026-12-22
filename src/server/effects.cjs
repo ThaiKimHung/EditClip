@@ -75,6 +75,92 @@ function zoomFilter(plan,w,h,from=0){
 }
 // Balanced, so that hundreds of cuts do not nest deeply in the expression parser.
 const sum=terms=>terms.length>1?'('+sum(terms.slice(0,terms.length>>1))+'+'+sum(terms.slice(terms.length>>1))+')':terms[0]
+// A speed curve as a setpts filter: time is the kept source time of a frame, the result its output time.
+// The tree stays shallow for the expression parser.
+function warp(curve,time){
+ const tree=rows=>{
+  if(rows.length===1)return rows[0].t.toFixed(9)+'+(ld(0)-'+rows[0].s.toFixed(9)+')/'+rows[0].v.toFixed(9)
+  const half=rows.length>>1
+  return 'if(lt(ld(0),'+rows[half].s.toFixed(9)+'),'+tree(rows.slice(0,half))+','+tree(rows.slice(half))+')'
+ }
+ return "setpts='st(0,"+time+");("+tree(curve.pieces)+")/TB'"
+}
+// The sound of a clip up to its cuts, in source time.
+function cutSound(plan){
+ const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
+ const skip=plan.manual?sum(terms):terms.join('+')
+ return ",apad"+(skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":'')
+}
+// Sound of a clip with a speed curve: the kept sound is written out, then stretched along the curve.
+// The file it returns replaces the sound of the source in graph. input selects the clip in the source file.
+async function voice(plan,volume,input,dir,j,ff){
+ fs.writeFileSync(p.join(dir,'voice.txt'),'[0:a:0]aresample=48000,aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+'[a]')
+ // A little more than is kept, for the last windows.
+ await ff([...input,'-/filter_complex','voice.txt','-map','[a]','-t',String(plan.ramp.whole+.1),'-f','f32le','-ar','48000','-ac','2','voice.raw'],dir,j)
+ await stretch(p.join(dir,'voice.raw'),p.join(dir,'voice.f32'),plan.ramp,j)
+ fs.rmSync(p.join(dir,'voice.raw'))
+ return 'voice.f32'
+}
+// Time stretching that keeps the pitch and follows the curve: 20 ms windows of the source are laid 10 ms apart,
+// each taken within 6 ms of where the curve wants it, at the place that best continues the one before.
+// Rubberband and atempo drift by several frames when their tempo changes while running.
+// Stereo float samples at 48 kHz, read and written in blocks so that long clips need little memory.
+async function stretch(from,to,curve,j){
+ const rate=48000,size=960,hop=480,reach=288,total=Math.round(curve.length*rate)
+ const window=Float64Array.from({length:size},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+.5)/size))
+ const input=fs.openSync(from,'r'),output=fs.openSync(to,'w')
+ try{
+  const frames=Math.floor(fs.fstatSync(input).size/8),cache=new Float32Array(2*rate*4)
+  let base=0,filled=0
+  // Makes [a,b) of the source available; the windows only ever move a little backwards.
+  const load=(a,b)=>{
+   a=Math.max(0,a);b=Math.min(frames,b)
+   if(a>=base&&b<=base+filled)return
+   base=Math.max(0,a-rate/2);filled=Math.min(cache.length/2,frames-base)
+   fs.readSync(input,new Uint8Array(cache.buffer,0,filled*8),0,filled*8,base*8)
+  }
+  const sample=(i,side)=>i>=base&&i<base+filled?cache[2*(i-base)+side]:0
+  const mono=i=>sample(i,0)+sample(i,1)
+  const sum=new Float32Array(2*size),block=new Float32Array(2*rate)
+  let used=0,previous=null,turn=0
+  const flush=()=>{fs.writeSync(output,new Uint8Array(block.buffer,0,used*8));used=0}
+  for(let pos=-hop;pos<total;pos+=hop){
+   const time=(pos+hop)/rate
+   // In slow motion a sound starts to be heard up to a window early; reading a little behind makes up for it.
+   const ideal=Math.round((curve.src(time)-.004*Math.max(0,1-curve.speedAt(time)))*rate)-hop
+   let best=ideal
+   if(previous!==null){
+    const next=previous+hop
+    load(Math.min(next,ideal-reach),Math.max(next,ideal+reach)+size)
+    if(Math.abs(next-ideal)<=reach)best=next
+    else{
+     const score=(start,step)=>{
+      let match=0,power=1e-9
+      for(let i=0;i<hop;i+=step){const x=mono(start+i);match+=x*mono(next+i);power+=x*x}
+      return match/Math.sqrt(power)
+     }
+     let top=-Infinity
+     for(let start=ideal-reach;start<=ideal+reach;start+=6){const s=score(start,6);if(s>top){top=s;best=start}}
+     const coarse=best
+     top=-Infinity
+     for(let start=coarse-5;start<=coarse+5;start++){const s=score(start,2);if(s>top){top=s;best=start}}
+    }
+   }else load(ideal,ideal+size)
+   for(let i=0;i<size;i++){sum[2*i]+=window[i]*sample(best+i,0);sum[2*i+1]+=window[i]*sample(best+i,1)}
+   previous=best
+   // The first half of the sum is complete; the part before time zero is dropped.
+   const count=pos<0?0:Math.min(hop,total-pos)
+   if(used+count>rate)flush()
+   block.set(sum.subarray(0,2*count),2*used);used+=count
+   sum.copyWithin(0,2*hop);sum.fill(0,2*(size-hop))
+   if(++turn%500===0){
+    await new Promise(setImmediate)
+    if(j.cancel)throw Error('Đã hủy')
+   }
+  }
+  flush()
+ }finally{fs.closeSync(input);fs.closeSync(output)}
+}
 // A 5 ms ramp on each side of every joint of the user's cuts hides the click. Sound is still in source time here,
 // one 1600 sample chunk per source frame, so no length changes.
 function joints(plan){
@@ -86,7 +172,8 @@ function joints(plan){
 }
 // seconds: length on the output timeline. early: vf already applied the speed. into: transition from the
 // previous clip ({file,type,duration}). dipIn/dipOut: 10 ms sound ramps that hide the click at a transition.
-function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut}={}){
+// stretched: the sound already following the speed curve, see voice.
+function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut,stretched}={}){
  const inputs=[],filters=[],a=m.a?'0:a:0':'1:a:0'
  let input=m.a?1:2
  const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
@@ -95,27 +182,29 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  // must keep coming there (muted above): it is padded without end, and FFmpeg stops on output past -t only.
  const end=plan.gaps.at(-1)
  const vskip=plan.manual&&end.b===plan.frames?skip+'+gte(n,'+plan.frames+')':skip
- const speed=plan.speed
+ const speed=plan.speed,curve=plan.ramp,retimed=!!curve||speed!==1
  // A 1/30 time base would truncate retimed stamps, so it is refined first.
- const fine=speed===1?'':',settb=AVTB'
- let cut=skip?",select='not("+vskip+")'"+fine+",setpts=N/("+30*speed+"*TB)":''
- if(!cut&&speed!==1&&!early)cut=fine+',setpts=(PTS-STARTPTS)/'+speed
+ const fine=retimed?',settb=AVTB':''
+ let cut=skip?",select='not("+vskip+")'"+fine+','+(curve?warp(curve,'N/30'):"setpts=N/("+30*speed+"*TB)"):''
+ if(!cut&&retimed&&!early)cut=fine+','+(curve?warp(curve,'(PTS-STARTPTS)*TB'):'setpts=(PTS-STARTPTS)/'+speed)
  const rate=plan.zoom?30:fps
  // Motion interpolation builds new pictures between the slowed ones instead of repeating them.
  const resample=smooth?'minterpolate=fps='+rate+':mi_mode=mci':'fps='+rate
- if(speed!==1&&!early)cut+=','+resample
+ if(retimed&&!early)cut+=','+resample
  if(smooth){
   // With the speed already applied, vf holds the frame rate conversion that has to be replaced.
   if(early){vf=vf.replace(',fps='+rate+',',',');cut=','+resample}
   // It needs frames after the one it is on, so the last source frame is held for it, after the cuts: a cut at the
   // end would remove the held frames. There they last as long as frames of normal speed.
-  if(skip)cut=cut.replace(','+resample,',tpad=stop_mode=clone:stop='+Math.ceil(3/speed)+','+resample)
+  if(skip)cut=cut.replace(','+resample,()=>',tpad=stop_mode=clone:stop='+Math.ceil(3/(curve?curve.speedAt(plan.length):speed))+','+resample)
   else vf='tpad=stop_mode=clone:stop=3,'+vf
  }
- const acut=skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":''
  const zoom=plan.zoom?','+zoomFilter(plan,w,h):''
  filters.push('[0:v:0]'+vf+cut+zoom+'[v0]')
- filters.push('['+a+']aresample=48000,aformat=channel_layouts=stereo,volume='+volume+',apad'+acut+(speed===1?'':',rubberband=tempo='+speed+':transients=smooth:window=short')+'[voice]')
+ if(stretched){
+  inputs.push('-f','f32le','-ar','48000','-ac','2','-i',stretched)
+  filters.push('['+(input++)+':a:0]apad[voice]')
+ }else filters.push('['+a+']aresample=48000,aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+(curve||speed===1?'':',rubberband=tempo='+speed+':transients=smooth:window=short')+'[voice]')
  let v='v0'
  for(const [i,r] of plan.rolls.entries()){
  const duration=r.e-r.s
@@ -143,4 +232,4 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  fs.writeFileSync(p.join(dir,'graph.txt'),filters.join(';\n'))
  return [...inputs,'-/filter_complex','graph.txt','-map','[outv]','-map','[outa]','-t',String(seconds)]
 }
-module.exports={quiet,prepare,graph,picture,zoomFilter}
+module.exports={quiet,prepare,graph,picture,zoomFilter,warp,voice,stretch}

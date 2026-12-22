@@ -17,6 +17,36 @@ function remember(tag){return historyStack.push(d,idx,tag)}
 function historyButtons(){$('undo').disabled=!historyStack.length;$('redo').disabled=!historyStack.redoLength}
 historyStack.listen(historyButtons)
 function refresh(){draw();save()}
+// The label under a clip of the timeline: its output length, speed and transition.
+function tileLabel(b,c,i){
+ const length=outlen(c)
+ b.style.width=Math.max(120,Math.min(360,length*12))+'px'
+ b.querySelector('small').textContent=fmt(length)+(Ramp.clean(c.ramp)?' · đường cong':Track.speed(c)===1?'':' · '+Track.speed(c)+'×')+(i<d.clips.length-1&&Track.trans(c)?' · ⇄':'')
+}
+const total=()=>$('total').textContent=d.clips.length+' đoạn   •   '+fmt(d.clips.reduce((s,c)=>s+outlen(c),0))
+// How fast the preview plays at output time t. A curve is followed in small steps.
+const paceAt=(c,t)=>plan?.ramp?Math.round(plan.ramp.speedAt(t)*50)/50:Track.speed(c)
+const rampEditor=RampEditor($('rampEditor'),{
+ get:()=>cur()&&Ramp.clean(cur().ramp),
+ remember:tag=>remember(tag&&tag+':'+idx),
+ set:points=>{cur().ramp=points;curved()},
+ save
+})
+// Shows a changed curve without selecting the clip again, so the playhead stays on its source frame.
+function curved(){
+ timing();tileLabel($('track').children[idx],cur(),idx);total();rampEditor.draw()
+ $('smooth').disabled=!(Track.slowest(cur())<1)
+ stylePreview();tick();window.Transcript?.draw()
+}
+// The curve for the part start to end of clip c, so that each source moment keeps its speed.
+function curveFor(next,c){
+ if(Ramp.clean(c.ramp)){
+  const {ramp:{kept,whole}}=planOf(c)
+  const at=x=>x<c.start?(x-c.start)/whole:x>c.end?1+(x-c.end)/whole:kept(x)/whole
+  next.ramp=Ramp.slice(c.ramp,at(next.start),at(next.end))
+ }
+ return next
+}
 function btn(text,cls,fn){let b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;b.title=text;return b}
 function addClip(m){d.clips.push({id:m.id,start:0,end:m.len,title:'',volume:1,fx:'',lines:[]});idx=d.clips.length-1}
 for(const ratio of Object.keys(Track.ratios))$('ratio').add(new Option(ratio,ratio))
@@ -45,15 +75,13 @@ function draw(){
  $('track').replaceChildren()
  d.clips.forEach((c,i)=>{
  let m=asset(c.id),b=btn((i+1)+'  '+m.name,'clip',()=>select(i))
- const length=outlen(c)
- b.style.width=Math.max(120,Math.min(360,length*12))+'px'
  b.style.backgroundImage='linear-gradient(#10152955,#0a1826db),url("thumb/'+c.id+'")'
- let tag=document.createElement('small');tag.textContent=fmt(length)+(Track.speed(c)===1?'':' · '+Track.speed(c)+'×')+(i<d.clips.length-1&&Track.trans(c)?' · ⇄':'');b.append(tag)
+ b.append(document.createElement('small'));tileLabel(b,c,i)
  b.draggable=true;b.ondragstart=()=>drag=i;b.ondragend=()=>drag=null
  b.ondragover=e=>e.preventDefault();b.ondrop=e=>{if(drag===null)return;e.preventDefault();remember();d.clips.splice(i,0,d.clips.splice(drag,1)[0]);idx=i;drag=null;refresh()}
  $('track').append(b)
  })
- $('total').textContent=d.clips.length+' đoạn   •   '+fmt(d.clips.reduce((s,c)=>s+outlen(c),0))
+ total()
  historyButtons()
  select(idx);resize()
  window.Transcript?.draw()
@@ -85,7 +113,10 @@ const framing=()=>Track.show(v,cur(),d.opt,asset(cur().id),v.currentTime,'trackT
 function clipControls(){
  const c=cur(),a=c.adj||{},m=asset(c.id)
  $('speed').value=Track.speed(c)
- $('smooth').checked=c.smooth===true;$('smooth').disabled=Track.speed(c)>=1
+ const curve=!!Ramp.clean(c.ramp)
+ $('speedFlat').setAttribute('aria-pressed',String(!curve));$('speedCurve').setAttribute('aria-pressed',String(curve))
+ $('speedNumber').hidden=curve;$('rampEditor').hidden=!curve;rampEditor.draw()
+ $('smooth').checked=c.smooth===true;$('smooth').disabled=!(Track.slowest(c)<1)
  $('zoom').value=Track.zoom(c);$('zoomText').textContent=Track.zoom(c).toFixed(2)+'×';$('cx').value=Track.cx(c);$('cy').value=Track.cy(c)
  $('rotate').value=Track.rotate(c);$('flip').setAttribute('aria-pressed',String(!!c.flip))
  for(const [k,def] of [['brightness',0],['contrast',1],['saturation',1],['temperature',0]])$(k).value=a[k]??def
@@ -100,7 +131,7 @@ function clipControls(){
 function stylePreview(){
  let c=cur();if(!c)return
  v.volume=Math.min(1,c.volume);$('vol').textContent=Math.round(100*c.volume)+'%'
- v.defaultPlaybackRate=v.playbackRate=Track.speed(c)
+ v.defaultPlaybackRate=v.playbackRate=paceAt(c,plan?.map(v.currentTime)||0)
  framing()
 }
 function tick(){
@@ -111,6 +142,11 @@ function tick(){
  const skip=!v.paused&&Track.gapEnd(c,plan,t)
  if(skip){if(skip>=c.end-.012)next();else v.currentTime=skip;return}
  const out=plan.map(t),before=d.clips[idx-1]&&Track.trans(d.clips[idx-1])
+ if(plan.ramp){
+  const pace=paceAt(c,out)
+  if(v.playbackRate!==pace)v.defaultPlaybackRate=v.playbackRate=pace
+  rampEditor.playhead(plan.ramp.kept(t)/plan.ramp.whole)
+ }
  framing()
  v.parentElement.style.opacity=before&&!v.paused?Math.min(1,out/before.duration):1
  $('seek').value=out;$('time').textContent=fmt(out)
@@ -129,7 +165,9 @@ for(let k of ['title','fx','volume','start','end'])$(k).onchange=()=>{
  let a={...c,[k]:val}
  if(a.start<0||a.end>asset(c.id).len+.001||len(a)<.05){status('Kiểm tra lại mốc vào và ra');return select(idx)}
  if(a.removed&&Auto.plan(a,a.auto||d.opt).refused){status('Giữa hai mốc này chỉ còn phần đã cắt. Khôi phục trong mục Lời thoại trước.');return select(idx)}
- remember();c[k]=val;if(['title','volume','fx'].includes(k)){stylePreview();tick();save()}else refresh()
+ if(k==='start'||k==='end')curveFor(a,c)
+ remember();c[k]=val;if(a.ramp)c.ramp=a.ramp
+ if(['title','volume','fx'].includes(k)){stylePreview();tick();save()}else refresh()
 }
 // Sliders show the change while moving and record one undo step for the whole drag.
 function slider(id,set){
@@ -147,6 +185,9 @@ for(const k of ['zoom','cx','cy'])slider(k,(c,n)=>c[k]=n)
 for(const k of ['brightness','contrast','saturation','temperature'])slider(k,(c,n)=>c.adj={...c.adj,[k]:n})
 function edit(fn){remember();fn(cur());refresh()}
 $('speed').onchange=()=>edit(c=>c.speed=Track.speed({speed:+$('speed').value}))
+// A new curve starts flat at the clip's speed.
+on('speedCurve',()=>{if(!Ramp.clean(cur().ramp))edit(c=>c.ramp=Ramp.flat(Track.speed(c)))})
+on('speedFlat',()=>{if(cur().ramp)edit(c=>delete c.ramp)})
 $('smooth').onchange=()=>edit(c=>c.smooth=$('smooth').checked)
 $('rotate').onchange=()=>edit(c=>c.rotate=+$('rotate').value)
 on('flip',()=>edit(c=>c.flip=!c.flip))
@@ -174,10 +215,11 @@ for(const way of ['undo','redo'])on(way,()=>{const step=!busy&&historyStack[way]
 on('del',()=>{remember();d.clips.splice(idx,1);refresh()})
 on('copy',()=>{remember();d.clips.splice(idx+1,0,structuredClone(cur()));idx++;refresh()})
 on('split',()=>{let t=v.currentTime,c=cur();if(t-c.start<.05||c.end-t<.05)return status('Đặt đầu phát bên trong đoạn cần tách')
- const [first,second]=[{...c,end:t},{...c,start:t}].map(Auto.within)
+ const [first,second]=[{...c,end:t},{...c,start:t}].map(part=>curveFor(Auto.within(part),c))
  if(c.removed&&[first,second].some(x=>Auto.plan(x,x.auto||d.opt).refused))return status('Một nửa chỉ còn phần đã cắt. Chọn chỗ tách khác.')
  // The transition stays with the half that still ends at the old cut.
  remember();d.clips.splice(idx+1,0,structuredClone(second));c.end=t;delete c.trans
+ if(first.ramp)c.ramp=first.ramp
  if(first.removed)c.removed=first.removed
  else delete c.removed
  idx++;refresh()})
@@ -341,7 +383,7 @@ async function run(mode){
 }
 function replaceCuts(cuts){cuts=cuts.filter(c=>!c.removed||!Auto.plan(c,c.auto||d.opt).refused);if(!cuts.length)return status('Không tìm thấy câu phù hợp. Kiểm tra phụ đề và từ khóa.');remember();d.clips=cuts;idx=0;refresh();status('Đã tạo '+cuts.length+' đoạn • Có thể hoàn tác bằng ↶')}
 // Only the part that still ends at the old cut keeps its transition.
-function portion(c,start,end){const {trans,...rest}=c;return Auto.within({...rest,...(trans&&end>c.end-.05?{trans}:{}),start,end,lines:structuredClone(c.lines.filter(x=>x.s<end&&x.e>start))})}
+function portion(c,start,end){const {trans,...rest}=c;return curveFor(Auto.within({...rest,...(trans&&end>c.end-.05?{trans}:{}),start,end,lines:structuredClone(c.lines.filter(x=>x.s<end&&x.e>start))}),c)}
 on('extract',()=>{let q=$('keyword').value.trim().toLocaleLowerCase();if(!q)return status('Nhập từ khóa trước')
  replaceCuts(d.clips.flatMap(c=>c.lines.filter(x=>x.t.toLocaleLowerCase().includes(q)).map(x=>portion(c,Math.max(c.start,x.s-.15),Math.min(c.end,x.e+.15))).filter(x=>len(x)>.05)))})
 on('divide',()=>{let n=+$('seconds').value;if(n<1||!isFinite(n))return status('Thời lượng tối thiểu là 1 giây')

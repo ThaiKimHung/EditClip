@@ -1,6 +1,7 @@
 'use strict'
 // The main track: ratios, clip look, framing, transitions and export settings, shared by the renderer and both previews.
 ;(()=>{
+const Ramp=typeof module!=='undefined'?require('./ramp.js'):window.Ramp
 const clamp=(v,a,b,d)=>Number.isFinite(+v)&&v!==null&&v!==''?Math.max(a,Math.min(b,+v)):d
 // Output size with a short side of 720.
 const ratios={'16:9':[1280,720],'9:16':[720,1280],'1:1':[720,720],'4:5':[720,900],'3:4':[720,960],'4:3':[960,720],'21:9':[1680,720],'2:3':[720,1080]}
@@ -13,7 +14,8 @@ const covers=v=>fill(v)==='1'
 const bg=v=>/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():'#000000'
 const speed=c=>clamp(c.speed||1,.25,4,1)
 // In-between frames are only worth computing for slowed clips.
-const smooth=c=>c.smooth===true&&speed(c)<1
+const slowest=c=>{const ramp=Ramp.clean(c.ramp);return ramp?Ramp.slowest(ramp):speed(c)}
+const smooth=c=>c.smooth===true&&slowest(c)<1
 const rotate=c=>[90,180,270].includes(+c.rotate)?+c.rotate:0
 const zoom=c=>clamp(c.zoom,1,4,1)
 const cx=c=>clamp(c.cx,0,1,.5)
@@ -66,7 +68,7 @@ function estimate(o,ratio,seconds){
 }
 // Source time shown at an output time of a planned clip.
 function sourceAt(c,plan,t){
- let u=t*plan.speed
+ let u=plan.ramp?plan.ramp.src(t):t*plan.speed
  for(const g of plan.gaps)if(u>=g.a/30-1e-9)u+=(g.b-g.a)/30
  return Math.min(c.end,c.start+u)
 }
@@ -109,7 +111,7 @@ function friendly(error,quiet){
  if(!quiet)console.error(error)
  return causes.find(([pattern])=>pattern.test(text))?.[1]||'Chưa thực hiện được. Hãy thử lại, nếu vẫn lỗi thì tải lại trang.'
 }
-const api={friendly,ratios,size,fill,covers,bg,speed,smooth,rotate,zoom,cx,cy,manual,adj,view,follows,facePosition,transitions,trans,resolutions,rates,output,presets,gifSeconds,estimate,sourceAt,gapEnd,matrix}
+const api={friendly,ratios,size,fill,covers,bg,speed,slowest,smooth,rotate,zoom,cx,cy,manual,adj,view,follows,facePosition,transitions,trans,resolutions,rates,output,presets,gifSeconds,estimate,sourceAt,gapEnd,matrix}
 if(typeof module!=='undefined'){module.exports=api;return}
 
 const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')

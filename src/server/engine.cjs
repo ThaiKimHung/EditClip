@@ -85,7 +85,8 @@ function useFonts(dir,fonts){
 // The outgoing picture of a transition: the source carries on past the cut when it can, else the last frame stays.
 async function tail({c,file,m,end,plan,seconds,out},clip,{opt,dir,j,w,h,fps,follow,track,faces}){
  // tpad only repeats frames of a stream with a known rate, so fps has to come before it.
- const T=out.duration,speed=plan.speed,hold='tpad=stop_mode=clone:stop_duration='+T+',fps='+fps
+ // A speed curve carries on at its final speed.
+ const T=out.duration,speed=plan.ramp?plan.ramp.speedAt(plan.length):plan.speed,hold='tpad=stop_mode=clone:stop_duration='+T+',fps='+fps
  const save=['-an','-r',String(fps),'-t',String(T),'-c:v','libx264','-preset','ultrafast','-qp','0','-pix_fmt','yuv420p',out.file]
  // A removed part just past the clip must not show up in the transition either.
  const hidden=require('../shared/auto.js').ranges(c.removed).some(([a,b])=>b>end&&a<end+T*speed)
@@ -143,7 +144,7 @@ async function render(clips,opt,dir,j,reserve){
  const joined=items.length>1||layers.length>0,aac=['-c:a','aac','-b:a',choice.audio]
  let hardware
  for(let i=0;i<items.length;i++){
- const {c,file,m,start,end,d,prepared,plan,seconds,out}=items[i],into=items[i-1]?.out,speed=plan.speed
+ const {c,file,m,start,end,d,prepared,plan,seconds,out}=items[i],into=items[i-1]?.out,speed=plan.speed,retimed=!!plan.ramp||speed!==1
  j.status='Dựng đoạn '+(i+1)+' / '+clips.length
  const fonts=[]
  fs.writeFileSync(p.join(dir,'sub.ass'),captions(prepared.captionClip,w,h,opt,fonts))
@@ -155,20 +156,27 @@ async function render(clips,opt,dir,j,reserve){
  follow=faces.crop(track,start,d,dir,w,h)
  }
  // Without cuts or time-based cropping the speed is applied first, which keeps every source frame for slow motion.
- const early=speed!==1&&!plan.gaps.length&&!follow
+ const early=retimed&&!plan.gaps.length&&!follow
  const inputFps=plan.gaps.length||plan.zoom?30:fps
- let vf=(early?'settb=AVTB,setpts=(PTS-STARTPTS)/'+speed+',':'')+'fps='+inputFps+','+effects.picture(c,opt,m,w,h,follow)
+ let vf=(early?'settb=AVTB,'+(plan.ramp?effects.warp(plan.ramp,'(PTS-STARTPTS)*TB'):'setpts=(PTS-STARTPTS)/'+speed)+',':'')+'fps='+inputFps+','+effects.picture(c,opt,m,w,h,follow)
  if(opt.fade){
  // Fades run before cuts and speed unless those came first, so their times are scaled to match.
  const span=early?seconds:d,k=early?1:speed,len=Math.min(.35*k,span/2)
  // A cut of the user's at either end would swallow the fade, so it starts or ends with the kept picture.
- const head=plan.manual&&plan.gaps[0].a===0?plan.gaps[0].b/30:0
+ let head=plan.manual&&plan.gaps[0].a===0?plan.gaps[0].b/30:0
  const last=plan.manual&&plan.gaps.at(-1).b===plan.frames?plan.gaps.at(-1).a/30:span
- if(!into)vf+=',fade=in:'+(head?'st='+head+':':'')+'d='+len
- if(!out)vf+=',fade=out:st='+Math.max(0,last-.35*k)+':d='+len
+ let lenIn=len,lenOut=len,outAt=Math.max(0,last-.35*k)
+ if(plan.ramp&&!early){
+  // Along a curve the fade covers the source that fills its output time.
+  const fade=Math.min(.35,plan.length/2),at=t=>Track.sourceAt({start,end},plan,t)-start
+  head=at(0);lenIn=at(fade)-head;outAt=Math.min(at(plan.length-fade),last);lenOut=last-outAt
+ }
+ if(!into)vf+=',fade=in:'+(head?'st='+head+':':'')+'d='+lenIn
+ if(!out)vf+=',fade=out:st='+outAt+':d='+lenOut
  }
  let name='c'+i+(joined?'.mov':'.mp4')
- const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:speed!==1||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out})
+ const stretched=plan.ramp&&m.a?await effects.voice(plan,clamp(c.volume,0,2),['-ss',String(start),'-t',String(d),'-i',file],dir,j,ff):''
+ const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:retimed||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out,stretched})
  if(fonts.length)useFonts(dir,fonts)
  const encode=codec=>ff([...(m.image?['-loop','1','-framerate',String(fps)]:['-ss',String(start)]),'-t',String(d),'-i',file,...(m.a?[]:['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']),...filters,'-ac','2','-r',String(fps),...codec,'-pix_fmt','yuv420p',...(joined?['-c:a','pcm_s16le']:aac),name],dir,j)
  const fallback=()=>{
