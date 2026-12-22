@@ -42,6 +42,8 @@ const server=http.createServer(async(req,res)=>{
  if(req.method==='GET'){
  if(path==='queue')return json(named(jobs.status()))
  if(path==='projects')return json(projects.list())
+ if(path==='versions')return json(projects.versionList(pid))
+ if(path==='templates')return json(projects.templateList())
  if(path==='resources')return json(await resources.stats())
  if(path==='storage')return json(resources.storage())
  if(path==='automation')return json(automation())
@@ -122,6 +124,8 @@ const server=http.createServer(async(req,res)=>{
  if(spec.action==='relink')watch.relink(spec.id,spec.source,spec.replacement)
  return json(result)
  }
+ if(path==='versions')return json(projects.version(pid,JSON.parse(body)))
+ if(path==='templates')return json(await projects.templateChange(pid,JSON.parse(body)))
  if(path==='storage')return json(resources.clean(JSON.parse(body)))
  if(['queue','run'].includes(path))projects.open(pid)
  if(path==='queue'){

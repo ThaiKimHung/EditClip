@@ -5,9 +5,10 @@ const Projects=(()=>{
  panel.id='projectPanel'
  panel.innerHTML=`<div class="projectTop"><h2>Dự án</h2><button type="button" aria-label="Đóng">×</button></div>
  <form><input required maxlength="60" placeholder="Tên dự án mới" aria-label="Tên dự án mới"><button>+ Tạo dự án</button></form>
- <label><input type="checkbox"> Xem kho lưu trữ</label><p role="alert"></p><section></section>`
+ <details class="templates"><summary>Mẫu dự án</summary><div></div></details>
+ <label class="archived"><input type="checkbox"> Xem kho lưu trữ</label><p role="alert"></p><section></section>`
  document.body.append(panel)
- const list=panel.querySelector('section'),form=panel.querySelector('form'),archived=panel.querySelector('label input'),error=panel.querySelector('p')
+ const list=panel.querySelector('section'),form=panel.querySelector('form'),archived=panel.querySelector('.archived input'),error=panel.querySelector('p')
  panel.querySelector('button').onclick=()=>panel.close()
  let pid,revision,current,known,chain=Promise.resolve(true),pending=0,dirty=false
  let conflict=false,stored=true,version=0,requests=0,tries=0,timer,source,latest,superseded=[],sent=new Set(),warning=''
@@ -250,22 +251,100 @@ const Projects=(()=>{
  async function navigate(url){
   if(!busy&&await flush())location.href=url
  }
- function add(parent,tag,label,click){
+ function add(parent,tag,label,click,box){
   const node=document.createElement(tag)
   node.textContent=label
-  if(click)node.onclick=()=>perform(click)
+  if(click){
+   if(tag==='button')node.type='button'
+   node.onclick=()=>perform(click,box)
+  }
   parent.append(node)
   return node
  }
- async function perform(action){
-  if(panel.inert)return
-  panel.inert=true;error.textContent=''
+ // The button of the last action. Waiting takes the focus from it before a new dialog could remember it.
+ let opener
+ // box is the dialog the action was started from: it waits, and shows what went wrong.
+ async function perform(action,box=panel){
+  if(box.inert)return
+  const message=box.querySelector('p[role=alert]'),focused=document.activeElement
+  opener=focused;box.inert=true;message.textContent=''
   try{
    if(busy)throw Error('Chờ tác vụ hiện tại hoàn tất.')
    if(!await flush())throw Error('Thay đổi chưa được lưu. Kiểm tra kết nối hoặc lưu bản sao trước khi chuyển dự án.')
    await action()
-  }catch(e){error.textContent=Track.friendly(e)}
-  finally{panel.inert=false}
+  }catch(e){message.textContent=Track.friendly(e)}
+  finally{
+   box.inert=false
+   // Becoming inert took the focus away.
+   if(focused?.isConnected&&box.contains(focused)&&document.activeElement===document.body)focused.focus()
+  }
+ }
+ // A request for one project. The api() of the pages always means the open one.
+ async function request(path,id,data){
+  const r=await fetch(path+'?pid='+encodeURIComponent(id),data===undefined?{}:{method:'POST',body:JSON.stringify(data)})
+  if(!r.ok)throw Error(await r.text())
+  return r.json()
+ }
+ // A dialog above the project list. It is built again each time it opens.
+ function sheet(id,title){
+  const box=document.createElement('dialog')
+  box.id=id;box.className='projectSheet'
+  box.setAttribute('aria-label',title)
+  box.innerHTML='<div class="projectTop"><h2></h2><button type="button" aria-label="Đóng">×</button></div><p role="alert"></p><div class="sheetBody"></div>'
+  box.querySelector('h2').textContent=title
+  box.querySelector('button').onclick=()=>box.close()
+  const from=opener
+  box.oncancel=e=>{if(box.inert)e.preventDefault()}
+  box.onclose=()=>{
+   box.remove()
+   if(from?.isConnected)from.focus()
+  }
+  document.body.append(box)
+  box.showModal()
+  return [box,box.querySelector('.sheetBody')]
+ }
+ const bytes=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toLocaleString('vi-VN',{maximumFractionDigits:1})+' MB'
+ async function versions(id,name){
+  let {versions:rows}=await request('versions',id)
+  const [box,body]=sheet('versionSheet','Phiên bản · '+name)
+  const form=add(body,'form',''),field=add(form,'input','')
+  field.maxLength=60;field.placeholder='Tên phiên bản (không bắt buộc)';field.setAttribute('aria-label','Tên phiên bản (không bắt buộc)')
+  add(form,'button','Lưu phiên bản')
+  const status=add(body,'small','')
+  status.setAttribute('role','status')
+  add(body,'small','LumaCut tự giữ lại bản cũ khoảng 10 phút một lần khi bạn chỉnh sửa, và trước khi liên kết lại hoặc khôi phục. Khôi phục luôn tạo dự án mới, dự án này không đổi.')
+  const items=add(body,'section','')
+  const draw=()=>{
+   items.replaceChildren()
+   for(const [index,row] of rows.entries()){
+    const time=clock(row.at),item=add(items,'article',''),info=add(item,'div','')
+    add(info,'strong',row.name||(row.kept?'Đã lưu':'Tự động'))
+    add(info,'small',time+' · '+row.clips+' đoạn · '+row.layers+' lớp · '+bytes(row.bytes))
+    add(item,'button','Khôi phục thành bản sao',async()=>{
+     const made=await request('versions',id,{action:'restore',version:row.version})
+     location.href=location.pathname+'?pid='+encodeURIComponent(made.id)
+    },box).setAttribute('aria-label','Khôi phục thành bản sao, bản lúc '+time)
+    add(item,'button','Xóa',async()=>{
+     if(!confirm('Xóa phiên bản lúc '+time+'?'))return
+     rows=(await request('versions',id,{action:'remove',version:row.version})).versions
+     draw();status.textContent='Đã xóa phiên bản.'
+     box.inert=false
+     ;(items.children[Math.min(index,rows.length-1)]?.querySelector('button')||field).focus()
+    },box).setAttribute('aria-label','Xóa bản lúc '+time)
+   }
+   if(!rows.length)add(items,'small','Chưa có phiên bản nào.')
+  }
+  form.onsubmit=e=>{
+   e.preventDefault()
+   status.textContent=''
+   perform(async()=>{
+    const result=await request('versions',id,{action:'save',name:field.value})
+    rows=result.versions;draw()
+    status.textContent=result.same?'Phiên bản mới nhất đã giống hệt, không lưu thêm.':'Đã lưu phiên bản.'
+    field.value=''
+   },box)
+  }
+  draw()
  }
  async function change(action,id,name,extra){
   const result=await api('projects',{action,id,name,...extra})
@@ -292,6 +371,8 @@ const Projects=(()=>{
     if(next&&next!==name)return change('rename',id,next)
    })
    add(row,'button','Nhân bản',()=>change('duplicate',id,(name.slice(0,49)+' · Bản sao')))
+   add(row,'button','Phiên bản',()=>versions(id,name))
+   add(row,'button','Lưu làm mẫu',()=>Templates.save(id,name))
    add(row,'button','Lưu trữ',()=>{
     if(confirm('Lưu trữ “'+name+'”? Bạn có thể khôi phục trong kho lưu trữ.'))return change('archive',id)
    })
@@ -318,6 +399,7 @@ const Projects=(()=>{
    }
   }
   if(!list.children.length)add(list,'small','Chưa có dự án nào ở đây.')
+  if(typeof Templates!=='undefined')await Templates.draw()
  }
  async function show(create=false){
   if(!panel.open)panel.showModal()
@@ -342,5 +424,5 @@ const Projects=(()=>{
   if(busy||!await flush())throw Error('Hãy hoàn tất và lưu các thay đổi trước khi nhập.')
   await openCopy(data)
  }
- return {load,save,flush,route,show,navigate,importCopy}
+ return {load,save,flush,route,show,navigate,importCopy,kit:{panel,add,perform,request,sheet,current:()=>pid}}
 })()

@@ -1,6 +1,12 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{randomUUID}=require('node:crypto')
-const createQueue=require('./queue.cjs'),{write}=require('./store.cjs')
+const createQueue=require('./queue.cjs'),{write}=require('./store.cjs'),Template=require('../shared/template.js')
+const TEMPLATES=200
+const uuid=/^[a-f0-9-]{36}$/
+const two=n=>String(n).padStart(2,'0')
+// No colons, so the name also works as a file name on Windows.
+const stamp=at=>{const d=new Date(at);return two(d.getHours())+'h'+two(d.getMinutes())+' '+two(d.getDate())+'-'+two(d.getMonth()+1)+'-'+d.getFullYear()}
+const copies=presets=>presets.map(x=>x.id?{...x,id:randomUUID()}:x)
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'))
 const blank=name=>({name,assets:[],clips:[],opt:{ratio:'16:9',fill:'',level:.18,music:'',lang:'vi'},studio:{items:[],opt:{}}})
 const clean=name=>String(name||'').trim().slice(0,120)||'Dự án mới'
@@ -8,6 +14,7 @@ const clean=name=>String(name||'').trim().slice(0,120)||'Dự án mới'
 module.exports=function({home,media,probe,active,onRun,plan}){
  const dir=p.join(home,'Projects'),queues=new Map()
  fs.mkdirSync(dir,{recursive:true})
+ const versions=require('./versions.cjs')({dir}),templates=p.join(home,'Templates')
  const file=id=>p.join(dir,id+'.json')
  const queueFile=id=>p.join(dir,id+'.queue.json')
  const preview=id=>p.join(dir,id+'.mp4')
@@ -84,13 +91,14 @@ module.exports=function({home,media,probe,active,onRun,plan}){
   if(data._revision!==undefined&&data._revision!==row.data._revision)throw Error('Dự án đã thay đổi ở tab khác. Tải lại trước khi sửa tiếp.')
   if(!Array.isArray(data.assets)||!Array.isArray(data.clips))throw Error('Dữ liệu dự án không hợp lệ')
   for(const m of data.assets)media(m.id)
+  versions.auto(id,row.data)
   row.data={...data,name:clean(data.name),_revision:row.data._revision,_export:row.data._export}
   return commit(id,row)
  }
  async function change({action,id,name,source,replacement}){
   if(action==='create')return create(blank(clean(name)))
   const row=get(id),q=queues.get(id)
-  if(action==='duplicate')return create({...row.data,name:clean(name||row.data.name+' (bản sao)')},q.presets().map(x=>x.id?{...x,id:randomUUID()}:x))
+  if(action==='duplicate')return create({...row.data,name:clean(name||row.data.name+' (bản sao)')},copies(q.presets()))
   if(action==='rename')row.data.name=clean(name)
   else if(action==='archive'){
    if(active()===id||q.busy()||q.status().items.some(x=>x.state==='queued'))throw Error('Hãy hoàn tất hoặc hủy các tác vụ trước khi lưu trữ')
@@ -105,6 +113,7 @@ module.exports=function({home,media,probe,active,onRun,plan}){
    if(!!m.image!==!!meta.image)throw Error('Chọn đúng loại ảnh hoặc video')
    if(!!m.video!==!!meta.video||meta.len+.1<m.len)throw Error('Chọn lại tệp cùng loại và đủ thời lượng')
    if(active()===id||q.busy()||get(id).data._revision!==row.data._revision)throw Error('Dự án đang xử lý hoặc đã thay đổi')
+   versions.before(id,row.data)
    Object.assign(m,meta)
    // Only replace media references, never caption text or user-entered titles.
    function replace(obj){
@@ -124,11 +133,84 @@ module.exports=function({home,media,probe,active,onRun,plan}){
   fallback=null
   return commit(id,row)
  }
+ function versionList(id){
+  get(id)
+  return {versions:versions.list(id)}
+ }
+ function version(id,{action,version:wanted,name}){
+  if(action==='save'){
+   const {same}=versions.keep(id,open(id).data,name)
+   return {...versionList(id),same}
+  }
+  const row=get(id)
+  if(action==='remove'){versions.remove(id,wanted);return versionList(id)}
+  if(action!=='restore')throw Error('Thao tác không hợp lệ')
+  // Restoring never touches this project: the snapshot becomes a new one.
+  const {data,at}=versions.read(id,wanted)
+  for(const m of data.assets)media(m.id)
+  versions.before(id,row.data)
+  const suffix=' (bản '+stamp(at)+')'
+  return create({...data,name:clean(row.data.name).slice(0,120-suffix.length)+suffix},copies(queues.get(id).presets()))
+ }
+ function templateFile(id){
+  if(typeof id!=='string'||!uuid.test(id))throw Error('Không tìm thấy mẫu')
+  return p.join(templates,id+'.json')
+ }
+ function template(id){
+  const path=templateFile(id)
+  if(!fs.existsSync(path))throw Error('Không tìm thấy mẫu')
+  try{
+   const row=read(path)
+   return {name:clean(row.name),created:+row.created||0,data:Template.clean(row.data)}
+  }catch{throw Error('Mẫu này bị hỏng, không dùng được.')}
+ }
+ // Files that cannot be read are left alone and left out.
+ function templateList(){
+  const names=fs.existsSync(templates)?fs.readdirSync(templates):[]
+  const rows=names.filter(n=>n.endsWith('.json')&&uuid.test(n.slice(0,-5))).flatMap(n=>{
+   const id=n.slice(0,-5)
+   try{
+    const {name,created,data}=template(id)
+    return [{id,name,created,ratio:data.opt.ratio,slots:data.slots.map(x=>({length:x.length,source:x.length*(x.speed||1)})),layers:data.layers.length,missing:data.assets.filter(m=>!fs.existsSync(media(m.id))).length}]
+   }catch{return []}
+  })
+  return {templates:rows.sort((a,b)=>b.created-a.created)}
+ }
+ async function templateChange(pid,{action,id,name,text,spoken,videos,mode}){
+  if(action==='save'){
+   const {data}=open(pid)
+   if(templateList().templates.length>=TEMPLATES)throw Error('Đã đủ '+TEMPLATES+' mẫu. Xóa bớt rồi lưu tiếp.')
+   const made=Template.fromProject(data,{text:text!==false,spoken:spoken===true})
+   fs.mkdirSync(templates,{recursive:true})
+   write(templateFile(randomUUID()),{name:clean(name||data.name),created:Date.now(),data:made})
+  }else if(action==='rename'){
+   const row=template(id)
+   write(templateFile(id),{...row,name:clean(name||row.name)})
+  }else if(action==='remove')fs.rmSync(templateFile(id),{force:true})
+  else if(action==='use'){
+   const {name:title,data}=template(id)
+   if(!Array.isArray(videos)||!videos.length||videos.length>Template.VIDEOS)throw Error('Chọn từ 1 đến '+Template.VIDEOS+' video.')
+   const found=new Map(),rows=[]
+   for(const video of videos){
+    const source=video?.id
+    if(!found.has(source)){
+     if(!fs.existsSync(media(source)))throw Error('Video đã chọn không còn trên máy. Hãy chọn video khác.')
+     const meta=await probe(media(source))
+     if(!meta.video||meta.image)throw Error('Chỗ trống chỉ nhận video.')
+     found.set(source,{...meta,id:source,name:String(video.name||'Video').slice(0,200)})
+    }
+    rows.push(found.get(source))
+   }
+   const made=Template.build(data,rows,{mode:mode==='repeat'?'repeat':'drop',name:clean(name||title),newId:randomUUID})
+   return {...create(made.data),shortened:made.shortened,cut:made.cut}
+  }else throw Error('Thao tác không hợp lệ')
+  return templateList()
+ }
  function exported(id){
   const row=get(id)
   row.data._export=Date.now()
   write(file(id),row)
  }
- return {get,open,defaultId,list,save,change,preview,exported,busy,pump,queue:id=>queues.get(id),
+ return {get,open,defaultId,list,save,change,versionList,version,templateList,templateChange,preview,exported,busy,pump,queue:id=>queues.get(id),
   presets:()=>Array.from(queues,([id,q])=>q.presets().map(x=>({...x,pid:id}))).flat()}
 }
