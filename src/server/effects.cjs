@@ -107,8 +107,10 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  if(smooth){
   // With the speed already applied, vf holds the frame rate conversion that has to be replaced.
   if(early){vf=vf.replace(',fps='+rate+',',',');cut=','+resample}
-  // It needs frames after the one it is on, so the last source frame is held for it.
-  vf='tpad=stop_mode=clone:stop=3,'+vf
+  // It needs frames after the one it is on, so the last source frame is held for it, after the cuts: a cut at the
+  // end would remove the held frames. There they last as long as frames of normal speed.
+  if(skip)cut=cut.replace(','+resample,',tpad=stop_mode=clone:stop='+Math.ceil(3/speed)+','+resample)
+  else vf='tpad=stop_mode=clone:stop=3,'+vf
  }
  const acut=skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":''
  const zoom=plan.zoom?','+zoomFilter(plan,w,h):''

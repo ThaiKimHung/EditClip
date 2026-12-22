@@ -102,9 +102,11 @@ const causes=[
 const dump=/ @ 0x|Traceback|Error\b|\bCannot |\bundefined\b|\bfailed\b|no such file|[A-Za-z]:\\|\/(Users|home|var|private|tmp)\/|\bE[A-Z]{3,}:/
 function friendly(error,quiet){
  const raw=String(error?.message??error??'')
- if(!raw||/[À-ỹĐđ]/.test(raw)&&!/^ff(mpeg|probe) lỗi/.test(raw)&&!dump.test(raw))return raw
+ // Quoted names and hidden paths say nothing about the language of the message.
+ const text=raw.replace(/“[^”]*”/g,'“”').replace(/\[đường dẫn\]/g,'[path]')
+ if(!raw||/[À-ỹĐđ]/.test(text)&&!/^ff(mpeg|probe) lỗi/.test(text)&&!dump.test(text))return raw
  if(!quiet)console.error(error)
- return causes.find(([pattern])=>pattern.test(raw))?.[1]||'Chưa thực hiện được. Hãy thử lại, nếu vẫn lỗi thì tải lại trang.'
+ return causes.find(([pattern])=>pattern.test(text))?.[1]||'Chưa thực hiện được. Hãy thử lại, nếu vẫn lỗi thì tải lại trang.'
 }
 const api={friendly,ratios,size,fill,covers,bg,speed,smooth,rotate,zoom,cx,cy,manual,adj,view,follows,facePosition,transitions,trans,resolutions,rates,output,presets,gifSeconds,estimate,sourceAt,gapEnd,matrix}
 if(typeof module!=='undefined'){module.exports=api;return}

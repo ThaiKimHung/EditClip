@@ -151,7 +151,11 @@
   })
   host.addEventListener('change',()=>{changing=true;settle()},true)
   host.addEventListener('pointerdown',()=>held=true,true)
-  for(const type of ['pointerup','pointercancel'])window.addEventListener(type,()=>{if(held){held=false;settle()}},true)
+  const letGo=()=>{if(held){held=false;settle()}}
+  // The end of a press can get lost, for example in the list of a select or when the window loses the focus.
+  // Moving without a button, or a key, shows that it is over.
+  for(const type of ['pointerup','pointercancel','keydown','blur'])window.addEventListener(type,letGo,true)
+  window.addEventListener('pointermove',e=>{if(!e.buttons)letGo()},true)
   // Finds all controls with the same name as this one, now or after the panel was built again.
   const alike=node=>{
    const name=x=>x.tagName+(x.dataset.key||x.dataset.sound||x.getAttribute('aria-label')||x.closest('label')?.firstChild?.textContent||x.textContent)

@@ -62,10 +62,11 @@ const Review=(()=>{
     clip.auto={...clip.auto,silence:false,fillers:false}
     return clip
    })
-   project.clips.push(...parts)
-   Object.assign(project.opt,{ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang},CaptionStyle.handover(state.opt))
+   const {clips,opt}=project,look=CaptionStyle.handover(state.opt,project)
+   project.clips=[...clips,...parts]
+   project.opt={...opt,ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang,...look}
    if(await save())Projects.navigate(Projects.route('editor'))
-   else{project.clips.splice(-parts.length);approve.disabled=false}
+   else{project.clips=clips;project.opt=opt;approve.disabled=false}
   }
   details.append(approve)
   seq.append(details)

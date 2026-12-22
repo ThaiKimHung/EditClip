@@ -257,20 +257,41 @@ async function steady(id,strength,progress){
  if(made)return made
  if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
  await api('run',{mode:'stabilize',id:source.id,strength})
+ return steadied(progress)
+}
+// Waits for the running job and returns its new video.
+async function steadied(progress){
  for(;;){
   const r=await api('status')
   window.resourceProgress?.(r)
   if(r.error)throw Error(r.error)
-  if(!r.busy)return {...r.result,name:'Chống rung · '+source.name,enabled:false}
+  if(!r.busy)return {...r.result,name:'Chống rung · '+(asset(r.result.stable.id)?.name||''),enabled:false}
   progress(r.status||'Đang xử lý…')
   await new Promise(ok=>setTimeout(ok,350))
  }
 }
+function working(on){
+ busy=on;$('cancel').hidden=!on
+ if(on)v.pause()
+ for(const el of on?document.querySelectorAll('header,main,footer>.bar:first-child,#tracks'):document.querySelectorAll('[inert]'))el.inert=on
+}
+// After a reload the job still runs. Its video joins the project, ready for the same button; which clip it was
+// meant for is not known any more.
+async function resumeSteady(){
+ const r=await api('status')
+ if(!r.busy||r.mode!=='stabilize')return
+ working(true)
+ try{
+  const m=await steadied(status)
+  if(asset(m.stable.id)&&!asset(m.id)){d.assets.push(m);refresh()}
+  status('Đã chống rung xong. Chọn đoạn, để nguyên mức rồi bấm “Chống rung đoạn này” để dùng.')
+ }catch(e){status(Track.friendly(e))}
+ finally{window.resourceProgress?.();working(false)}
+}
 on('steady',async()=>{
  if(busy)return status('Đang xử lý tác vụ trước')
  const c=cur()
- busy=true;v.pause();$('cancel').hidden=false
- for(const el of document.querySelectorAll('header,main,footer>.bar:first-child,#tracks'))el.inert=true
+ working(true)
  try{
   const m=await steady(c.id,$('steadyLevel').value,status)
   remember()
@@ -278,7 +299,7 @@ on('steady',async()=>{
   c.id=m.id;refresh()
   status('Đã chống rung đoạn này. Bấm “Dùng lại bản gốc” nếu muốn bỏ.')
  }catch(e){status(Track.friendly(e))}
- finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false);$('steady').focus({preventScroll:true})}
+ finally{window.resourceProgress?.();working(false);$('steady').focus({preventScroll:true})}
 })
 on('steadyOff',()=>{edit(c=>c.id=steadyFrom(c.id).id);$('steady').focus({preventScroll:true})})
 async function run(mode){
@@ -313,7 +334,7 @@ setInterval(()=>api('ping').catch(()=>status('Mất kết nối. Mở lại Mo-W
 // Nothing can be edited until the project has arrived, or what was typed would be lost.
 const editor=document.querySelectorAll('header,main,footer')
 for(const el of editor)el.inert=true
-Projects.load().then(x=>{if(x)d=x;draw();loaded=true;for(const el of editor)el.inert=false}).catch(e=>status(Track.friendly(e)))
+Projects.load().then(x=>{if(x)d=x;draw();loaded=true;for(const el of editor)el.inert=false;return resumeSteady()}).catch(e=>status(Track.friendly(e)))
 
 
 const bg=new Audio()

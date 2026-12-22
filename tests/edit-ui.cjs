@@ -473,7 +473,14 @@ async function test(){
   // A click on a button right after typing still counts.
   await field('X (%)').fill('40');await click('#mlInspector button:text("Thêm keyframe")');await frames()
   assert.deepEqual([(await layer('t1')).keys.length,(await layer('t1')).keys[0].x],[1,.4])
-  await press('Escape');for(let i=0;i<5;i++)await press(mod+'+z')
+  // A press whose end got lost does not leave old values in the panel.
+  await field('X (%)').fill('50');await page.keyboard.press('Tab');await frames()
+  await field('X (%)').evaluate(x=>x.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})))
+  await field('X (%)').fill('60');await field('X (%)').dispatchEvent('change')
+  await page.evaluate(()=>document.activeElement.blur())
+  await press(mod+'+z');await frames()
+  assert.equal(+await field('X (%)').inputValue(),Math.round((await layer('t1')).keys[0].x*1000)/10,'the panel shows the layer')
+  await press('Escape');for(let i=0;i<6;i++)await press(mod+'+z')
 
   // A join that is not possible says why.
   await clickBar('t1')

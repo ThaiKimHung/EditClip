@@ -46,8 +46,10 @@ function style(raw){
 const preset=id=>ids.includes(id)?style({preset:id}):null
 // The style the captions are drawn with, or null for the original look. captionStyle is the choice made in AI Clips.
 const from=opt=>plain(opt?.captions)?style(opt.captions):preset(opt?.captionStyle)
-// What AI Clips passes on to the editor together with the clips.
-function handover(opt){
+// What AI Clips passes on to the editor together with the clips. Captions already styled there stay as they are:
+// the style belongs to the whole timeline, and the clips on it were made with it.
+function handover(opt,project){
+ if(project?.clips?.length&&plain(project.opt?.captions))return {}
  const look=opt.subs!==false&&preset(opt.captionStyle)
  return look?{captions:look}:{}
 }

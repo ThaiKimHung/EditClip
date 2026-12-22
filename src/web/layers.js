@@ -489,6 +489,8 @@
  win.addEventListener('pointerdown',()=>byKeyboard=false,true)
  win.addEventListener('keyup',e=>{if(spent&&e.code==='Space'){e.preventDefault();spent=false}},true)
  document.addEventListener('keydown',e=>{
+  // A second Escape would close the window although its cancel event is stopped.
+  if(win.open&&busy&&e.key==='Escape')e.preventDefault()
   if(!win.open||busy||e.defaultPrevented||e.isComposing)return
   if([...document.querySelectorAll('dialog[open]')].some(x=>x!==win)||win.querySelector(':popover-open'))return
   const t=e.target

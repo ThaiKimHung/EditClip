@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{randomUUID,createHash}=require('node:crypto')
-const {redact}=require('./history.cjs'),{aside}=require('./store.cjs')
+const {redact}=require('./history.cjs'),{aside}=require('./store.cjs'),{friendly}=require('../shared/track.js')
 // Checking the final extension also excludes .part, .crdownload, .tmp and .download files.
 const video=/\.(mp4|mov|webm|mkv)$/i
 const owned=process.platform==='win32'?/^(media|renders|projects|tmp-.*)$/i:/^(Media|Renders|Projects|tmp-.*)$/
@@ -17,8 +17,10 @@ const valid=f=>object(f)&&['id','path','pid'].every(k=>typeof f[k]==='string')&&
  object(f.options)&&object(f.files)&&Object.values(f.files).every(object)&&Array.isArray(f.imported)
 // The same content is imported again when the folder's channels or settings differ. The first mark is the one
 // written now; the second is that of earlier versions, which kept the channels in the order they were ticked.
-const marks=({captionStyle,...rest})=>{
- const options={...rest,...(captionStyle?{captionStyle}:{})}
+// An empty caption style is left out, because those versions did not have the choice.
+const marks=folder=>{
+ const options={...folder}
+ if(options.opt?.captionStyle===''){options.opt={...options.opt};delete options.opt.captionStyle}
  return [{...options,channels:[...options.channels||[]].sort()},options].map(x=>createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0,16))
 }
 const receipt=(key,options)=>key+':'+marks(options)[0]
@@ -54,7 +56,7 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
    fs.writeFileSync(store+'.new',JSON.stringify(state))
    fs.renameSync(store+'.new',store)
    unsaved=null
-  }catch(e){unsaved='Không lưu được Watch.json, sẽ thử lại: '+redact(e.message)}
+  }catch(e){unsaved='Không lưu được Watch.json, sẽ thử lại. '+friendly(redact(e.message),true)}
  }
  function runtime(id){
   if(!live.has(id))live.set(id,{error:null,pending:new Map()})
@@ -68,9 +70,9 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
    folders:state.folders.map(f=>{
     const {error,pending}=runtime(f.id),files=new Map()
     for(const [name,r] of Object.entries(f.files))
-     files.set(name,{id:r.id,name,state:r.state,error:r.error||null,key:r.key||null,size:r.size,at:r.at})
+     files.set(name,{id:r.id,name,state:r.state,error:friendly(r.error,true)||null,key:r.key||null,size:r.size,at:r.at})
     for(const [name,s] of pending)
-     files.set(name,{id:s.id,name,state:'waiting',error:s.error||null,key:null,size:s.size??null,at:s.at})
+     files.set(name,{id:s.id,name,state:'waiting',error:friendly(s.error,true)||null,key:null,size:s.size??null,at:s.at})
     return {id:f.id,path:f.path,pid:f.pid,options:structuredClone(f.options),enabled:f.enabled,error,files:[...files.values()]}
    })
   }
@@ -201,7 +203,7 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
    seen.tries=(seen.tries||0)+1
    if(locks.includes(e?.code)&&seen.tries<10){seen.error=lockText;return}
    next.state='error'
-   next.error=redact(String(e?.message||e))
+   next.error=redact(friendly(e))
   }finally{active=null}
   next.at=now()
   folder.files[name]=next

@@ -47,7 +47,9 @@ const server=http.createServer(async(req,res)=>{
  if(path==='automation')return json(automation())
  if(path==='history'){
  const all=new URLSearchParams(query).get('all')==='1',scope=all?{}:{pid}
- return json({summary:known(history.summary(scope)),list:known(history.list({...scope,limit:50,before:new URLSearchParams(query).get('before')}))})
+ const list=known(history.list({...scope,limit:50,before:new URLSearchParams(query).get('before')}))
+ // The log keeps the original text; the page shows what it means.
+ return json({summary:known(history.summary(scope)),list:{...list,items:list.items.map(x=>x.error?{...x,error:friendly(x.error,true)}:x)}})
  }
  if(path==='state')return json(projects.open(pid).data)
  if(path==='status'){

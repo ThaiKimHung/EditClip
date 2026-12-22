@@ -72,6 +72,17 @@ async function test(){
   await click('#steadyOff')
   await saved(d=>d.clips[0].id===original,'original again')
   await page.fill('#speed','1');await page.press('#speed','Tab')
+  // A reload during the job finds it again, and its video is ready for the same button.
+  await ready()
+  await page.selectOption('#steadyLevel','light')
+  await click('#steady')
+  await page.waitForFunction(()=>!document.querySelector('#cancel').hidden)
+  await page.waitForFunction(()=>fetch(new URL('status?pid=default',location.origin+location.pathname.replace(/[^/]*$/,''))).then(r=>r.json()).then(r=>r.busy&&r.mode==='stabilize'))
+  await page.reload()
+  await status('#status','Đã chống rung xong')
+  await saved(d=>d.clips[0].id===original&&d.assets.some(m=>m.stable?.strength==='light'),'resumed')
+  assert.ok(await page.isHidden('#cancel'))
+  await page.locator('#steadyLevel').evaluate(x=>{x.closest('details').open=true})
 
   // Twenty video layers, two seconds apart and three seconds long, over a long main track.
   await page.evaluate(()=>{

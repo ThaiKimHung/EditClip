@@ -64,7 +64,7 @@ test('smooth slow motion builds new frames without changing the length',async()=
   return {len:(await probe(file)).len,list,repeats:repeats(list)}
  }
  // Without cuts the speed comes first; with a removed silence it comes after, which is a second code path.
- for(const [label,extra,length] of [['plain',{},2],['with a cut',{quiet:[[.2,.8]],auto:{silence:true,pauseSec:.25}},1.3]]){
+ for(const [label,extra,length] of [['plain',{},2],['with a cut',{quiet:[[.2,.8]],auto:{silence:true,pauseSec:.25}},1.3],['with the end cut',{removed:[[.7,1]]},1.4],['very slow, end cut',{removed:[[.7,1]],speed:.25},2.8]]){
   const plain=await render(extra),smooth=await render({...extra,smooth:true})
   assert.ok(Math.abs(plain.len-length)<.1&&Math.abs(smooth.len-plain.len)<.04,label+' length '+plain.len+' '+smooth.len)
   assert.equal(smooth.list.length,plain.list.length,label)
@@ -181,13 +181,15 @@ test('only layers near the playhead get an element',()=>{
 
 test('technical errors become plain Vietnamese and Vietnamese messages stay',()=>{
  const say=x=>Track.friendly(x,true)
- for(const text of ['Đã hủy','Cần LUT 3D .cube có kích thước 2–128.','Không đọc hoặc ghi được lịch sử xử lý (EACCES)'])assert.equal(say(text),text)
+ for(const text of ['Đã hủy','Cần LUT 3D .cube có kích thước 2–128.','Không đọc hoặc ghi được lịch sử xử lý (EACCES)','Đã có “failed take.mp4” trong dự án'])assert.equal(say(text),text)
  for(const [text,expected] of [
   [new TypeError('Cannot convert undefined or null to object'),/Chưa thực hiện được/],
   [new TypeError('Failed to fetch'),/Mất kết nối/],
   ["ENOENT: no such file or directory, open 'C:\\Users\\Hùng\\a.mp4'",/Không tìm thấy tệp/],
   ['[vf#0:0 @ 0x12] Error while filtering: Cannot allocate memory',/không đủ bộ nhớ/],
   ['spawn ffmpeg ENOENT',/Thiếu một thành phần/],
+  ['spawn [đường dẫn] ENOENT',/Thiếu một thành phần/],
+  ['[mov,mp4 @ 0x12] moov atom not found [đường dẫn]',/Tệp có thể bị hỏng/],
   ['ffmpeg lỗi 1',/Không xử lý được video/],
   ['Unexpected token < in JSON at position 0',/không đúng định dạng/]
  ])assert.match(say(text),expected)

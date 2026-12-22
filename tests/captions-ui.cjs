@@ -211,6 +211,17 @@ async function test(){
   assert.equal(sent.opt.captions.preset,'news')
   assert.equal(sent.clips.length,1)
   assert.equal(await page.locator('#subtitle').count(),1)
+
+  // Clips sent later do not change the captions the user has styled in the editor.
+  const mine={...sent,opt:{...sent.opt,captions:{...sent.opt.captions,preset:'',font:'georgia'}}}
+  assert.ok((await fetch(url+'save?pid=default',{method:'POST',headers:{origin:new URL(url).origin},body:JSON.stringify(mine)})).ok)
+  await page.goto(url+'?pid=default')
+  await page.waitForFunction(()=>!document.querySelector('#work').inert&&!document.querySelector('#review').hidden)
+  assert.equal(await page.inputValue('#captionStyle'),'news')
+  await click('#send')
+  await page.waitForURL(/editor/);await ready()
+  const again=await state()
+  assert.deepEqual([again.clips.length,again.opt.captions.font],[2,'georgia'])
   assert.deepEqual(errors,[])
   console.log('captions-ui: OK')
  }finally{

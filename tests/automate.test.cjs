@@ -70,6 +70,15 @@ test('content type selects the channel preset; manual settings win; unknown fall
  assert.equal(items[0].about.type,'general')
  assert.equal(items[0].about.preset,'Gốc')
 })
+test('a preset saved before caption styles existed keeps its own look',async()=>{
+ const t=setup(),id=t.channel({name:'K',platform:'tiktok',defaultPreset:'base'}),used=async opt=>{
+  t.automate.add('x',{inputs:[{id:source(),name:'a'}],opt,channels:[id]})
+  await idle(t.queue)
+  return t.calls.filter(x=>x.mode==='viral').at(-1).opt.captionStyle
+ }
+ assert.equal(await used({captionStyle:'news'}),undefined)
+ assert.equal(await used({captionStyle:'news',manual:true}),'news')
+})
 test('podcast needs face tracks and re-analyses only when the preset changes',async()=>{
  const talk=Array.from({length:12},(_,i)=>({s:i*5,e:i*5+4.5,t:'tôi nghĩ chuyện này rất hay và đáng nói'}))
  const t=setup({tracks:split,speech:talk}),id=t.channel({name:'K',platform:'tiktok',defaultPreset:'base',presets:{podcast:'talk'}})

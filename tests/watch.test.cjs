@@ -387,6 +387,7 @@ test('ingest errors do not reveal application paths',async t=>{
  put(input,'a.mp4','a')
  await settle(watch)
  assert.doesNotMatch(watch.status().folders[0].files[0].error,/opt|bin/)
+ assert.match(watch.status().folders[0].files[0].error,/Thiếu một thành phần/)
 })
 
 test('re-enabling a folder while a cancelled import unwinds does not record an error',async t=>{
@@ -488,4 +489,16 @@ test('files imported by versions that kept the order of the channels are still r
  await settle(next)
  assert.equal(calls.length,1)
  assert.equal(states(next)['copy.mp4'],'duplicate')
+})
+test('saving a folder again without a change does not import its files again',async t=>{
+ for(const [style,state,count] of [['','duplicate',1],['news','done',2]]){
+  const {input,calls,watch,folder}=setup(t,{options:{channels:['a'],opt:{min:5}}})
+  put(input,'one.mp4','same')
+  await settle(watch)
+  watch.change({action:'update',id:folder.id,options:{channels:['a'],opt:{min:5,captionStyle:style}}})
+  put(input,'copy.mp4','same')
+  await settle(watch)
+  assert.equal(states(watch)['copy.mp4'],state)
+  assert.equal(calls.length,count)
+ }
 })

@@ -261,7 +261,8 @@ on('send',async()=>{
  // Leaves the button off once the clips are saved: the page is about to change.
  $('send').disabled=true
  const {clips,opt}=project
- project.clips=[...clips,...cuts()];project.opt={...opt,ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang,...CaptionStyle.handover(state.opt)}
+ const look=CaptionStyle.handover(state.opt,project)
+ project.clips=[...clips,...cuts()];project.opt={...opt,ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang,...look}
  if(await save())return Projects.navigate(Projects.route('editor'))
  // Nothing was handed over, so a second click must not add the clips twice.
  project.clips=clips;project.opt=opt;$('send').disabled=false

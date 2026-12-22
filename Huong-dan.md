@@ -29,7 +29,7 @@ Các chức năng dưới đây đã qua bài thử tự động trên macOS, ch
 
 - **Tốc độ, khung hình, màu.** Chọn đoạn trong **Trình dựng**, chỉnh ở bảng **Điều chỉnh**: tốc độ 0,25 đến 4 lần, phóng to, vị trí, xoay, lật, độ sáng, tương phản, bão hòa, nhiệt độ màu. Phía trên khung xem có tám tỷ lệ và kiểu **Vừa khung**, **Lấp đầy** hoặc **Nền mờ**.
 - **Chuyển động mượt.** Chỉ có tác dụng với đoạn chậm hơn 1×. Khung xem trước chưa làm mượt, hãy xem ở tệp xuất. Cảnh chuyển động nhanh có thể bị méo.
-- **Chống rung.** Chọn mức rồi bấm **Chống rung đoạn này**. Ứng dụng xử lý cả tệp nguồn, tạo một bản mới trong Media và hơi phóng to để giấu viền. **Dùng lại bản gốc** đổi về tệp cũ. Đừng tải lại trang khi đang xử lý.
+- **Chống rung.** Chọn mức rồi bấm **Chống rung đoạn này**. Ứng dụng xử lý cả tệp nguồn, tạo một bản mới trong Media và hơi phóng to để giấu viền. **Dùng lại bản gốc** đổi về tệp cũ. Nếu tải lại trang giữa chừng, chờ báo xong rồi bấm lại nút này để dùng bản vừa tạo.
 - **Chuyển cảnh.** Có 16 kiểu. Khung xem trước chỉ mờ dần, bản xuất mới đúng kiểu đã chọn.
 
 ### Cắt theo lời thoại
@@ -42,6 +42,7 @@ Tạo phụ đề trước, sau đó mở thẻ **Lời thoại**. Bôi chọn c
 - **Nhập SRT / VTT** thay phụ đề hiện có hoặc thêm thành lớp, tối đa 200 dòng khi thêm thành lớp. Có thể tải về .SRT, .VTT và .TXT.
 - Trong từng dòng có thể sửa lời, tách, gộp và đổi mốc. **Thay tất cả** sửa một từ sai trên toàn bộ phụ đề.
 - **Tạo phụ đề toàn bộ** hỏi lại trước khi thay phụ đề đang có.
+- Kiểu phụ đề chọn ở AI Clips chỉ được chuyển sang khi trình dựng chưa có clip hoặc chưa chỉnh kiểu riêng.
 
 ### Dựng nhiều lớp
 

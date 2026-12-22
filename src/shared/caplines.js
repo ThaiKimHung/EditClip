@@ -22,7 +22,7 @@ function decode(buffer){
  catch{throw Error('Tệp không phải UTF-8. Hãy lưu lại dạng UTF-8 rồi nhập.')}
 }
 const entities={amp:'&',lt:'<',gt:'>',nbsp:' ',quot:'"',apos:"'",lrm:'',rlm:''}
-const clean=text=>text.replace(/<\/?[A-Za-z\d][^<>]*>|\{\\[^}]*\}/g,'').replace(/&(\w+);/g,(all,name)=>entities[name]??all)
+const clean=text=>text.replace(/<\/?[A-Za-z\d][^<>]*>|\{\\[^{}]*\}/g,'').replace(/&(\w+);/g,(all,name)=>entities[name]??all)
  .replace(/\s+/g,' ').trim().normalize('NFC').slice(0,500)
 const time='(?:(\\d+):)?(\\d{1,2}):(\\d{1,2})(?:[.,](\\d{1,3}))?'
 const timing=new RegExp('^\\s*'+time+'\\s*-->\\s*'+time+'(?:\\s|$)')

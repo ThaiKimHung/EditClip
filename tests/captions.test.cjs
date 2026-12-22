@@ -34,6 +34,10 @@ test('project values are clamped and nothing unknown reaches the script',()=>{
  assert.deepEqual(CaptionStyle.handover({subs:true,captionStyle:''}),{})
  assert.deepEqual(CaptionStyle.handover({subs:false,captionStyle:'news'}),{})
  assert.equal(CaptionStyle.handover({subs:true,captionStyle:'news'}).captions.box.color,'#d90429')
+ const news={subs:true,captionStyle:'news'}
+ assert.deepEqual(CaptionStyle.handover(news,{clips:[{}],opt:{captions:{font:'georgia'}}}),{},'the timeline keeps its own style')
+ assert.ok(CaptionStyle.handover(news,{clips:[],opt:{captions:{font:'georgia'}}}).captions)
+ assert.ok(CaptionStyle.handover(news,{clips:[{}],opt:{}}).captions)
  assert.equal(channels.variant({},{platform:'tiktok',overrides:{captionStyle:'punch'}}).captionStyle,'punch')
  assert.throws(()=>channels.variant({},{platform:'tiktok',overrides:{captionStyle:'x'}}),/captionStyle/)
  for(const p of CaptionStyle.presets)assert.equal(CaptionStyle.font(p.look.font||'arial',['Đường ở Đà Lạt ẩm ướt']),p.look.font||'arial')
@@ -95,6 +99,12 @@ test('SRT and VTT files are read whatever their encoding and layout',()=>{
  assert.deepEqual(CaptionLines.parse(CaptionLines.write(rows,'vtt')).cues,rows)
 })
 
+test('a damaged subtitle file is read in reasonable time',()=>{
+ const started=Date.now()
+ for(const bad of ['{\\','<b','&','<'])CaptionLines.parse('1\n00:00:01,000 --> 00:00:02,000\n'+bad.repeat(1e6)+'\n')
+ assert.ok(Date.now()-started<5000,Date.now()-started+' ms')
+ assert.equal(CaptionLines.parse('1\n00:00:01,000 --> 00:00:02,000\n{\\an8\\pos(1,2)}Chào {bạn} <i>nhé</i>\n').cues[0].t,'Chào {bạn} nhé')
+})
 test('imported times come back to the right source moments through speed, removed gaps and clip order',()=>{
  // The second source part comes first; one clip is twice as fast and has a removed silence.
  const clips=[{start:20,end:26,speed:2,auto:{silence:true,pauseSec:.5},quiet:[[22,24]],lines:[]},{start:3,end:8,lines:[]}]

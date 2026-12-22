@@ -37,7 +37,8 @@ $('renderModal').onclose=()=>{$('rendered').pause();$('rendered').removeAttribut
 function applyPreset(){
  const preset=backend.presets.find(x=>x.id===$('preset').value)
  if(!preset)return
- setControls(preset.options)
+ // Presets saved before caption styles existed mean the original look.
+ setControls({captionStyle:'',...preset.options})
  settings();fit();save();notice('Đã áp dụng '+preset.name+'. B-roll dùng kho video của dự án hiện tại.')
 }
 $('preset').onchange=applyPreset

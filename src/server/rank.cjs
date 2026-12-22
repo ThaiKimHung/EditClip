@@ -1,5 +1,5 @@
 'use strict'
-const fs=require('node:fs'),p=require('node:path')
+const fs=require('node:fs'),p=require('node:path'),{friendly}=require('../shared/track.js')
 const dot=(x,y)=>x.reduce((s,v,i)=>s+v*y[i],0)
 const cap=x=>Math.min(1,Math.max(0,x))
 const unit=v=>{let n=Math.sqrt(dot(v,v))||1;return v.map(x=>x/n)}
@@ -169,7 +169,7 @@ async function analyze(clips,opt,dir,j,{speech,probe,media,ff}){
  })
  }
  for(const c of await rank(lines,m.len,stats,opt,j,file+"."+require("node:crypto").createHash("sha256").update(JSON.stringify(lines)).digest("hex").slice(0,16)+".e5",events,true))items.push({...c,id})
- }catch(e){check(j);warnings.push('Video '+(i+1)+' • '+e.message)}
+ }catch(e){check(j);warnings.push('Video '+(i+1)+' • '+friendly(e))}
  }
  if(!items.length)throw Error(warnings.join(' / ')||'Không tìm được đoạn phù hợp.')
  const unique=[]

@@ -31,8 +31,10 @@ module.exports=function({channels,projects,media,probe,ff}){
  // Runs inside the job: picks the preset for the channel, then returns the options to analyse and render with.
  async function plan({source,opt},j,run){
   const channel=channels.get(opt.channelId)
+  // A preset saved before caption styles existed means the original look, not the style of the page.
+  const {captionStyle,...plainCaptions}=opt
   const build=({preset,reason,warnings},type=null)=>({
-   opt:{...variant({...opt,...preset?.options,rolls:opt.rolls||[]},channel),preset:preset?.name||opt.preset||''},
+   opt:{...variant({...(preset?plainCaptions:opt),...preset?.options,rolls:opt.rolls||[]},channel),preset:preset?.name||opt.preset||''},
    about:{channel:channel.name,platform:channel.platform,preset:preset?.name||null,type,reason,warnings}
   })
   if(opt.manual)return build({preset:null,reason:'Thiết lập chọn thủ công',warnings:[]})
