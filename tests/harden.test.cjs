@@ -190,6 +190,8 @@ test('technical errors become plain Vietnamese and Vietnamese messages stay',()=
   ['spawn ffmpeg ENOENT',/Thiếu một thành phần/],
   ['spawn [đường dẫn] ENOENT',/Thiếu một thành phần/],
   ['[mov,mp4 @ 0x12] moov atom not found [đường dẫn]',/Tệp có thể bị hỏng/],
+  ["Không đọc được tệp: EIO: i/o error, read",/Ổ đĩa/],
+  ["Không đọc được tệp: UNKNOWN: unknown error, open '[đường dẫn]'",/Ổ đĩa/],
   ['ffmpeg lỗi 1',/Không xử lý được video/],
   ['Unexpected token < in JSON at position 0',/không đúng định dạng/]
  ])assert.match(say(text),expected)

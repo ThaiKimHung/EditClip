@@ -473,6 +473,20 @@ async function test(){
   // A click on a button right after typing still counts.
   await field('X (%)').fill('40');await click('#mlInspector button:text("Thêm keyframe")');await frames()
   assert.deepEqual([(await layer('t1')).keys.length,(await layer('t1')).keys[0].x],[1,.4])
+  // The same with a press as long as a person's, on several kinds of controls.
+  await press(mod+'+z');await press(mod+'+z')
+  for(const wait of [60,200]){
+   await field('X (%)').fill('4'+wait/20)
+   await page.locator('#mlInspector button:text("Thêm keyframe")').click({delay:wait});await frames()
+   assert.equal((await layer('t1')).keys.length,1,'click after '+wait+' ms')
+   await press(mod+'+z');await press(mod+'+z')
+   const group=page.locator('#mlInspector details').first(),open=await group.evaluate(x=>x.open)
+   await field('X (%)').fill('30')
+   await group.locator('summary').first().click({delay:wait});await frames()
+   assert.equal(await page.locator('#mlInspector details').first().evaluate(x=>x.open),!open,'section after '+wait+' ms')
+   await press(mod+'+z')
+  }
+  await field('X (%)').fill('40');await click('#mlInspector button:text("Thêm keyframe")');await frames()
   // A press whose end got lost does not leave old values in the panel.
   await field('X (%)').fill('50');await page.keyboard.press('Tab');await frames()
   await field('X (%)').evaluate(x=>x.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true})))

@@ -256,9 +256,18 @@ async function steady(id,strength,progress){
  const made=d.assets.find(m=>m.stable?.id===source.id&&m.stable.strength===strength)
  if(made)return made
  if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
- await api('run',{mode:'stabilize',id:source.id,strength})
- return steadied(progress)
+ // Lets this tab, and only this one, find the job again after a reload.
+ try{sessionStorage.setItem(steadyMark(),JSON.stringify([source.id,strength]))}catch{}
+ try{
+  await api('run',{mode:'stabilize',id:source.id,strength})
+  const m=await steadied(progress)
+  forgetSteady()
+  return m
+ }catch(e){forgetSteady(e);throw e}
 }
+const steadyMark=()=>'lumacut.steady.'+Projects.route('')
+// A lost connection, which is also how a reload ends the last request, says nothing about the job.
+const forgetSteady=e=>{if(!(e instanceof TypeError))try{sessionStorage.removeItem(steadyMark())}catch{}}
 // Waits for the running job and returns its new video.
 async function steadied(progress){
  for(;;){
@@ -275,17 +284,24 @@ function working(on){
  if(on)v.pause()
  for(const el of on?document.querySelectorAll('header,main,footer>.bar:first-child,#tracks'):document.querySelectorAll('[inert]'))el.inert=on
 }
-// After a reload the job still runs. Its video joins the project, ready for the same button; which clip it was
-// meant for is not known any more.
+// After a reload the job still runs or has just ended. Its video joins the project, ready for the same button;
+// which clip it was meant for is not known any more.
 async function resumeSteady(){
- const r=await api('status')
- if(!r.busy||r.mode!=='stabilize')return
+ let mark
+ try{mark=JSON.parse(sessionStorage.getItem(steadyMark()));sessionStorage.removeItem(steadyMark())}catch{}
+ if(!Array.isArray(mark))return
+ const r=await api('status'),made=r.result?.stable
+ if(r.mode!=='stabilize'||!r.busy&&!r.error&&(made?.id!==mark[0]||made.strength!==mark[1]))return
+ // Another reload has to find it as well.
+ if(r.busy)try{sessionStorage.setItem(steadyMark(),JSON.stringify(mark))}catch{}
  working(true)
  try{
   const m=await steadied(status)
+  forgetSteady()
   if(asset(m.stable.id)&&!asset(m.id)){d.assets.push(m);refresh()}
+  $('steadyLevel').value=m.stable.strength
   status('Đã chống rung xong. Chọn đoạn, để nguyên mức rồi bấm “Chống rung đoạn này” để dùng.')
- }catch(e){status(Track.friendly(e))}
+ }catch(e){forgetSteady(e);status(Track.friendly(e))}
  finally{window.resourceProgress?.();working(false)}
 }
 on('steady',async()=>{

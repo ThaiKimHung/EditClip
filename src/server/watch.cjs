@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{randomUUID,createHash}=require('node:crypto')
-const {redact}=require('./history.cjs'),{aside}=require('./store.cjs'),{friendly}=require('../shared/track.js')
+const {redact}=require('./history.cjs'),{aside}=require('./store.cjs'),Track=require('../shared/track.js'),{friendly}=Track
 // Checking the final extension also excludes .part, .crdownload, .tmp and .download files.
 const video=/\.(mp4|mov|webm|mkv)$/i
 const owned=process.platform==='win32'?/^(media|renders|projects|tmp-.*)$/i:/^(Media|Renders|Projects|tmp-.*)$/
@@ -16,12 +16,17 @@ const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const valid=f=>object(f)&&['id','path','pid'].every(k=>typeof f[k]==='string')&&typeof f.enabled==='boolean'&&
  object(f.options)&&object(f.files)&&Object.values(f.files).every(object)&&Array.isArray(f.imported)
 // The same content is imported again when the folder's channels or settings differ. The first mark is the one
-// written now; the second is that of earlier versions, which kept the channels in the order they were ticked.
-// An empty caption style is left out, because those versions did not have the choice.
+// written now. The others are those of earlier versions for the same settings: they kept the channels in the
+// order they were ticked, had fill as yes or no, and either did not know the caption style or kept an empty one.
 const marks=folder=>{
- const options={...folder}
- if(options.opt?.captionStyle===''){options.opt={...options.opt};delete options.opt.captionStyle}
- return [{...options,channels:[...options.channels||[]].sort()},options].map(x=>createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0,16))
+ const {channels,opt}=folder,list=[],plain={...opt}
+ if(opt&&'fill' in opt)plain.fill=Track.fill(opt.fill)
+ const styled={...plain}
+ if(plain.captionStyle==='')delete plain.captionStyle
+ const yesNo=x=>['','1'].includes(x.fill)?[{...x,fill:x.fill==='1'}]:[]
+ for(const settings of [plain,styled,...yesNo(plain),...yesNo(styled)])for(const order of [[...channels||[]].sort(),channels])
+  list.push({...folder,...(opt&&{opt:settings}),channels:order})
+ return [...new Set(list.map(x=>createHash('sha256').update(JSON.stringify(x)).digest('hex').slice(0,16)))]
 }
 const receipt=(key,options)=>key+':'+marks(options)[0]
 const same=(a,stat)=>a.size===stat.size&&a.mtime===stat.mtimeMs
@@ -218,7 +223,7 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
    if(seen)seen.error=lockText
    return
   }
-  const message='Không đọc được tệp: '+redact(e.message)
+  const message=friendly(e)
   if(seen?.size===undefined)return pending.set(name,{id:seen?.id||randomUUID(),error:message,at:now()})
   folder.files[name]={id:seen.id,size:seen.size,mtime:seen.mtime,state:'error',error:message,at:now()}
   pending.delete(name)

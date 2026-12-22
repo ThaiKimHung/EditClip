@@ -91,6 +91,7 @@ const causes=[
  [/ENOMEM|out of memory|cannot allocate|allocation failed/i,'Máy không đủ bộ nhớ. Đóng bớt ứng dụng hoặc giảm độ phân giải rồi thử lại.'],
  [/cannot find module|spawn \S+ ENOENT/i,'Thiếu một thành phần của LumaCut. Cài đặt lại rồi thử lại.'],
  [/ENOENT|no such file/i,'Không tìm thấy tệp cần dùng. Kiểm tra tư liệu trong dự án rồi thử lại.'],
+ [/\bEIO\b|\bUNKNOWN:/,'Ổ đĩa không trả về dữ liệu. Kiểm tra ổ đĩa hoặc kết nối mạng rồi thử lại.'],
  [/EACCES|EPERM|EBUSY|permission denied/i,'Không truy cập được tệp. Đóng chương trình đang mở tệp đó rồi thử lại.'],
  [/invalid data found|moov atom/i,'Không đọc được tệp này. Tệp có thể bị hỏng, hãy thử tệp khác.'],
  [/play\(\) (failed|request)|user didn't interact/i,'Trình duyệt chưa cho phát. Bấm nút phát thêm một lần.'],
@@ -99,7 +100,7 @@ const causes=[
  [/ @ 0x|ffmpeg|ffprobe|filter|codec/i,'Không xử lý được video hoặc âm thanh này. Thử lại, hoặc đổi sang tệp MP4 H.264.']
 ]
 // Signs of a raw dump inside an otherwise Vietnamese message.
-const dump=/ @ 0x|Traceback|Error\b|\bCannot |\bundefined\b|\bfailed\b|no such file|[A-Za-z]:\\|\/(Users|home|var|private|tmp)\/|\bE[A-Z]{3,}:/
+const dump=/ @ 0x|Traceback|Error\b|\bCannot |\bundefined\b|\bfailed\b|no such file|[A-Za-z]:\\|\/(Users|home|var|private|tmp)\/|\b(E[A-Z]{2,}|UNKNOWN):/
 function friendly(error,quiet){
  const raw=String(error?.message??error??'')
  // Quoted names and hidden paths say nothing about the language of the message.

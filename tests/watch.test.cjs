@@ -491,14 +491,27 @@ test('files imported by versions that kept the order of the channels are still r
  assert.equal(states(next)['copy.mp4'],'duplicate')
 })
 test('saving a folder again without a change does not import its files again',async t=>{
- for(const [style,state,count] of [['','duplicate',1],['news','done',2]]){
-  const {input,calls,watch,folder}=setup(t,{options:{channels:['a'],opt:{min:5}}})
+ // What was stored, what the page sends now, whether the content is known.
+ for(const [before,after,known] of [
+  [{},{captionStyle:''},true],[{captionStyle:''},{captionStyle:''},true],[{},{captionStyle:'news'},false],
+  [{fill:true},{fill:'1',captionStyle:''},true],[{fill:false},{fill:'',captionStyle:''},true],[{fill:true},{fill:'blur',captionStyle:''},false],[{fill:true},{fill:'',captionStyle:''},false]
+ ])for(const written of ['now','then']){
+  const {home,input,calls,watch,make,folder}=setup(t,{options:{channels:['b','a'],opt:{min:5,...before}}})
   put(input,'one.mp4','same')
   await settle(watch)
-  watch.change({action:'update',id:folder.id,options:{channels:['a'],opt:{min:5,captionStyle:style}}})
+  let next=watch
+  if(written==='then'){
+   // The mark as earlier versions wrote it: a plain hash of the settings.
+   const file=p.join(home,'Watch.json'),state=JSON.parse(fs.readFileSync(file,'utf8')),[f]=state.folders
+   f.imported=[f.imported[0].split(':')[0]+':'+createHash('sha256').update(JSON.stringify({...f.options,channels:['a','b']})).digest('hex').slice(0,16)]
+   fs.writeFileSync(file,JSON.stringify(state))
+   next=make()
+  }
+  next.change({action:'update',id:folder.id,options:{channels:['a','b'],opt:{min:5,...after}}})
   put(input,'copy.mp4','same')
-  await settle(watch)
-  assert.equal(states(watch)['copy.mp4'],state)
-  assert.equal(calls.length,count)
+  await settle(next)
+  const label=JSON.stringify([before,after,written])
+  assert.equal(states(next)['copy.mp4'],known?'duplicate':'done',label)
+  assert.equal(calls.length,known?1:2,label)
  }
 })

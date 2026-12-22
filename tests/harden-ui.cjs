@@ -78,10 +78,42 @@ async function test(){
   await click('#steady')
   await page.waitForFunction(()=>!document.querySelector('#cancel').hidden)
   await page.waitForFunction(()=>fetch(new URL('status?pid=default',location.origin+location.pathname.replace(/[^/]*$/,''))).then(r=>r.json()).then(r=>r.busy&&r.mode==='stabilize'))
+  // A second tab leaves the job to the one that started it, so neither is told of a conflict.
+  const other=await ctx.newPage()
+  await other.goto(url+'editor?pid=default')
+  await other.waitForFunction(()=>!document.querySelector('main').inert)
   await page.reload()
   await status('#status','Đã chống rung xong')
   await saved(d=>d.clips[0].id===original&&d.assets.some(m=>m.stable?.strength==='light'),'resumed')
   assert.ok(await page.isHidden('#cancel'))
+  assert.equal(await page.inputValue('#steadyLevel'),'light')
+  assert.equal(await other.evaluate(()=>d.assets.some(m=>m.stable?.strength==='light')),false)
+  await other.close()
+  // A job that ends before the page is back is found too.
+  let runs=0
+  page.on('request',r=>{if(/\/run\?/.test(r.url()))runs++})
+  await page.locator('#steadyLevel').evaluate(x=>{x.closest('details').open=true})
+  await page.selectOption('#steadyLevel','medium')
+  await click('#steady')
+  const job=()=>page.evaluate(()=>api('status'))
+  for(let i=0;!runs||!(await job()).busy;i++){assert.ok(i<200,'the job did not start');await page.waitForTimeout(20)}
+  await page.route('**/status*',async route=>{
+   for(;;){
+    const reply=await route.fetch()
+    if(!(await reply.json()).busy)return route.fulfill({response:reply})
+    await new Promise(ok=>setTimeout(ok,100))
+   }
+  })
+  await page.reload()
+  await status('#status','Đã chống rung xong')
+  await page.unroute('**/status*')
+  const medium=(await saved(d=>d.assets.some(m=>m.stable?.strength==='medium'),'ended meanwhile')).assets.find(m=>m.stable?.strength==='medium')
+  await page.locator('#steadyLevel').evaluate(x=>{x.closest('details').open=true})
+  await click('#steady')
+  await saved(d=>d.clips[0].id===medium.id,'used')
+  assert.equal(runs,1,'the message leads to the finished video')
+  await click('#steadyOff')
+  await saved(d=>d.clips[0].id===original,'original after all')
   await page.locator('#steadyLevel').evaluate(x=>{x.closest('details').open=true})
 
   // Twenty video layers, two seconds apart and three seconds long, over a long main track.

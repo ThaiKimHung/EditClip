@@ -154,7 +154,9 @@
   const letGo=()=>{if(held){held=false;settle()}}
   // The end of a press can get lost, for example in the list of a select or when the window loses the focus.
   // Moving without a button, or a key, shows that it is over.
-  for(const type of ['pointerup','pointercancel','keydown','blur'])window.addEventListener(type,letGo,true)
+  for(const type of ['pointerup','pointercancel','keydown'])window.addEventListener(type,letGo,true)
+  // Not while capturing: the field that a press takes the focus from is blurred as well.
+  window.addEventListener('blur',e=>{if(e.target===window)letGo()})
   window.addEventListener('pointermove',e=>{if(!e.buttons)letGo()},true)
   // Finds all controls with the same name as this one, now or after the panel was built again.
   const alike=node=>{
