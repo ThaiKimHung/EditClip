@@ -1,5 +1,5 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>LumaCut • Studio</title><link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><body class="ws-editor"><header><a href="./" class="ws-back">AI Clips</a><b class="brand"><i>◩</i> LumaCut</b><span class="sep"></span><input id="project" value="Dự án mới" maxlength="60"><small id="saved">Cục bộ</small><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><div class="space"></div><button id="open">Nhập JSON</button><button id="download">Lưu bản sao</button><button id="folder">Thư mục xuất</button><button class="primary" id="export">Xuất video ↗</button></header><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="editJump">Trình dựng</button><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button></div>
+<link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="captions.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><body class="ws-editor"><header><a href="./" class="ws-back">AI Clips</a><b class="brand"><i>◩</i> LumaCut</b><span class="sep"></span><input id="project" value="Dự án mới" maxlength="60"><small id="saved">Cục bộ</small><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><div class="space"></div><button id="open">Nhập JSON</button><button id="download">Lưu bản sao</button><button id="folder">Thư mục xuất</button><button class="primary" id="export">Xuất video ↗</button></header><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="editJump">Trình dựng</button><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button></div>
 <main>
 <aside><h3>Kho tư liệu <small id="count"></small></h3>
 <button class="drop" id="add"><strong>＋ Nhập tư liệu</strong><small>Kéo video hoặc nhạc vào đây</small></button>
@@ -38,11 +38,43 @@
 <h3>Nhạc nền</h3><select id="music"></select><label>Âm lượng nhạc<input type="range" id="level" min="0" max="1" step=".01"></label><div id="musicOptions"></div>
 </div>
 <div id="auto" hidden><h3>Whisper • ngoại tuyến</h3><label>Ngôn ngữ nói<select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="auto">Tự nhận diện</option></select></label><button id="speech" class="primary wide">Tạo phụ đề toàn bộ</button><p>Nhận diện một lần cho mỗi tệp nguồn. Bấm vào lời thoại để sửa.</p>
+<div id="captionStyle">
+<details class="group" id="capStyle" open><summary>Kiểu phụ đề</summary>
+<div id="capPresets" class="cap-presets" role="group" aria-label="Mẫu phụ đề"></div>
+<div id="capControls" hidden>
+<label>Phông chữ<select id="capFont"></select></label><p id="capFontNote" class="cap-note" hidden>Phông này thiếu dấu tiếng Việt nên phụ đề dùng Arial.</p>
+<div class="cap-checks"><label><input type="checkbox" id="capBold"> Chữ đậm</label><label><input type="checkbox" id="capUpper"> Viết hoa</label></div>
+<label>Cỡ chữ<input type="range" id="capSize" min="3" max="14" step=".1"></label>
+<div class="cap-colors"><label>Màu chữ<input type="color" id="capColor"></label><label>Màu nhấn<input type="color" id="capHot"></label></div>
+<label>Độ dày viền<input type="range" id="capStroke" min="0" max="100" step="1"></label>
+<label>Độ đậm nền<input type="range" id="capBox" min="0" max="100" step="1"></label>
+<div class="cap-colors"><label>Màu viền<input type="color" id="capStrokeColor"></label><label>Màu nền<input type="color" id="capBoxColor"></label></div>
+<label>Bóng chữ<input type="range" id="capShade" min="0" max="100" step="1"></label>
+<label>Vị trí<select id="capPosition"></select></label>
+<label>Dịch lên – xuống<input type="range" id="capOffset" min="-30" max="30" step="1"></label>
+<label>Số từ mỗi lần hiện<select id="capWords"></select></label>
+<label>Hiệu ứng<select id="capEffect"></select></label>
+<p>Xem trước có thể lệch nhẹ ở viền và bóng.</p>
+</div></details>
+<details class="group" id="headStyle"><summary>Kiểu tiêu đề</summary>
+<label><input type="checkbox" id="titleOwn"> Dùng kiểu tiêu đề riêng</label>
+<div id="titleControls" hidden>
+<label>Phông tiêu đề<select id="titleFont"></select></label><p id="titleFontNote" class="cap-note" hidden>Phông này thiếu dấu tiếng Việt nên tiêu đề dùng Arial.</p>
+<div class="cap-colors"><label>Màu tiêu đề<input type="color" id="titleColor"></label><label>Màu nền tiêu đề<input type="color" id="titleBackColor" value="#000000"></label></div>
+<label><input type="checkbox" id="titleBack"> Nền sau tiêu đề</label>
+<label>Cỡ tiêu đề<input type="range" id="titleSize" min="3" max="14" step=".1"></label>
+<label>Vị trí tiêu đề<select id="titlePosition"></select></label>
+<label>Số giây hiện (0 là theo từng đoạn)<input type="number" id="titleSeconds" min="0" max="600" step=".5"></label>
+</div></details></div>
 <label>Từ khóa cần giữ<input id="keyword" placeholder="Ví dụ: kinh nghiệm"></label><button id="extract" class="wide">Cắt theo câu chứa từ khóa</button>
-<label>Độ dài mỗi đoạn (giây)<input id="seconds" type="number" value="30" min="1"></label><button id="best" class="wide">✦ Chọn đoạn nhiều lời mỗi clip</button><button id="divide" class="wide">Chia đều toàn bộ timeline</button><button id="srt" class="wide">Tải phụ đề .SRT</button><div id="lines"></div></div>
+<label>Độ dài mỗi đoạn (giây)<input id="seconds" type="number" value="30" min="1"></label><button id="best" class="wide">✦ Chọn đoạn nhiều lời mỗi clip</button><button id="divide" class="wide">Chia đều toàn bộ timeline</button><div class="cap-row"><button type="button" id="capImportButton">Nhập SRT / VTT</button><input hidden type="file" id="capFile" accept=".srt,.vtt" aria-label="Tệp phụ đề"></div>
+<div class="cap-row"><button type="button" id="srt">Tải phụ đề .SRT</button><button type="button" id="vtt">.VTT</button><button type="button" id="txt">.TXT</button></div>
+<div class="cap-find"><label>Tìm trong phụ đề<input id="capFind" maxlength="200"></label><label>Thay bằng<input id="capReplace" maxlength="200"></label><button type="button" id="capReplaceAll">Thay tất cả</button></div>
+<small>Trong ô lời, Ctrl/⌘ Enter tách câu tại con trỏ.</small><div id="lines"></div></div>
 </aside></main>
 <footer><div class="bar"><button id="undo" title="Hoàn tác">↶</button><button id="split">✂ Tách đoạn</button><button id="copy">Nhân đôi</button><button id="del">Xóa</button><div class="space"></div><button id="multi" class="primary">▤ Dựng nhiều lớp</button><button id="clear">Dự án mới</button></div>
 <div id="tracks"><div id="track"></div><div id="audio"></div></div><div class="bar bottom"><span id="status">Sẵn sàng</span><div class="space"></div><button id="cancel" hidden>Hủy tác vụ</button><small id="total"></small></div></footer>
+<dialog id="capImport" aria-labelledby="capImportTitle"><h2 id="capImportTitle">Nhập phụ đề</h2><p id="capImportInfo"></p><button type="button" id="capUseReplace" class="primary wide">Thay phụ đề hiện có</button><button type="button" id="capUseLayers" class="wide">Thêm thành lớp phụ đề</button><button type="button" id="capImportClose" class="wide">Hủy</button></dialog>
 <dialog id="modal" aria-labelledby="exTitle"><h2 id="exTitle">Xuất video</h2>
 <div class="presets" role="group" aria-label="Mẫu có sẵn"><button type="button" data-preset="social">TikTok / Reels / Shorts</button><button type="button" data-preset="youtube">YouTube</button><button type="button" data-preset="light">Nhẹ để gửi</button></div>
 <label>Định dạng<select id="format"><option value="mp4">Video MP4</option><option value="gif">Ảnh động GIF</option><option value="mp3">Chỉ âm thanh MP3</option><option value="wav">Chỉ âm thanh WAV</option></select></label>
@@ -51,7 +83,7 @@
 <label><input type="checkbox" id="fade"> Mờ dần đầu và cuối mỗi đoạn</label>
 <p id="exInfo" role="status"></p><p id="exNote"></p>
 <button id="merge" class="primary wide">Ghép thành một video</button><button id="batch" class="wide">Xuất từng đoạn hàng loạt</button><button id="close" class="wide">Quay lại</button></dialog>
-<script src="projects.js"></script><script src="words.js"></script><script src="track.js"></script><script src="auto.js"></script><script src="history.js"></script><script src="app.js"></script><script src="resources.js"></script><script src="workspace.js"></script><link rel="stylesheet" href="timeline.css"><link rel="stylesheet" href="inspector.css"><link rel="stylesheet" href="layers.css">
+<script src="projects.js"></script><script src="words.js"></script><script src="track.js"></script><script src="auto.js"></script><script src="motion.js"></script><script src="textstyle.js"></script><script src="captionstyle.js"></script><script src="caplines.js"></script><script src="history.js"></script><script src="app.js"></script><script src="captions.js"></script><script src="resources.js"></script><script src="workspace.js"></script><link rel="stylesheet" href="timeline.css"><link rel="stylesheet" href="inspector.css"><link rel="stylesheet" href="layers.css">
 <dialog id="layersWindow" aria-label="Trình dựng nhiều lớp">
 <div class="ml-top">
 <button id="mlClose">← Trở về</button><strong>Nhiều lớp</strong><button id="mlUndo" title="Hoàn tác" aria-label="Hoàn tác">↶</button><button id="mlRedo" title="Làm lại" aria-label="Làm lại">↷</button>
@@ -81,6 +113,6 @@
 <div id="mlTimeline"></div>
 </dialog>
 <dialog id="mlResult"><video controls playsinline></video><button>Đóng bản dựng thử</button></dialog>
-<link rel="stylesheet" href="panel-text.css"><link rel="stylesheet" href="panel-sound.css"><script src="motion.js"></script><script src="look.js"></script><script src="textstyle.js"></script><script src="sound.js"></script><script src="timeline.js"></script><script src="edits.js"></script><script src="stage.js"></script><script src="inspector.js"></script><script src="panel-visual.js"></script><script src="panel-text.js"></script><script src="beats.js"></script><script src="recorder.js"></script><script src="panel-sound.js"></script><script src="music.js"></script><script src="layers.js"></script>
+<link rel="stylesheet" href="panel-text.css"><link rel="stylesheet" href="panel-sound.css"><script src="look.js"></script><script src="sound.js"></script><script src="timeline.js"></script><script src="edits.js"></script><script src="stage.js"></script><script src="inspector.js"></script><script src="panel-visual.js"></script><script src="panel-text.js"></script><script src="beats.js"></script><script src="recorder.js"></script><script src="panel-sound.js"></script><script src="music.js"></script><script src="layers.js"></script>
 </body></html>
 

@@ -1,8 +1,9 @@
 'use strict'
 const $=id=>document.getElementById(id),on=(id,fn)=>$(id).onclick=fn,v=$('preview')
-const controls=['lang','seconds','focus','count','min','ratio','hd','fill','subs','instant','face','headline','speaker','karaoke','silence','fillers','fillerList','pauseSec','zoom','zoomPct','roll','rollSec','sfx','sfxLevel','tone']
+const controls=['lang','seconds','focus','count','min','ratio','hd','fill','subs','instant','face','headline','speaker','karaoke','captionStyle','silence','fillers','fillerList','pauseSec','zoom','zoomPct','roll','rollSec','sfx','sfxLevel','tone']
 const blank=()=>({name:'Dự án mới',assets:[],clips:[],opt:{ratio:'16:9',fill:'',level:.18,music:'',lang:'vi'},studio:{items:[],opt:{}}})
 let project=blank(),state=project.studio,current=0,busy=false
+for(const {id,name} of CaptionStyle.presets)$('captionStyle').add(new Option(name,id))
 const selected=()=>state.items.filter(x=>x.selected),asset=id=>project.assets.find(m=>m.id===id),videos=()=>project.assets.filter(x=>x.video&&!x.image&&!x.roll&&x.enabled!==false),active=()=>state.items[current]
 const stamp=t=>new Date(Math.max(0,t)*1000).toISOString().slice(t>=3600?11:14,19)
 const el=(tag,text,cls='')=>{let x=document.createElement(tag);x.textContent=text;x.className=cls;return x}
@@ -33,7 +34,9 @@ function settings(){
  $('count').value=state.opt.count;$('min').value=state.opt.min
  $('face').disabled=!Track.covers(state.opt.fill)||state.opt.ratio!=='9:16'
  $('speaker').disabled=$('face').disabled||!state.opt.face
- $('karaoke').disabled=!state.opt.subs
+ $('captionStyle').disabled=!state.opt.subs
+ // A ready-made style brings its own highlight colour.
+ $('karaoke').disabled=!state.opt.subs||!!state.opt.captionStyle
  $('go').textContent=state.opt.instant?'✦  Phân tích và tự xuất':'✦  Phân tích & chấm điểm'
 }
 function sources(){
@@ -178,7 +181,7 @@ function tick(){
  }
  Track.behind($('blurBack'),v,state.opt);Review.split(c);v.style.objectPosition=pos*100+'% 50%'
  $('headlineText').textContent=state.opt.headline&&t<c.start+3?c.title:''
- Words.preview($('subtitle'),state.opt.subs?c.lines:[],t,state.opt.karaoke)
+ CaptionStyle.preview($('subtitle'),null,{karaoke:state.opt.karaoke},state.opt.subs?c.lines:[],t,state.opt)
 }
 // The browser delivers the first picture only once the player is on screen, long after 'loadeddata'.
 if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(function shown(){if(v.paused)tick();v.requestVideoFrameCallback(shown)})
@@ -253,7 +256,7 @@ on('shutdown',async()=>{
 })
 on('send',async()=>{
  const {clips,opt}=project
- project.clips=[...clips,...cuts()];project.opt={...opt,ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang}
+ project.clips=[...clips,...cuts()];project.opt={...opt,ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang,...CaptionStyle.handover(state.opt)}
  if(await save())return Projects.navigate(Projects.route('editor'))
  // Nothing was handed over, so a second click must not add the clips twice.
  project.clips=clips;project.opt=opt
