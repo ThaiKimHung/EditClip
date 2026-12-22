@@ -4,9 +4,9 @@
  const opened=new Set(['color'])
  const strengths={light:'Nhẹ',medium:'Vừa',strong:'Mạnh'}
  let strength='medium'
- ;(window.LayerPanels??={}).visual=(ui,l)=>{
+ // Shared by the two panels below: collapsible sections and sliders that keep the focus.
+ function tools(ui,l){
   const {body,ctx,el,edit,button,numeric,choose,color,toggle}=ui
-  const s=Look.spec(l)
   // The inspector keeps the focus after a change; after other events the control may have a new name.
   // `body` is thrown away by the redraw, so the new control is looked up from the panel that stays.
   const host=body.parentElement
@@ -33,6 +33,40 @@
   const field=(parent,name,label,value,min,max,scale,step)=>slider(parent,name,label,value,min,max,(row,n)=>row[name]=n,scale,step)
   const note=(parent,text)=>el(parent,'small',text)
 
+  return {refocus,group,remove,slider,field,note}
+ }
+ // The colour and effect controls. Pictures, videos and adjustment layers have the same ones.
+ function tone(ui,l){
+  const {ctx,el,edit,button,choose}=ui,s=Look.spec(l)
+  const {refocus,group,remove,field,note}=tools(ui,l)
+  const colour=group('color','Màu sắc',remove('fx','brightness','contrast','saturation','temperature','hue','blur','sharpen','vignette','lut'))
+  refocus(choose(colour.inside,'Bộ lọc',Object.hasOwn(Look.presets,l.fx||'')?l.fx||'':'',Object.fromEntries(Object.entries(Look.presets).map(([id,x])=>[id,x.label])),(row,value)=>row.fx=value),'fx')
+  field(colour.inside,'brightness','Độ sáng',l.brightness??0,-100,100)
+  field(colour.inside,'contrast','Tương phản',l.contrast??1,0,200)
+  field(colour.inside,'saturation','Bão hòa',l.saturation??1,0,200)
+  field(colour.inside,'temperature','Nhiệt độ màu',s.temperature,-100,100)
+  field(colour.inside,'hue','Sắc độ (°)',s.hue,-180,180,1)
+  field(colour.inside,'blur','Làm mờ',s.blur,0,100)
+  field(colour.inside,'sharpen','Làm nét',s.sharpen,0,100)
+  field(colour.inside,'vignette','Tối bốn góc',s.vignette,0,100)
+  if(l.lut)el(colour.inside,'p',ctx.get().assets.find(m=>m.id===l.lut)?.name||l.lut)
+  const bar=el(colour.inside,'div','','li-options')
+  button(bar,'Chọn LUT .cube',async()=>{
+   try{
+    const id=await ctx.importLut()
+    if(id)edit(row=>row.lut=id)
+   }catch(e){el(colour.inside,'p',Track.friendly(e))}
+  })
+  if(l.lut)button(bar,'Gỡ LUT',()=>edit(row=>delete row.lut))
+  note(colour.inside,'Màu xem nhanh là ước tính. Dựng thử MP4 để xem màu chính xác và LUT.')
+  colour.done()
+ }
+ const panels=window.LayerPanels??={}
+ panels.tone=tone
+ panels.visual=(ui,l)=>{
+  const {body,ctx,el,edit,button,numeric,choose,color,toggle}=ui,s=Look.spec(l)
+  const {refocus,group,remove,slider,field,note}=tools(ui,l)
+
   if(l.kind==='video'&&!l.alpha){
    const m=ctx.get().assets.find(x=>x.id===l.id)
    const box=el(body,'details','','li-group')
@@ -49,27 +83,7 @@
    el(inside,'small','Tạo bản video mới, hơi phóng to để giấu viền. Thời lượng và âm thanh giữ nguyên.')
   }
 
-  const tone=group('color','Màu sắc',remove('fx','brightness','contrast','saturation','temperature','hue','blur','sharpen','vignette','lut'))
-  refocus(choose(tone.inside,'Bộ lọc',Object.hasOwn(Look.presets,l.fx||'')?l.fx||'':'',Object.fromEntries(Object.entries(Look.presets).map(([id,x])=>[id,x.label])),(row,value)=>row.fx=value),'fx')
-  field(tone.inside,'brightness','Độ sáng',l.brightness??0,-100,100)
-  field(tone.inside,'contrast','Tương phản',l.contrast??1,0,200)
-  field(tone.inside,'saturation','Bão hòa',l.saturation??1,0,200)
-  field(tone.inside,'temperature','Nhiệt độ màu',s.temperature,-100,100)
-  field(tone.inside,'hue','Sắc độ (°)',s.hue,-180,180,1)
-  field(tone.inside,'blur','Làm mờ',s.blur,0,100)
-  field(tone.inside,'sharpen','Làm nét',s.sharpen,0,100)
-  field(tone.inside,'vignette','Tối bốn góc',s.vignette,0,100)
-  if(l.lut)el(tone.inside,'p',ctx.get().assets.find(m=>m.id===l.lut)?.name||l.lut)
-  const bar=el(tone.inside,'div','','li-options')
-  button(bar,'Chọn LUT .cube',async()=>{
-   try{
-    const id=await ctx.importLut()
-    if(id)edit(row=>row.lut=id)
-   }catch(e){el(tone.inside,'p',Track.friendly(e))}
-  })
-  if(l.lut)button(bar,'Gỡ LUT',()=>edit(row=>delete row.lut))
-  note(tone.inside,'Màu xem nhanh là ước tính. Dựng thử MP4 để xem màu chính xác và LUT.')
-  tone.done()
+  tone(ui,l)
 
   const frame=group('frame','Cắt và lật',remove('crop','flipX','flipY'))
   const cropGrid=el(frame.inside,'div','','li-grid')

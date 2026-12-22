@@ -27,6 +27,7 @@
   const pushed=!joined&&remember(tag)
   joined=false
   fn(d.layers??=[])
+  put(d.layers,Edits.tidy(d.layers))
   const saved=note||'Đã lưu'
   note=''
   if(pushed&&!historyStack.settle(d,idx))return redraw()
@@ -34,20 +35,24 @@
   redraw()
   save().then(ok=>message(ok?saved:'Chưa lưu. Kiểm tra kết nối và phiên đang mở.'))
  }
- // how: 'toggle' adds or removes one layer, 'keep' changes the shown layer inside the selection.
+ // A layer is selected together with its group. how: 'toggle' adds or removes it, 'keep' changes the shown layer
+ // inside the selection, 'single' selects one member of a group alone.
  function select(uid,how){
+  const part=uid?Edits.members(layers(),uid):[]
   if(how==='toggle'){
-   if(selection.delete(uid)){
-    if(selected===uid)selected=[...selection].at(-1)??null
-   }else{selection.add(uid);selected=uid}
+   if(selection.has(uid)){
+    for(const x of part)selection.delete(x)
+    if(part.includes(selected))selected=[...selection].at(-1)??null
+   }else{for(const x of part)selection.add(x);selected=uid}
   }else{
-   if(how!=='keep'||!selection.has(uid))selection=new Set(uid?[uid]:[])
+   if(how==='single')selection=new Set([uid])
+   else if(how!=='keep'||!selection.has(uid))selection=new Set(part)
    selected=uid
   }
   redraw()
  }
  function selectMany(uids,add){
-  selection=new Set([...add?selection:[],...uids])
+  selection=Edits.expand(layers(),[...add?selection:[],...uids])
   if(!selection.has(selected))selected=[...selection].at(-1)??null
   redraw()
  }
@@ -55,7 +60,7 @@
   const alive=new Set(layers().map(l=>l.uid))
   for(const uid of selection)if(!alive.has(uid))selection.delete(uid)
   if(!alive.has(selected))selected=[...selection].at(-1)??null
-  if(selected&&!selection.has(selected))selection=new Set([selected])
+  if(selected&&!selection.has(selected))selection=new Set(Edits.members(layers(),selected))
  }
  const focusSteady=()=>$('mlInspector').querySelector('[data-key="steady"]')?.focus({preventScroll:true})
  const ctx={
@@ -102,6 +107,11 @@
   inspector?.tick(playing)
  }
  new ResizeObserver(resizeStage).observe($('mlView'))
+ // Whether grouping or ungrouping would change anything.
+ function changes(command){
+  const rows=layers()
+  return command(rows,selection,newId)!==rows
+ }
  function redraw(){
   reconcile()
   const l=active(),i=layers().indexOf(l),free=layers().some(x=>selection.has(x.uid)&&!x.locked)
@@ -113,7 +123,9 @@
   $('mlLower').disabled=!l||l.locked||i<=0||!!layers()[i-1]?.locked
   $('mlCut').disabled=!l||l.locked||!['image','video'].includes(l.kind)
   $('mlFreeze').disabled=!l||l.locked||l.kind!=='video'
-  $('mlReplace').disabled=!l||l.locked||Edits.family(l)==='text'
+  $('mlReplace').disabled=!l||l.locked||!['picture','sound'].includes(Edits.family(l))
+  $('mlGroup').disabled=!changes(Edits.group)
+  $('mlUngroup').disabled=!changes(Edits.ungroup)
   $('mlRecord').hidden=!window.VoiceRecorder
   const list=$('mlAsset'),old=list.value
   list.replaceChildren(...d.assets.filter(m=>!m.lut).map(m=>new Option(m.name,m.id)))
@@ -234,9 +246,39 @@
  const addAsset=m=>add(m.image?'image':m.video?'video':'audio',m)
  on('mlAdd',()=>addAsset(asset($('mlAsset').value)))
  on('mlText',()=>add('text'));on('mlSub',()=>add('subtitle'))
+ // An adjustment layer has no media. It changes the look of everything below it while it lasts.
+ on('mlAdjust',()=>{
+  play(false)
+  const at=time>duration-.05?0:time
+  const layer={uid:newId(),kind:'adjust',at,duration:Math.min(duration-at,4),locked:false,hidden:false,opacity:1,keys:[],
+   fx:'',brightness:0,contrast:1,saturation:1}
+  time=at;selected=layer.uid
+  change(rows=>rows.push(layer))
+ })
  // Editing commands. Each one is a single undo step and leaves locked layers alone.
- const removeSelected=()=>change(rows=>put(rows,Edits.remove(rows,selection,ripple)))
+ function removeSelected(){
+  const groups=Edits.groups(layers())
+  if(layers().some(l=>selection.has(l.uid)&&l.locked&&groups.has(l.group)))note='Lớp đang khóa trong nhóm được giữ lại.'
+  change(rows=>put(rows,Edits.remove(rows,selection,ripple)))
+ }
  function choose(uids){selection=new Set(uids);selected=uids.at(-1)??null}
+ // Grouping and ungrouping leave locked layers as they are, like every other command.
+ function group(){
+  if(!changes(Edits.group))return message('Chọn ít nhất hai lớp chưa khóa để nhóm.')
+  note='Đã nhóm các lớp.'
+  change(rows=>put(rows,Edits.group(rows,selection,newId)))
+ }
+ function ungroup(){
+  if(!changes(Edits.ungroup))return message('Chọn một lớp chưa khóa đang thuộc nhóm.')
+  note='Đã bỏ nhóm.'
+  change(rows=>put(rows,Edits.ungroup(rows,selection)))
+ }
+ // The pressed button turns itself off, so focus moves to the other one of the pair.
+ for(const [id,run,other] of [['mlGroup',group,'mlUngroup'],['mlUngroup',ungroup,'mlGroup']])on(id,()=>{
+  const held=document.activeElement===$(id)
+  run()
+  if(held&&$(id).disabled)$(other).focus({preventScroll:true})
+ })
  function copy(){
   const items=layers().filter(l=>selection.has(l.uid))
   if(!items.length)return message('Chọn lớp trước khi sao chép.')
@@ -276,7 +318,7 @@
   change(rows=>{
    const next=Edits.split(rows,selection,time,newId)
    put(rows,next.layers)
-   if(next.made.length)choose(next.made)
+   if(next.made.length)choose([...Edits.expand(next.layers,next.made)])
   })
  }
  function trim(side){
@@ -337,7 +379,7 @@
  function replace(){
   const l=active()
   if(busy)return
-  if(!l||l.locked||Edits.family(l)==='text')return message('Chọn một lớp hình, video hoặc âm thanh chưa khóa.')
+  if(!l||l.locked||!['picture','sound'].includes(Edits.family(l)))return message('Chọn một lớp hình, video hoặc âm thanh chưa khóa.')
   play(false)
   replaceBox.replaceChildren()
   element(replaceBox,'h3','Thay tư liệu')
@@ -416,6 +458,7 @@
  const key=(group,keys,text,run,where)=>shortcuts.push({group,keys:keys.split(' '),text,run,where})
  key('Lớp trên timeline (đang được chọn bằng Tab)','Enter Space','Chọn lớp đang được trỏ tới',()=>select(focused()),'layer')
  key('Lớp trên timeline (đang được chọn bằng Tab)','Shift+Enter Shift+Space','Chọn thêm hoặc bỏ chọn lớp đang được trỏ tới',()=>select(focused(),'toggle'),'layer')
+ key('Lớp trên timeline (đang được chọn bằng Tab)','Alt+Enter Alt+Space','Chọn riêng một lớp trong nhóm',()=>select(focused(),'single'),'layer')
  for(const [code,way,name] of [['ArrowLeft',-1,'trái'],['ArrowRight',1,'phải']]){
   key('Lớp trên timeline (đang được chọn bằng Tab)',code,'Dịch các lớp đã chọn sang '+name+' một khung hình',()=>moveFocused(way*frameLength()),'layer')
   key('Lớp trên timeline (đang được chọn bằng Tab)','Shift+'+code,'Dịch các lớp đã chọn sang '+name+' một giây',()=>moveFocused(way),'layer')
@@ -450,6 +493,8 @@
  key('Chỉnh sửa','Mod+Alt+KeyV','Dán thuộc tính',pasteLook)
  key('Chỉnh sửa','Mod+KeyD','Nhân đôi',duplicate)
  key('Chỉnh sửa','Delete Backspace','Xóa lớp đã chọn',removeSelected)
+ key('Chỉnh sửa','Mod+KeyG','Nhóm các lớp đã chọn',group)
+ key('Chỉnh sửa','Mod+Shift+KeyG','Bỏ nhóm',ungroup)
  key('Chỉnh sửa','Mod+KeyB','Tách tại đầu phát',split)
  key('Chỉnh sửa','KeyQ','Bỏ phần bên trái đầu phát',()=>trim('left'))
  key('Chỉnh sửa','KeyW','Bỏ phần bên phải đầu phát',()=>trim('right'))
@@ -477,6 +522,7 @@
   }
   element(help,'h4','Chuột');list=element(help,'dl')
   row('Shift hoặc '+keyNames.Mod+' + bấm','Chọn thêm hoặc bỏ chọn một lớp')
+  row(keyNames.Alt+' + bấm hoặc bấm đúp','Chọn riêng một lớp trong nhóm')
   row('Shift + kéo vùng trống','Chọn mọi lớp trong vùng kéo')
   row(keyNames.Mod+' + lăn chuột','Phóng to, thu nhỏ timeline tại con trỏ')
   row('Giữ '+keyNames.Alt+' khi kéo','Tạm tắt căn mốc')
