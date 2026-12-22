@@ -1,0 +1,28 @@
+/* Ids, because the shared rules of projects.css weigh as much as an id. */
+.projectSheet{width:min(640px,94vw)}
+.projectSheet .projectTop h2{min-width:0;flex:1;overflow-wrap:anywhere}
+:is(#versionSheet,#templateSave,#templateUse) button{border-radius:8px}
+:is(#templateSave,#templateUse) form{margin:14px 0 0;gap:12px}
+:is(#templateSave,#templateUse) form label{margin:0;gap:8px;flex-wrap:nowrap}
+:is(#templateSave,#templateUse) form label:has(>input:not([type=checkbox]):not([type=radio])){flex:1 1 100%}
+:is(#templateSave,#templateUse) form label>input:not([type=checkbox]):not([type=radio]){flex:1;width:auto;margin:0}
+:is(#templateSave,#templateUse) form label>input:is([type=checkbox],[type=radio]){flex:none;width:auto;min-width:0;display:inline;margin:0;padding:0;accent-color:#64efcc}
+:is(#templateSave,#templateUse) form>label:has(>[type=checkbox]){margin-right:12px}
+:is(#templateSave,#templateUse) form>small{flex-basis:100%;line-height:1.5;margin:0}
+#templateUse fieldset{flex:1 1 100%;min-width:0;margin:0;padding:0;border:0}
+#templateUse fieldset[hidden]{display:none}
+#templateUse fieldset label{margin-top:8px}
+#templateUse legend{padding:0;font-weight:600}
+#templateUse form button.secondary{background:#242833;color:inherit;font-weight:550}
+:is(#templateSave,#templateUse) form button:disabled{opacity:.4;cursor:default}
+#templateUse .choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin:10px 0;max-height:240px;overflow:auto}
+#templateUse form .choices button{position:relative;display:block;text-align:left;background:#242833;color:inherit;font-weight:450;border:2px solid transparent}
+#templateUse form .choices button[aria-pressed=true]{border-color:#69efd0;background:#203232}
+#templateUse .choices img{display:block;width:100%;height:70px;object-fit:cover;border-radius:5px;margin-bottom:5px}
+#templateUse .choices span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#templateUse .choices b:not(:empty){position:absolute;top:5px;left:5px;min-width:24px;border-radius:12px;padding:2px 7px;text-align:center;background:#69efd0;color:#10191c}
+#templateUse ol{flex:1 1 100%;margin:0;padding-left:22px;color:#cbd5e4;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+#templateUse ol:empty{display:none}
+#projectPanel .templates{border:1px solid #303948;border-radius:10px;padding:10px 12px;margin-bottom:14px}
+#projectPanel .templates summary{cursor:pointer;font-weight:600}
+#projectPanel .templates article:first-of-type{margin-top:8px}

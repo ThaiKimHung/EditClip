@@ -1,16 +1,17 @@
-#projectPanel{width:min(890px,94vw);max-height:85vh;overflow:auto;color:#eef3fa;background:#151922;border:1px solid #384252;border-radius:18px;padding:24px;box-shadow:0 24px 80px #0009}
-#projectPanel::backdrop{background:#05070bc9}
-#projectPanel :is(.projectTop,form,article,label){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-#projectPanel .projectTop{justify-content:space-between}
-#projectPanel h2{margin:0;font-size:22px}
-#projectPanel form{margin:20px 0}
-#projectPanel form input{flex:1;min-width:140px;padding:10px}
-#projectPanel form button{background:#69efd0;color:#10191c;font-weight:700}
-#projectPanel article{padding:14px 10px;border-top:1px solid #303948}
-#projectPanel article.isCurrent{background:#203232;border-radius:10px}
-#projectPanel article div{flex:1;min-width:160px;overflow-wrap:anywhere}
-#projectPanel article :is(img,i){width:84px;height:54px;object-fit:cover;border-radius:7px;background:#282f3c;line-height:54px;text-align:center;color:#69efd0}
-#projectPanel small{display:block;color:#abb7c8;margin-top:6px}
-#projectPanel p{color:#ffb9a2}
-#projectPanel button{max-width:100%;white-space:normal;overflow-wrap:anywhere;height:auto;padding:8px 10px}
-#projectPanel label input{width:auto}
+#projectPanel{width:min(890px,94vw)}
+:is(#projectPanel,.projectSheet){max-height:85vh;overflow:auto;box-sizing:border-box;color:#eef3fa;background:#151922;border:1px solid #384252;border-radius:18px;padding:24px;box-shadow:0 24px 80px #0009}
+:is(#projectPanel,.projectSheet)::backdrop{background:#05070bc9}
+:is(#projectPanel,.projectSheet) :is(.projectTop,form,article,label){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+:is(#projectPanel,.projectSheet) .projectTop{justify-content:space-between}
+:is(#projectPanel,.projectSheet) h2{margin:0;font-size:22px}
+:is(#projectPanel,.projectSheet) form{margin:20px 0}
+:is(#projectPanel,.projectSheet) form input{flex:1;min-width:140px;padding:10px}
+:is(#projectPanel,.projectSheet) form button{background:#69efd0;color:#10191c;font-weight:700}
+:is(#projectPanel,.projectSheet) article{padding:14px 10px;border-top:1px solid #303948}
+:is(#projectPanel,.projectSheet) article.isCurrent{background:#203232;border-radius:10px}
+:is(#projectPanel,.projectSheet) article div{flex:1;min-width:160px;overflow-wrap:anywhere}
+:is(#projectPanel,.projectSheet) article :is(img,i){width:84px;height:54px;object-fit:cover;border-radius:7px;background:#282f3c;line-height:54px;text-align:center;color:#69efd0}
+:is(#projectPanel,.projectSheet) small{display:block;color:#abb7c8;margin-top:6px}
+:is(#projectPanel,.projectSheet) p{color:#ffb9a2}
+:is(#projectPanel,.projectSheet) button{max-width:100%;white-space:normal;overflow-wrap:anywhere;height:auto;padding:8px 10px}
+:is(#projectPanel,.projectSheet) label input{width:auto}
