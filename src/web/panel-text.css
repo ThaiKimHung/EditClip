@@ -1,1 +1,22 @@
-/* Text layer controls */
+/* Text layer controls and the styled text preview (drawn by textstyle.js as SVG, so the plain CSS look is off). */
+/* The unstyled subtitle box as the export really draws it. */
+.li-overlay>.li-subtitle{background:rgba(0,0,0,.52)}
+.li-overlay>.li-text.li-styled,.li-overlay>.li-subtitle.li-styled{background:none;padding:0;border-radius:0;text-shadow:none;display:grid;place-items:center;font-kerning:none;font-variant-ligatures:none;font-synthesis:none;text-rendering:geometricPrecision;line-height:0}
+.li-overlay>.li-styled[hidden]{display:none}
+.li-styled>svg{overflow:visible}
+.tx-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
+.li-inspector .tx-grid button,.li-inspector .tx-mine button.tx-card{min-width:0;padding:4px 3px;display:flex;flex-direction:column;align-items:center;gap:3px;white-space:normal;line-height:1.2;font-size:11px}
+.tx-sample{display:grid;place-items:center;width:100%;height:26px;overflow:hidden;border-radius:4px;background:linear-gradient(135deg,#3b5573,#7a6a58);line-height:0;font-kerning:none;font-synthesis:none}
+.tx-mine{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:6px 0}
+.tx-mine>div{display:grid;gap:2px;min-width:0}
+.li-inspector .tx-mine button.tx-remove{padding:1px;font-size:11px}
+.tx-card>span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tx-mine .tx-card>span:last-child{white-space:nowrap}
+.tx-save{display:flex;gap:5px;align-items:center}
+.li-inspector .tx-save input{flex:1;min-width:0;padding:6px 8px;border:1px solid #383f50;background:#202634;color:white;border-radius:6px}
+.li-inspector .tx-save button{flex:0 0 auto}
+.li-inspector details{margin:10px 0 0;border-top:1px solid #303744;padding-top:8px}
+.li-inspector summary{cursor:pointer;font-weight:600}
+.li-inspector details select{display:block;width:100%;margin-top:4px}
+.li-inspector .tx input[type=color]{width:100%;height:26px;margin-top:4px;padding:2px;border:1px solid #383f50;border-radius:6px;background:#202634}
+.li-inspector .tx-note{margin:6px 0;color:#e8c37a}
