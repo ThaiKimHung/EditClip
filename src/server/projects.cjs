@@ -35,7 +35,7 @@ module.exports=function({home,media,probe,active,onRun,plan}){
  for(const name of fs.readdirSync(dir))if(/^[a-f0-9-]{36}\.json$/.test(name))attach(name.slice(0,-5))
  const seen=new Set()
  // Failing to store the new ids must not keep the app from starting; they are assigned again next time.
- for(const q of queues.values())try{q.claim(seen)}catch{}
+ for(const [id,q] of queues)try{q.claim(seen,id)}catch{}
  function get(id){
   if(!queues.has(id))throw Error('Không tìm thấy dự án')
   return read(file(id))
@@ -114,9 +114,12 @@ module.exports=function({home,media,probe,active,onRun,plan}){
     }
    }
    replace(row.data)
-   q.relink(source,replacement)
-   try{fallback=null;return commit(id,row)}
-   catch(e){q.relink(replacement,source);throw e}
+   const queued=q.relink(source,replacement)
+   let result
+   try{fallback=null;result=commit(id,row)}
+   catch(e){queued.undo();throw e}
+   queued.done()
+   return result
   }else throw Error('Thao tác không hợp lệ')
   fallback=null
   return commit(id,row)

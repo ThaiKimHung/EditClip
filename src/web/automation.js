@@ -144,7 +144,8 @@
 
  const channelLabel=c=>c.name+' · '+platformName(c.platform)
  function channelChecks(box,checked,prefix,changed){
-  for(const id of [...checked])if(!data.channels.some(c=>c.id===id))checked.delete(id)
+  // While the list cannot be read it is empty, which does not mean that the channels are gone.
+  if(!data.locked)for(const id of [...checked])if(!data.channels.some(c=>c.id===id))checked.delete(id)
   redraw(box,JSON.stringify(data.channels.map(c=>[c.id,c.name,c.platform])),keep=>data.channels.map(c=>{
    const label=el('label','','check'),input=el('input','')
    input.type='checkbox';input.checked=checked.has(c.id)
@@ -222,7 +223,7 @@
 
  function folderCard(f,keep){
   const card=el('div','','au-item au-folder'),info=el('div','','au-info'),pid=currentPid()
-  const channels=(f.channels||[]).map(id=>data.channels.find(c=>c.id===id)).map(c=>c?channelLabel(c):'Kênh đã xóa')
+  const channels=(f.channels||[]).map(id=>data.channels.find(c=>c.id===id)).map(c=>c?channelLabel(c):data.locked?'Không rõ':'Kênh đã xóa')
   info.append(el('strong',f.path),
    el('small',(f.enabled?'Đang theo dõi':'Đã tắt')+' · '+(f.pid===pid?'Dự án này':'Dự án: '+(projectNames[f.pid]||'khác'))+' · Preset: '+(f.preset||'Tùy chỉnh')),
    el('small',channels.length?'Kênh: '+channels.join(', '):'Không theo kênh'))
@@ -330,7 +331,7 @@
   line('watchWarning',data.watch.warning||'')
   redraw($('autoWarnings'),JSON.stringify(data.warnings),()=>data.warnings.map(x=>el('p',x)))
   redraw($('channelList'),JSON.stringify([data.channels,presetSignature()]),keep=>data.channels.length?data.channels.map(c=>channelRow(c,keep)):[el('p','Chưa có kênh nào.')])
-  redraw($('folderList'),JSON.stringify([data.watch.folders,data.channels,projectNames,currentPid()]),keep=>data.watch.folders.length?data.watch.folders.map(f=>folderCard(f,keep)):[el('p','Chưa theo dõi thư mục nào.')])
+  redraw($('folderList'),JSON.stringify([data.watch.folders,data.channels,data.locked,projectNames,currentPid()]),keep=>data.watch.folders.length?data.watch.folders.map(f=>folderCard(f,keep)):[el('p','Chưa theo dõi thư mục nào.')])
   refillPresets()
  }
  async function refresh(){

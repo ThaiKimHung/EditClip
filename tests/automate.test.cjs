@@ -189,18 +189,28 @@ test('a channel job that is only partly new is not reported as duplicate; a hung
 test('a relink that cannot be saved leaves the queue as it was, and new preset ids never block startup',async()=>{
  const base=fs.mkdtempSync(p.join(home,'relink-')),dir=p.join(base,'Projects'),old=randomUUID()+'.mp4',fresh=source(),copy=randomUUID()
  fs.mkdirSync(dir)
- const presets=[{id:'same',name:'P',options:{}}]
+ const presets=[{id:'same',name:'P',options:{}}],ids=x=>x.presets().map(y=>y.id)
  for(const id of ['default',copy]){
   fs.writeFileSync(p.join(dir,id+'.json'),JSON.stringify({updated:1,archived:false,data:{_revision:1,name:id,assets:[{id:old,video:true,len:1}],clips:[]}}))
   fs.writeFileSync(p.join(dir,id+'.queue.json'),JSON.stringify({paused:true,items:[{id:'j',name:'a',source:old,state:'queued',opt:{}}],presets}))
  }
  const rename=fs.renameSync,open=()=>require('../src/server/projects.cjs')({home:base,media,probe:async()=>({len:1,video:true}),active:()=>null})
+ let first
  const failing=(match,work)=>{
   fs.renameSync=(from,to)=>{if(match(to))throw Object.assign(Error('đầy'),{code:'ENOSPC'});return rename(from,to)}
   return Promise.resolve().then(work).finally(()=>{fs.renameSync=rename})
  }
- await failing(to=>to.endsWith('.queue.json'),()=>assert.equal(open().list().projects.length,2))
+ await failing(to=>to.endsWith('.queue.json'),()=>{
+  const early=open()
+  assert.equal(early.list().projects.length,2)
+  first=ids(early)
+  assert.equal(new Set(first).size,2)
+ })
  const projects=open()
+ // The ids given out while nothing could be stored are the ones used after a restart.
+ assert.deepEqual(ids(projects),first)
+ await failing(to=>to.endsWith('default.queue.json'),()=>assert.rejects(projects.change({action:'relink',id:'default',source:old,replacement:fresh}),/đầy/))
+ assert.equal(projects.queue('default').status().items[0].source,old)
  await failing(to=>to.endsWith('default.json'),()=>assert.rejects(projects.change({action:'relink',id:'default',source:old,replacement:fresh}),/đầy/))
  assert.equal(projects.queue('default').status().items[0].source,old)
  await projects.change({action:'relink',id:'default',source:old,replacement:fresh})
@@ -281,6 +291,12 @@ test('server routes for channels, folders and history',async t=>{
  await assert.rejects(api('shutdown',{}),/Đang nhập video/)
  upload.end();(await answered)[0].resume()
  assert.equal((await api('queue')).items.length,1)
+ // A page that goes away during an upload leaves neither a file nor a blocked shutdown behind.
+ const files=fs.readdirSync(p.join(base,'Media')).length,lost=http.request({host:'127.0.0.1',port,method:'POST',path:'/import/mp4',headers:{origin:url.slice(0,-1)}})
+ lost.on('error',()=>{});lost.write('part')
+ for(let i=0;fs.readdirSync(p.join(base,'Media')).length===files;i++){assert.ok(i<1000);await new Promise(ok=>setTimeout(ok,5))}
+ lost.destroy()
+ for(let i=0;fs.readdirSync(p.join(base,'Media')).length>files;i++){assert.ok(i<1000);await new Promise(ok=>setTimeout(ok,5))}
  const closed=once(child,'close')
  await api('shutdown',{})
  await assert.rejects(api('queue',{action:'add',inputs:[{id:video,name:'late'}],opt:{min:1}}))

@@ -320,7 +320,7 @@ test('changes made while a form is being saved are kept',async()=>{
  async function during(form,act){
   release=null
   const saving=t.$(form).onsubmit(event)
-  while(!release)await tick()
+  for(let i=0;!release;i++){assert.ok(i<1000,'timed out');await tick()}
   act();release();await saving
  }
  edit('folderList',0)
@@ -348,4 +348,19 @@ test('changes made while a form is being saved are kept',async()=>{
  t.$('folderPath').value='D:\\C'
  await during('folderForm',()=>{t.$('folderPath').value='D:\\D'})
  assert.equal(t.$('folderPath').value,'D:\\D')
+})
+
+test('an unreadable channel list does not clear the channels of a folder',async()=>{
+ const state=locked=>({...automationWith(...(locked?[]:[channel('c1','Một')])),locked,watch:{warning:null,folders:[folder({channels:['c1']})]}})
+ for(const start of [true,false]){
+  const t=page({automation:state(start)})
+  await t.context.Automation.refresh()
+  assert.match(t.$('folderList').textContent,start?/Không rõ/:/Một/)
+  find(t.$('folderList'),x=>x.textContent==='Sửa'&&x.tagName==='BUTTON').onclick(null)
+  // The list becomes unreadable, or readable again, while the form is open.
+  t.server.automation=state(!start)
+  await t.context.Automation.refresh()
+  await t.$('folderEdit').onsubmit({preventDefault(){}})
+  assert.deepEqual(t.calls.findLast(x=>x[0]==='watch')[1].channels,['c1'])
+ }
 })

@@ -213,20 +213,28 @@ module.exports=function(isBusy,file=p.join(home,'Queue.json'),wake,deps={}){
   return action==='add'?{...status(),duplicates}:status()
  }
  setImmediate(kick)
+ // Returns what to call when the project was saved as well, and what to call when it was not.
  function relink(source,replacement){
+  const before=structuredClone(db.items),changed=[]
+  const undo=()=>{db.items=before;save()}
   for(const item of db.items){
    let touched=false
    if(item.source===source){item.source=replacement;delete item.key;touched=true}
    for(const roll of item.opt.rolls||[])if(roll.id===source){roll.id=replacement;touched=true}
-   if(touched)drop(item.id)
+   if(touched)changed.push(item.id)
   }
-  save()
+  try{save()}catch(e){db.items=before;throw e}
+  return {undo,done:()=>changed.forEach(drop)}
  }
  // Channels look presets up across projects, so an id may belong to one project only.
- function claim(seen){
+ // The new id follows from the old one and the project, so it stays the same if it could not be stored.
+ function claim(seen,project=''){
   let touched=false
   for(const x of db.presets)if(x.id){
-   if(seen.has(x.id)){x.id=randomUUID();touched=true}
+   while(seen.has(x.id)){
+    x.id=createHash('sha256').update(project+x.id).digest('hex').replace(/^(.{8})(.{4})(.{4})(.{4})(.{12}).*/,'$1-$2-$3-$4-$5')
+    touched=true
+   }
    seen.add(x.id)
   }
   if(touched)save()

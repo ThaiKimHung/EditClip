@@ -310,7 +310,11 @@ test('checkpoints are removed with done, removed, cleared and relinked jobs',asy
   q.change({action:'resume'})
   await finished(q,id,'error')
   assert.ok(fs.existsSync(checkpoint(q,id)))
-  if(action==='relink')q.relink(src,source())
+  if(action==='relink'){
+   const relinked=q.relink(src,source())
+   assert.ok(fs.existsSync(checkpoint(q,id)),'kept until the project is saved')
+   relinked.done()
+  }
   else if(action==='remove')q.change({action:'remove',id})
   else{
    q.change({action:'clear'})

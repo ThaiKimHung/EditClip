@@ -183,7 +183,7 @@ module.exports=function({home}){
  // A missing channel and an unreadable list are different things, so never answer from a list that was not read.
  function ready(){
   if(locked)load()
-  if(locked)throw Object.assign(Error(warnings[0]),{code:'EBUSY'})
+  if(locked)throw Object.assign(Error(warnings[0]),{code:'EBUSY',wait:true})
  }
  function find(id){
   ready()

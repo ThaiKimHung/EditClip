@@ -17,6 +17,12 @@ function setup(t,{ingest,pid='one',options}={}){
 const put=(dir,name,text)=>{const file=p.join(dir,name);fs.writeFileSync(file,text);return file}
 // First sighting plus two unchanged scans.
 async function settle(watch,passes=3){for(let i=0;i<passes;i++)await watch.scan()}
+async function until(done){
+ for(let i=0;!done();i++){
+  assert.ok(i<1000,'timed out')
+  await new Promise(ok=>setTimeout(ok,2))
+ }
+}
 const states=watch=>Object.fromEntries(watch.status().folders[0].files.map(f=>[f.name,f.state]))
 function spy(t,replacement){
  const original=fs.createReadStream,opened=[]
@@ -359,7 +365,7 @@ test('removing, disabling or stopping interrupts a running import without record
   put(input,'a.mkv','a')
   await settle(watch,2)
   const pass=watch.scan()
-  while(!started)await new Promise(ok=>setTimeout(ok,2))
+  await until(()=>started)
   action==='stop'?watch.stop():watch.change({action,id:folder.id})
   await pass
   assert.ok(!watch.status().folders[0]?.files.some(x=>x.state==='error'),action)
@@ -389,7 +395,7 @@ test('re-enabling a folder while a cancelled import unwinds does not record an e
  put(input,'a.mkv','a')
  await settle(watch,2)
  const pass=watch.scan()
- while(!fail)await new Promise(ok=>setTimeout(ok,2))
+ await until(()=>fail)
  watch.change({action:'disable',id:folder.id});watch.change({action:'enable',id:folder.id})
  fail();await pass
  assert.notEqual(states(watch)['a.mkv'],'error')
@@ -403,6 +409,31 @@ test('relinked B-roll is replaced only in folders of that project',t=>{
  watch.change({action:'add',path:other,pid:'two',options:{opt:{rolls:[{id:'old'}]}}})
  watch.relink('one','old','new')
  assert.deepEqual(make().status().folders.map(f=>f.options.opt.rolls.map(r=>r.id)),[['new','keep'],['old']])
+})
+
+test('a relink or another channel order does not import the same video again',async t=>{
+ const options={channels:['A','B'],opt:{rolls:[{id:'old'}]}},{input,calls,watch,folder}=setup(t,{options})
+ put(input,'a.mp4','same')
+ await settle(watch)
+ watch.relink('one','old','new')
+ put(input,'b.mp4','same')
+ await settle(watch)
+ watch.change({action:'update',id:folder.id,options:{channels:['B','A'],opt:{rolls:[{id:'new'}]}}})
+ put(input,'c.mp4','same')
+ await settle(watch)
+ assert.equal(calls.length,1)
+ assert.deepEqual(states(watch),{'a.mp4':'done','b.mp4':'duplicate','c.mp4':'duplicate'})
+})
+test('an unreadable channel list never uses up the attempts of a file',async t=>{
+ let locked=true
+ const {input,watch}=setup(t,{ingest:()=>{if(locked)throw Object.assign(Error('Không đọc được Channels.json'),{code:'EBUSY',wait:true})}})
+ put(input,'a.mp4','a')
+ await settle(watch,20)
+ assert.equal(states(watch)['a.mp4'],'waiting')
+ assert.match(watch.status().folders[0].files[0].error,/Channels/)
+ locked=false
+ await watch.scan()
+ assert.equal(states(watch)['a.mp4'],'done')
 })
 
 test('history follows the settings used: a changed folder does not hide videos from other channels',async t=>{
@@ -427,7 +458,7 @@ test('settings edited or relinked during an import',async t=>{
  put(input,'a.mp4','a')
  await settle(watch,2)
  const pass=watch.scan()
- while(!release)await new Promise(ok=>setTimeout(ok,2))
+ await until(()=>release)
  watch.relink('two','old','wrong')
  watch.relink('one','old','new')
  watch.change({action:'update',id:folder.id,options:{opt:{}}})
@@ -438,7 +469,7 @@ test('settings edited or relinked during an import',async t=>{
  release=null
  await settle(watch,2)
  const again=watch.scan()
- while(!release)await new Promise(ok=>setTimeout(ok,2))
+ await until(()=>release)
  release();await again
  assert.equal(calls.length,2)
 })

@@ -16,7 +16,8 @@ const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const valid=f=>object(f)&&['id','path','pid'].every(k=>typeof f[k]==='string')&&typeof f.enabled==='boolean'&&
  object(f.options)&&object(f.files)&&Object.values(f.files).every(object)&&Array.isArray(f.imported)
 // The same content is imported again when the folder's channels or settings differ.
-const receipt=(key,options)=>key+':'+createHash('sha256').update(JSON.stringify(options)).digest('hex').slice(0,16)
+const settings=options=>createHash('sha256').update(JSON.stringify({...options,channels:[...options.channels||[]].sort()})).digest('hex').slice(0,16)
+const receipt=(key,options)=>key+':'+settings(options)
 const same=(a,stat)=>a.size===stat.size&&a.mtime===stat.mtimeMs
 
 // ingest({file,name,pid,options,key,job}) is at-least-once: a crash after it resolves but before
@@ -135,7 +136,15 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
  // Folder settings are a snapshot, so B-roll replaced in the project has to be replaced here too.
  function relink(pid,source,replacement){
   let touched=false
-  for(const f of state.folders)if(f.pid===pid)for(const roll of f.options.opt?.rolls||[])if(roll.id===source){roll.id=replacement;touched=true}
+  for(const f of state.folders)if(f.pid===pid){
+   const rolls=(f.options.opt?.rolls||[]).filter(roll=>roll.id===source),before=settings(f.options)
+   if(!rolls.length)continue
+   for(const roll of rolls)roll.id=replacement
+   // Only the file name changed, so videos imported with these settings still count as imported.
+   const after=settings(f.options)
+   f.imported=f.imported.map(mark=>mark.endsWith(':'+before)?mark.slice(0,-before.length)+after:mark)
+   touched=true
+  }
   // An import in progress queues its job later, so its copy of the settings needs the new file as well.
   if(active?.pid===pid)for(const roll of active.options.opt?.rolls||[])if(roll.id===source)roll.id=replacement
   if(touched)save()
@@ -179,10 +188,12 @@ module.exports=function({home,ingest,interval=5000,settle=2,now=Date.now}){
    active={id:folder.id,pid:folder.pid,options,job}
    const result=await ingest({file,name,pid:folder.pid,options,key,job})
    next.state=result?.duplicate?'duplicate':'done'
-   folder.imported.push(mark)
+   folder.imported.push(receipt(key,options))
   }catch(e){
    // The folder may already be enabled again by the time a cancelled import unwinds.
    if(!wanted()||job.cancel)return
+   // An unreadable channel list is not the file's fault, so it never uses up the attempts.
+   if(e?.wait){seen.error=redact(e.message);return}
    seen.tries=(seen.tries||0)+1
    if(locks.includes(e?.code)&&seen.tries<10){seen.error=lockText;return}
    next.state='error'

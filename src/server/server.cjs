@@ -18,7 +18,7 @@ function named(status){
 }
 function automation(){
  const {folders,warning}=watch.status(),alive=new Set(channels.list().channels.map(x=>x.id))
- return {...channels.list(),presets:automate.presets().map(({id,name,pid})=>({id,name,pid})),watch:{warning,folders:folders.map(({options,files,...f})=>({...f,error:f.error||(!channels.locked()&&options.channels.some(id=>!alive.has(id))?'Có kênh đã bị xóa. Hãy chọn lại kênh cho thư mục này.':null),channels:options.channels,preset:options.opt.preset||'',total:files.length,
+ return {...channels.list(),locked:channels.locked(),presets:automate.presets().map(({id,name,pid})=>({id,name,pid})),watch:{warning,folders:folders.map(({options,files,...f})=>({...f,error:f.error||(!channels.locked()&&options.channels.some(id=>!alive.has(id))?'Có kênh đã bị xóa. Hãy chọn lại kênh cho thư mục này.':null),channels:options.channels,preset:options.opt.preset||'',total:files.length,
   files:files.sort((a,b)=>b.at-a.at).slice(0,50).map(({key,...x})=>x)}))}}
 }
 const resources=require('./resources.cjs')({home,busy:()=>!!job.busy||projects.busy()})
@@ -87,24 +87,28 @@ const server=http.createServer(async(req,res)=>{
  if(path.startsWith('import/')){
  let ext=path.slice(7).toLowerCase(),id=uid()+'.'+ext,file=media(id)
  uploads++
+ // Stops the tools when the page goes away, so a file they cannot finish does not keep the service from closing.
+ const work={}
+ let alt
+ res.on('close',()=>{if(!res.writableEnded){work.cancel=true;work.child?.kill()}})
  try{
  await pipeline(req,fs.createWriteStream(file,{flags:'wx'}))
  if(ext==='cube'){
  if(fs.statSync(file).size>32000000||!/^\s*LUT_3D_SIZE\s+(?:[2-9]|[1-9]\d|1[01]\d|12[0-8])\s*$/m.test(fs.readFileSync(file,'utf8')))throw Error('Cần LUT 3D .cube có kích thước 2–128.')
  return json({id,lut:true})
  }
- let m=await probe(file)
+ let m=await probe(file,work)
  if(['mp3','m4a','wav','ogg'].includes(ext))m.video=false
  if(m.video){
  if(!m.image&&(!['mp4','webm'].includes(ext)||!['h264','vp8','vp9','av1'].includes(m.codec))){
- let alt=uid()+'.mp4'
- await ff(['-i',file,'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-c:a','aac',media(alt)])
- fs.unlinkSync(file);id=alt;file=media(id);m=await probe(file)
+ alt=uid()+'.mp4'
+ await ff(['-i',file,'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-c:a','aac',media(alt)],undefined,work)
+ fs.unlinkSync(file);id=alt;file=media(id);m=await probe(file,work)
  }
- await ff(['-i',file,'-frames:v','1','-vf','scale=300:-2',file+'.jpg'])
+ await ff(['-i',file,'-frames:v','1','-vf','scale=300:-2',file+'.jpg'],undefined,work)
  }
  return json({...m,id})
- }catch(e){fs.rmSync(file,{force:true});throw e}
+ }catch(e){for(const f of [file,file+'.jpg',...(alt?[media(alt)]:[])])fs.rmSync(f,{force:true,maxRetries:3});throw e}
  finally{uploads--}
  }
  let body='';req.setEncoding('utf8');for await(const part of req){body+=part;if(body.length>50000000)throw Error('Dự án quá lớn')}
