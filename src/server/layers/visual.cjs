@@ -2,10 +2,82 @@
 const fs=require('node:fs'),path=require('node:path')
 const Motion=require('../../shared/motion.js'),Look=require('../../shared/look.js')
 const {num}=Motion
+const even=x=>Math.max(2,Math.round(x/2)*2)
+const sizeExpr=l=>Motion.expression(l,'scale',.01,2,.5)
+// A size that changes over time is rendered at its largest keyed value and shrunk at the very end,
+// in place(). The filters in between only ever see frames of one size.
+function baseScale(l){
+ const expr=sizeExpr(l)
+ if(Number.isFinite(+expr))return {value:+expr,expr,moving:false}
+ const normal=num(l.scale,.01,2,.5),value=l.keys?.length?Math.max(...l.keys.map(k=>num(k.scale,.01,2,normal))):normal
+ return {value,expr:String(value),moving:true}
+}
+// Keys a colour to transparency and keeps the transparency the picture already had.
+function chromaKey(src,i,key,graph){
+ const spill=Look.despill(key.color)
+ graph.push(src+',format=yuva444p,split[keyed'+i+'][owned'+i+']')
+ graph.push('[owned'+i+']alphaextract[own'+i+']')
+ graph.push('[keyed'+i+']chromakey=color=0x'+key.color.slice(1)+':similarity='+key.similarity+':blend='+key.smooth+',split[seen'+i+'][holes'+i+']')
+ graph.push('[holes'+i+']alphaextract[hole'+i+']')
+ graph.push('[own'+i+'][hole'+i+']blend=all_mode=multiply[matte'+i+']')
+ graph.push('[seen'+i+']format=gbrap'+(spill?',despill=type='+spill+(spill==='blue'?':green=0:blue=-1':''):'')+'[clean'+i+']')
+ return '[clean'+i+'][matte'+i+']alphamerge,format=rgba'
+}
+// A still picture as large as the layer, computed once from its first frame and then repeated.
+function still(label,r,g,b,a,graph){
+ graph.push('['+label+'in]trim=end_frame=1,geq=r=\''+r+'\':g=\''+g+'\':b=\''+b+'\':a=\''+a+'\'['+label+']')
+}
+// Blur, sharpen, vignette, mask, rounded corners, border and shadow, on planar RGB with alpha.
+function shape(src,i,s,width,graph){
+ const size=Look.sizes(s,width)
+ let chain=src+',format=gbrap'
+ if(size.blur>.05)chain+=',premultiply=inplace=1,gblur=sigma='+size.blur+':steps=2,unpremultiply=inplace=1'
+ if(s.sharpen){
+  const a=s.sharpen,kernel='0 '+-a+' 0 '+-a+' '+(1+4*a)+' '+-a+' 0 '+-a+' 0'
+  chain+=',convolution=0m=\''+kernel+'\':1m=\''+kernel+'\':2m=\''+kernel+'\':3m=\'0 0 0 0 1 0 0 0 0\':0rdiv=1:1rdiv=1:2rdiv=1:3rdiv=1'
+ }
+ // Multiplies colour by `light` and transparency by `cover`, both fixed in time.
+ const multiply=(name,light,cover)=>{
+  const label=name+i,level='255*'+light
+  graph.push(chain+',split['+label+'main]['+label+'in]')
+  still(label,level,level,level,'255*'+cover,graph)
+  chain='['+label+'main]['+label+']blend=all_mode=multiply'
+ }
+ const round=s.radius?Look.rounded(s.radius,0).expr():'1'
+ const light=s.vignette?Look.vignette(s.vignette).expr():'1',cut=s.mask?Look.mask(s.mask).expr():'1'
+ if(size.border){
+  if(s.vignette||s.mask)multiply('shade',light,cut)
+  const [r,g,b]=[1,3,5].map(n=>parseInt(s.border.color.slice(n,n+2),16)),edge='255*(1-'+Look.rounded(s.radius,size.border).expr()+')'
+  graph.push(chain+',split=3[framed'+i+'][solid'+i+'in][edge'+i+'in]')
+  still('solid'+i,r,g,b,255,graph)
+  still('edge'+i,edge,edge,edge,edge,graph)
+  chain='[framed'+i+'][solid'+i+'][edge'+i+']maskedmerge'
+  if(s.radius)multiply('round','1',round)
+ }else if(s.vignette||s.mask||s.radius)multiply('shade',light,s.mask&&s.radius?cut+'*'+round:s.mask?cut:round)
+ if(s.shadow){
+  const {pad,offset,sigma,opacity}=size,grow=(x,y)=>'pad=w=iw+'+2*pad+':h=ih+'+2*pad+':x='+x+':y='+y+':color=black@0'
+  graph.push(chain+',split[upper'+i+'][lower'+i+']')
+  graph.push('[lower'+i+']'+grow(pad+offset,pad+offset)+',alphaextract,lut=c0=\'val*'+opacity+'\',gblur=sigma='+sigma+':steps=2[cast'+i+']')
+  graph.push('[upper'+i+']'+grow(pad,pad)+',split[top'+i+'][solidity'+i+']')
+  graph.push('[solidity'+i+']alphaextract[topalpha'+i+']')
+  // Black shadow under the picture: the alphas screen together and the colour is weighted by its own.
+  graph.push('[topalpha'+i+'][cast'+i+']blend=all_mode=screen[union'+i+']')
+  graph.push('[top'+i+']premultiply=inplace=1[weighted'+i+']')
+  chain='[weighted'+i+'][union'+i+']alphamerge,unpremultiply=inplace=1'
+ }
+ return chain
+}
 // Scales and grades an image or video input. Pushes helper lines to graph and returns the open chain.
 function picture({l,i,index,image,speed,w,fps,dir,media,graph}){
- const scale=Motion.expression(l,'scale',.01,2,.5)
- let src='['+index+':v]'+(l.reverse&&!image?'reverse,':'')+'setpts=(PTS-STARTPTS)/'+(image?1:speed)+',fps='+fps+',scale=w=\'max(2,round(('+scale+')*'+w+'/2)*2)\':h=-2:eval=frame,setsar=1'
+ const s=Look.spec(l),scale=baseScale(l),keepX=+(1-s.crop.l-s.crop.r).toFixed(6),keepY=+(1-s.crop.t-s.crop.b).toFixed(6)
+ let src='['+index+':v]'+(l.reverse&&!image?'reverse,':'')+'setpts=(PTS-STARTPTS)/'+(image?1:speed)+',fps='+fps
+ // Cut in source pixels before scaling, so that a narrow crop never enlarges the whole source first.
+ if(Look.cropped(s))src+=',crop=w=\'max(1,round(iw*'+keepX+'))\':h=\'max(1,round(ih*'+keepY+'))\':x=\'round(iw*'+s.crop.l+')\':y=\'round(ih*'+s.crop.t+')\':exact=1'
+ src+=',scale=w=\'max(2,round(('+scale.expr+')*'+w+'/2)*2)\':h=-2:eval=frame,setsar=1'
+ if(s.chroma)src=chromaKey(src,i,s.chroma,graph)
+ const width=even(scale.value*w)
+ if(s.flipX)src+=',hflip'
+ if(s.flipY)src+=',vflip'
  const brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)
  const grading=[],preset=Look.preset(l.fx).ff
  if(preset)grading.push(preset)
@@ -15,28 +87,71 @@ function picture({l,i,index,image,speed,w,fps,dir,media,graph}){
   fs.copyFileSync(media(l.lut),path.join(dir,'grade'+i+'.cube'))
   grading.push('lut3d=file=grade'+i+'.cube')
  }
- if(!grading.length)return src
- if(!image&&!l.alpha)return src+','+grading.join(',')
- // Some color filters negotiate a pixel format without an alpha channel.
- graph.push(src+',format=rgba,split[color'+i+'][mask'+i+']')
- graph.push('[mask'+i+']alphaextract[alpha'+i+']')
- graph.push('[color'+i+']'+grading.join(',')+'[graded'+i+']')
- return '[graded'+i+'][alpha'+i+']alphamerge'
+ if(s.temperature)grading.push('colorchannelmixer=rr='+(1+.25*s.temperature).toFixed(4)+':bb='+(1-.25*s.temperature).toFixed(4))
+ if(s.hue)grading.push('hue=h='+s.hue)
+ if(grading.length){
+  if(!image&&!l.alpha&&!s.chroma)src+=','+grading.join(',')
+  else{
+   // Some color filters negotiate a pixel format without an alpha channel.
+   graph.push(src+',format=rgba,split[color'+i+'][mask'+i+']')
+   graph.push('[mask'+i+']alphaextract[alpha'+i+']')
+   graph.push('[color'+i+']'+grading.join(',')+'[graded'+i+']')
+   src='[graded'+i+'][alpha'+i+']alphamerge'
+  }
+ }
+ return Look.shaped(s)?shape(src,i,s,width,graph):src
+}
+// Multiplies the alpha of the layer by an expression of time. Only four pixels per frame are
+// evaluated; they are then stretched to the size of the layer.
+function fade(src,i,opacity,d,fps,graph){
+ graph.push(src+',split[held'+i+'][dimmed'+i+']')
+ graph.push('[dimmed'+i+']alphaextract,split[alone'+i+'][sized'+i+']')
+ graph.push('color=white:s=2x2:r='+fps+':d='+d+',format=gray,geq=lum=\'255*clip('+opacity+',0,1)\'[level'+i+']')
+ graph.push('[level'+i+'][sized'+i+']scale=w=rw:h=rh:flags=neighbor,setsar=1[veil'+i+']')
+ graph.push('[alone'+i+'][veil'+i+']blend=all_mode=multiply[faded'+i+']')
+ return '[held'+i+'][faded'+i+']alphamerge'
 }
 // Applies opacity, rotation and position to any visible layer, text included, and draws it on `video`.
 // Pushes graph lines and returns the label of the new picture.
-function place({l,i,src,video,at,d,graph}){
+function place({l,i,src,video,at,d,w,h,fps,graph}){
  const opacity=Motion.expression(l,'opacity',0,1,1,'T'),rotation=Motion.expression(l,'rotation',-3600,3600,0)
+ const pictured=l.kind==='image'||l.kind==='video',scale=pictured&&baseScale(l),blend=pictured?Look.blends[Look.spec(l).blend][1]:''
  src+=',format=rgba'
- if(opacity!=='1')src+=Number.isFinite(+opacity)?',colorchannelmixer=aa='+opacity:",geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='alpha(X,Y)*("+opacity+")':interpolation=nearest"
+ if(opacity!=='1'){
+  if(Number.isFinite(+opacity))src+=',colorchannelmixer=aa='+opacity
+  else src=fade(src,i,opacity,d,fps,graph)
+ }
  if(rotation!=='0')src+=",rotate=angle='("+rotation+")*PI/180':ow='ceil(hypot(iw,ih)/2)*2':oh=ow:c=none"
- if(l.transition==='fade'){
+ if(Motion.old(l)==='fade'){
   const t=Math.min(.35,d/2)
   src+=',fade=in:alpha=1:d='+t+',fade=out:alpha=1:st='+(d-t)+':d='+t
  }
- graph.push(src+',setpts=PTS-STARTPTS+'+at+'/TB[overlay'+i+']')
+ // Changing the size must be the last step: FFmpeg would scale the frames back to the first size
+ // wherever it has to convert the pixel format later on.
+ let resize=''
+ if(scale.moving){
+  const factor='('+sizeExpr(l)+')/'+scale.value
+  resize=',scale=w=\'max(2,round(iw*'+factor+'/2)*2)\':h=\'max(2,round(ih*'+factor+'/2)*2)\':eval=frame'
+ }
+ const delay=',setpts=PTS-STARTPTS+'+at+'/TB'
  const local='(t-'+at+')',x=Motion.expression(l,'x',0,1,.5,local),y=Motion.expression(l,'y',0,1,.5,local),output='[mix'+i+']'
- graph.push(video+'[overlay'+i+']overlay=x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\'gte(t,'+at+')*lt(t,'+(at+d)+')\':eof_action=pass:repeatlast=1'+output)
+ const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\'gte(t,'+at+')*lt(t,'+(at+d)+')\':eof_action=pass:repeatlast=1'
+ if(!blend){
+  graph.push(src+(resize?',format=yuva420p'+resize:'')+delay+'[overlay'+i+']')
+  graph.push(video+'[overlay'+i+']overlay='+position+output)
+  return output
+ }
+ // Blending needs the layer on a canvas of the frame size: its colour and, separately, its alpha.
+ graph.push(src+',format=gbrap,split[paint'+i+'][cover'+i+']')
+ graph.push('[paint'+i+']format=gbrp'+resize+delay+'[overlay'+i+']')
+ graph.push('[cover'+i+']alphaextract,format=gbrp'+resize+delay+'[matte'+i+'b]')
+ graph.push(video+'format=gbrp,split=4[under'+i+'][below'+i+'][blank'+i+'][void'+i+']')
+ graph.push('[blank'+i+']lutrgb=r=0:g=0:b=0[black'+i+']')
+ graph.push('[void'+i+']lutrgb=r=0:g=0:b=0[empty'+i+']')
+ graph.push('[black'+i+'][overlay'+i+']overlay=format=gbrp:'+position+'[placed'+i+']')
+ graph.push('[empty'+i+'][matte'+i+'b]overlay=format=gbrp:'+position+'[area'+i+']')
+ graph.push('[below'+i+'][placed'+i+']blend=all_mode='+blend+'[blent'+i+']')
+ graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output
 }
 module.exports={picture,place}

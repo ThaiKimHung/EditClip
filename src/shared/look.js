@@ -2,19 +2,329 @@
 // Colour, shape and compositing of picture layers. paint() is the browser preview of what
 // src/server/layers/visual.cjs renders; every option must be handled in both.
 ;(()=>{
+ const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
+ const {num}=Motion
+ const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
+ // New presets are a colour matrix (rr,rg,rb,gr,gg,gb,br,bg,bb) followed by eq, so that
+ // the preview can use the same numbers as the export.
  const presets={
   '':{label:'Gốc'},
   mono:{label:'Đen trắng',css:'grayscale(1)',ff:'hue=s=0'},
   warm:{label:'Nắng ấm',css:'sepia(.3) saturate(1.1)',ff:'colorbalance=rs=.12:bs=-.1'},
-  bold:{label:'Rực rỡ',css:'saturate(1.35) contrast(1.1)',ff:'eq=saturation=1.35:contrast=1.1'}
+  bold:{label:'Rực rỡ',css:'saturate(1.35) contrast(1.1)',ff:'eq=saturation=1.35:contrast=1.1'},
+  cinema:{label:'Điện ảnh',mix:[1.08,0,0,0,1,0,0,0,.9],eq:{contrast:1.15,saturation:.85}},
+  vintage:{label:'Hoài cổ',mix:[.65,.4,.1,.2,.8,.06,.15,.3,.5],eq:{contrast:.9,brightness:.03}},
+  cool:{label:'Lạnh',mix:[.88,0,0,0,1,0,0,0,1.16]},
+  faded:{label:'Phai màu',eq:{contrast:.78,brightness:.07,saturation:.7}},
+  contrast:{label:'Tương phản cao',eq:{contrast:1.4,saturation:1.05}},
+  soft:{label:'Dịu nhẹ',eq:{contrast:.9,brightness:.05,saturation:1.1}},
+  noir:{label:'Đen trắng đậm',eq:{contrast:1.4,brightness:-.04,saturation:0}},
+  sunset:{label:'Hoàng hôn',mix:[1.15,.05,0,0,.96,0,0,0,.8],eq:{saturation:1.15}}
+ }
+ const mixNames=['rr','rg','rb','gr','gg','gb','br','bg','bb']
+ for(const x of Object.values(presets))if(x.mix||x.eq){
+  const chain=[]
+  if(x.mix)chain.push('colorchannelmixer='+x.mix.map((v,i)=>mixNames[i]+'='+v).join(':'))
+  if(x.eq)chain.push('eq='+Object.entries(x.eq).map(([k,v])=>k+'='+v).join(':'))
+  x.ff=chain.join(',')
  }
  const preset=id=>presets[Object.hasOwn(presets,id||'')?id||'':'']
+ // [label, FFmpeg blend mode, CSS mix-blend-mode]
+ const blends={
+  '':['Bình thường'],
+  multiply:['Nhân','multiply','multiply'],
+  screen:['Màn hình','screen','screen'],
+  overlay:['Chồng lớp','overlay','overlay'],
+  darken:['Làm tối','darken','darken'],
+  lighten:['Làm sáng','lighten','lighten'],
+  softlight:['Ánh sáng dịu','softlight','soft-light'],
+  hardlight:['Ánh sáng gắt','hardlight','hard-light'],
+  add:['Cộng sáng','addition','plus-lighter'],
+  difference:['Khác biệt','difference','difference']
+ }
+ const masks={'':'Không',circle:'Tròn / bầu dục',rect:'Chữ nhật',linear:'Đường thẳng'}
+ const hex=v=>/^#[0-9a-f]{6}$/i.test(v)?String(v).toLowerCase():''
+ // The safe numbers behind the optional fields of a layer. Project files are not trusted.
+ function spec(l){
+  const crop={}
+  for(const side of 'ltrb')crop[side]=num(l.crop?.[side],0,.9,0)
+  for(const [a,b] of [['l','r'],['t','b']]){
+   const sum=crop[a]+crop[b]
+   if(sum>.95){crop[a]=+(crop[a]*.95/sum).toFixed(6);crop[b]=+(crop[b]*.95/sum).toFixed(6)}
+  }
+  const m=l.mask,c=l.chroma,borderWidth=num(l.border?.w,0,.2,0)
+  return {
+   crop,flipX:l.flipX===true,flipY:l.flipY===true,
+   radius:num(l.radius,0,.5,0),
+   border:borderWidth?{w:borderWidth,color:hex(l.border.color)||'#ffffff'}:null,
+   shadow:num(l.shadow,0,1,0),
+   temperature:num(l.temperature,-1,1,0),hue:num(l.hue,-180,180,0),
+   blur:num(l.blur,0,1,0),sharpen:num(l.sharpen,0,1,0),vignette:num(l.vignette,0,1,0),
+   blend:Object.hasOwn(blends,l.blend||'')?l.blend||'':'',
+   mask:m&&m.type&&Object.hasOwn(masks,m.type)?{
+    type:m.type,x:num(m.x,0,1,.5),y:num(m.y,0,1,.5),w:num(m.w,.01,2,.6),h:num(m.h,.01,2,.6),
+    angle:num(m.angle,-180,180,0),feather:num(m.feather,0,1,0),invert:m.invert===true
+   }:null,
+   chroma:c&&hex(c.color)?{color:hex(c.color),similarity:num(c.similarity,.01,1,.15),smooth:num(c.smooth,0,1,.05)}:null
+  }
+ }
+ const cropped=s=>!!(s.crop.l||s.crop.t||s.crop.r||s.crop.b)
+ // Features that change the shape or need the picture as a whole, after the colour grading.
+ const shaped=s=>!!(s.blur||s.sharpen||s.vignette||s.mask||s.radius||s.border||s.shadow)
+ const needsCanvas=(s,l)=>!!(shaped(s)||s.chroma||cropped(s)||s.flipX||s.flipY||s.temperature||s.hue||preset(l.fx).mix||preset(l.fx).eq)
+ // Lengths in pixels for a picture that is W pixels wide after cropping.
+ function sizes(s,W){
+  const offset=s.shadow?Math.round(W*.04*s.shadow):0,sigma=s.shadow?+Math.max(.5,W*.02*s.shadow).toFixed(3):0
+  return {
+   blur:+(s.blur*W*.03).toFixed(3),
+   border:s.border?Math.max(1,Math.round(s.border.w*W)):0,
+   offset,sigma,pad:s.shadow?offset+Math.ceil(2.5*sigma):0,
+   opacity:s.shadow?+(.35+.4*s.shadow).toFixed(3):0
+  }
+ }
+ const despill=color=>{
+  const [r,g,b]=[1,3,5].map(i=>parseInt(color.slice(i,i+2),16))
+  return g>r&&g>b?'green':b>r&&b>g?'blue':''
+ }
+ // Each map exists twice: as a function for the preview and as a geq expression for the export.
+ // X and Y are pixel indices, W and H the size of the picture.
+ const box=(dx,dy,r)=>Math.hypot(Math.max(dx,0),Math.max(dy,0))+Math.min(Math.max(dx,dy),0)-r
+ const boxExpr=(dx,dy,r)=>'(hypot(max('+dx+',0),max('+dy+',0))+min(max('+dx+','+dy+'),0)-'+r+')'
+ function rounded(radius,inset){
+  return {
+   at(X,Y,W,H){
+    const r=Math.max(0,radius*Math.min(W,H)-inset)
+    return clamp(.5-box(Math.abs(X+.5-W/2)-(W/2-inset-r),Math.abs(Y+.5-H/2)-(H/2-inset-r),r),0,1)
+   },
+   expr(){
+    const r='max(0,'+radius+'*min(W,H)-'+inset+')'
+    return 'clip(.5-'+boxExpr('(abs(X+.5-W/2)-(W/2-'+inset+'-'+r+'))','(abs(Y+.5-H/2)-(H/2-'+inset+'-'+r+'))',r)+',0,1)'
+   }
+  }
+ }
+ function vignette(v){
+  return {
+   at(X,Y,W,H){
+    const u=clamp((Math.hypot((X+.5-W/2)/(W/2),(Y+.5-H/2)/(H/2))/Math.SQRT2-.3)/.7,0,1)
+    return 1-v*u*u*(3-2*u)
+   },
+   expr(){
+    const u='clip((hypot((X+.5-W/2)/(W/2),(Y+.5-H/2)/(H/2))/sqrt(2)-.3)/.7,0,1)'
+    return '(1-'+v+'*pow('+u+',2)*(3-2*'+u+'))'
+   }
+  }
+ }
+ function mask(m){
+  const a=m.angle*Math.PI/180,sin=+Math.sin(a).toFixed(6),cos=+Math.cos(a).toFixed(6)
+  return {
+   at(X,Y,W,H){
+    const x=X+.5-m.x*W,y=Y+.5-m.y*H,rx=m.w*W/2,ry=m.h*H/2
+    const d=m.type==='linear'?x*sin+y*cos:m.type==='rect'?box(Math.abs(x)-rx,Math.abs(y)-ry,0):(Math.hypot(x/rx,y/ry)-1)*Math.min(rx,ry)
+    const c=clamp(.5-d/Math.max(1,m.feather*Math.min(W,H)/2),0,1)
+    return m.invert?1-c:c
+   },
+   expr(){
+    const x='(X+.5-'+m.x+'*W)',y='(Y+.5-'+m.y+'*H)',rx='('+m.w+'*W/2)',ry='('+m.h+'*H/2)'
+    const d=m.type==='linear'?'('+x+'*'+sin+'+'+y+'*'+cos+')':m.type==='rect'?boxExpr('(abs('+x+')-'+rx+')','(abs('+y+')-'+ry+')',0):'((hypot('+x+'/'+rx+','+y+'/'+ry+')-1)*min('+rx+','+ry+'))'
+    const c='clip(.5-'+d+'/max(1,'+m.feather+'*min(W,H)/2),0,1)'
+    return m.invert?'(1-'+c+')':c
+   }
+  }
+ }
+
+ // ---- Browser preview ----
+ // RGB to limited range BT.601 and back, as FFmpeg converts before its YUV filters.
+ const luma=(r,g,b)=>16+.256788*r+.504129*g+.097906*b
+ const chromaU=(r,g,b)=>128-.148223*r-.290993*g+.439216*b
+ const chromaV=(r,g,b)=>128+.439216*r-.367788*g-.071427*b
+ // One plane of the eq filter, with its integer arithmetic (it truncates the brightness to hundredths).
+ function level(value,contrast,brightness){
+  const c=Math.trunc(Math.fround(contrast)*4096),b=Math.floor(Math.trunc(100*Math.fround(brightness)+100)*511/200)-128-Math.floor(c/32)
+  return clamp(Math.floor(Math.round(value)*c/4096)+b,0,255)
+ }
+ // Changes RGBA data in place: green screen, preset, brightness/contrast/saturation, temperature, hue.
+ function grade(data,s,l){
+  const look=preset(l.fx),brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)
+  const graded=[look.eq,{brightness,contrast,saturation}].filter(x=>x&&((x.brightness||0)!==0||(x.contrast??1)!==1||(x.saturation??1)!==1))
+  const angle=s.hue*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle)
+  const key=s.chroma&&[1,3,5].map(i=>parseInt(s.chroma.color.slice(i,i+2),16))
+  const keyU=key&&Math.round(chromaU(...key)),keyV=key&&Math.round(chromaV(...key)),spill=s.chroma&&despill(s.chroma.color)
+  const m=look.mix,warm=1+.25*s.temperature,cold=1-.25*s.temperature
+  for(let i=0;i<data.length;i+=4){
+   let r=data[i],g=data[i+1],b=data[i+2]
+   if(key){
+    const diff=Math.hypot(chromaU(r,g,b)-keyU,chromaV(r,g,b)-keyV)/(255*Math.SQRT2)
+    data[i+3]*=s.chroma.smooth>.0001?clamp((diff-s.chroma.similarity)/s.chroma.smooth,0,1):+(diff>s.chroma.similarity)
+    if(spill==='green')g-=Math.max(0,g-(r+b)/2)
+    if(spill==='blue')b-=Math.max(0,b-(r+g)/2)
+   }
+   if(m){
+    const R=m[0]*r+m[1]*g+m[2]*b,G=m[3]*r+m[4]*g+m[5]*b,B=m[6]*r+m[7]*g+m[8]*b
+    r=clamp(R,0,255);g=clamp(G,0,255);b=clamp(B,0,255)
+   }
+   const toRgb=(Y,U,V)=>{
+    const c=1.164383*(Y-16)
+    r=clamp(c+1.596027*(V-128),0,255);g=clamp(c-.391762*(U-128)-.812968*(V-128),0,255);b=clamp(c+2.017232*(U-128),0,255)
+   }
+   for(const x of graded){
+    const contrast=x.contrast??1,brightness=x.brightness||0,saturation=x.saturation??1
+    let Y=luma(r,g,b),U=chromaU(r,g,b),V=chromaV(r,g,b)
+    if(contrast!==1||brightness)Y=level(Y,contrast,brightness)
+    if(saturation!==1){U=level(U,saturation,0);V=level(V,saturation,0)}
+    toRgb(Y,U,V)
+   }
+   if(s.temperature){r=clamp(r*warm,0,255);b=clamp(b*cold,0,255)}
+   if(s.hue){
+    const U=chromaU(r,g,b)-128,V=chromaV(r,g,b)-128
+    toRgb(luma(r,g,b),cos*U-sin*V+128,sin*U+cos*V+128)
+   }
+   data[i]=r;data[i+1]=g;data[i+2]=b
+  }
+ }
+ function sharpen(image,amount){
+  const {width:w,height:h,data}=image,from=data.slice()
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   const i=(y*w+x)*4,up=y?i-w*4:i,down=y<h-1?i+w*4:i,left=x?i-4:i,right=x<w-1?i+4:i
+   for(let c=0;c<3;c++)data[i+c]=(1+4*amount)*from[i+c]-amount*(from[up+c]+from[down+c]+from[left+c]+from[right+c])
+  }
+ }
+ function canvasOf(holder,name,width,height){
+  const c=(holder.buffers??={})[name]??=document.createElement('canvas')
+  if(c.width!==width||c.height!==height){c.width=width;c.height=height}
+  return c
+ }
+ // A gaussian blur that repeats the edge pixels, so borders do not fade like a plain canvas filter.
+ function blurred(holder,source,sigma){
+  const w=source.width,h=source.height,p=Math.ceil(sigma*3)
+  const wide=canvasOf(holder,'wide',w+2*p,h+2*p),x=wide.getContext('2d')
+  x.clearRect(0,0,wide.width,wide.height)
+  for(const [sx,sw,dx,dw] of [[0,1,0,p],[0,w,p,w],[w-1,1,p+w,p]])
+   for(const [sy,sh,dy,dh] of [[0,1,0,p],[0,h,p,h],[h-1,1,p+h,p]])x.drawImage(source,sx,sy,sw,sh,dx,dy,dw,dh)
+  const out=canvasOf(holder,'soft',w,h),y=out.getContext('2d')
+  y.clearRect(0,0,w,h);y.filter='blur('+sigma+'px)';y.drawImage(wide,-p,-p);y.filter='none'
+  return out
+ }
+ function shapeMaps(holder,s,W,H,border){
+  const key=JSON.stringify([s.vignette,s.mask,s.radius,border,W,H])
+  if(holder.mapKey===key)return holder.maps
+  const vig=s.vignette&&vignette(s.vignette),cut=s.mask&&mask(s.mask),round=s.radius&&rounded(s.radius,0),inner=border&&rounded(s.radius,border)
+  const gain=new Float32Array(W*H),alpha=new Float32Array(W*H),edge=new Float32Array(W*H),cover=new Float32Array(W*H)
+  for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
+   gain[i]=vig?vig.at(x,y,W,H):1
+   alpha[i]=cut?cut.at(x,y,W,H):1
+   edge[i]=inner?1-inner.at(x,y,W,H):0
+   cover[i]=round?round.at(x,y,W,H):1
+  }
+  holder.mapKey=key
+  return holder.maps={gain,alpha,edge,cover}
+ }
+ // Draws the finished layer into holder.canvas. Returns the width of that canvas relative to the picture.
+ function compose(holder,source,nw,nh,s,l,W){
+  const {crop}=s,keepX=1-crop.l-crop.r,keepY=1-crop.t-crop.b
+  const H=Math.max(2,Math.round(W/keepX*nh/nw*keepY)),size=sizes(s,W)
+  let pic=canvasOf(holder,'pic',W,H)
+  const x=pic.getContext('2d',{willReadFrequently:true})
+  x.save()
+  x.clearRect(0,0,W,H)
+  x.translate(s.flipX?W:0,s.flipY?H:0);x.scale(s.flipX?-1:1,s.flipY?-1:1)
+  x.filter=preset(l.fx).css||'none'
+  x.drawImage(source,crop.l*nw,crop.t*nh,keepX*nw,keepY*nh,0,0,W,H)
+  x.restore()
+  const look=preset(l.fx)
+  if(s.chroma||s.temperature||s.hue||look.mix||look.eq||(l.brightness||0)!==0||(l.contrast??1)!==1||(l.saturation??1)!==1){
+   const image=x.getImageData(0,0,W,H)
+   grade(image.data,s,l)
+   x.putImageData(image,0,0)
+  }
+  if(size.blur>.05){
+   const soft=blurred(holder,pic,size.blur)
+   x.clearRect(0,0,W,H);x.drawImage(soft,0,0)
+  }
+  if(s.sharpen||s.vignette||s.mask||s.radius||size.border){
+   const image=x.getImageData(0,0,W,H),data=image.data
+   if(s.sharpen)sharpen(image,s.sharpen)
+   const {gain,alpha,edge,cover}=shapeMaps(holder,s,W,H,size.border)
+   const color=size.border?[1,3,5].map(i=>parseInt(s.border.color.slice(i,i+2),16)):[0,0,0]
+   for(let i=0,p=0;p<W*H;p++,i+=4){
+    const e=edge[p]
+    for(let c=0;c<3;c++)data[i+c]=data[i+c]*gain[p]*(1-e)+color[c]*e
+    data[i+3]=(data[i+3]*alpha[p]*(1-e)+255*e)*cover[p]
+   }
+   x.putImageData(image,0,0)
+  }
+  const out=holder.canvas,{pad,offset}=size,fullW=W+2*pad,fullH=H+2*pad
+  if(out.width!==fullW||out.height!==fullH){out.width=fullW;out.height=fullH}
+  const o=out.getContext('2d')
+  o.clearRect(0,0,fullW,fullH)
+  if(s.shadow){
+   const dark=canvasOf(holder,'dark',W,H),d=dark.getContext('2d')
+   d.clearRect(0,0,W,H);d.drawImage(pic,0,0)
+   d.globalCompositeOperation='source-in';d.fillStyle='#000';d.fillRect(0,0,W,H);d.globalCompositeOperation='source-over'
+   o.globalAlpha=size.opacity;o.filter='blur('+size.sigma+'px)'
+   o.drawImage(dark,pad+offset,pad+offset)
+   o.globalAlpha=1;o.filter='none'
+  }
+  o.drawImage(pic,pad,pad)
+  return fullW/W
+ }
+ // Widest the layer gets, so the preview keeps one resolution while its size animates.
+ const widest=l=>l.keys?.length?Math.max(...l.keys.map(k=>num(k.scale??l.scale,.01,2,.4))):num(l.scale,.01,2,.4)
+ function render(node){
+  const holder=node.fx
+  if(!holder)return
+  const {l,s,p,box}=holder.args
+  const video=node.tagName==='VIDEO',nw=video?node.videoWidth:node.naturalWidth,nh=video?node.videoHeight:node.naturalHeight
+  if(!nw||!nh||video&&node.readyState<2)return
+  const W=Math.max(2,Math.min(960,Math.round(widest(l)*box.width*(window.devicePixelRatio||1))))
+  const key=JSON.stringify([s,l.fx,l.brightness,l.contrast,l.saturation,W,node.currentSrc||node.src,video?node.currentTime:0])
+  if(key!==holder.key){
+   holder.spread=compose(holder,node,nw,nh,s,l,W)
+   holder.key=key
+  }
+  holder.canvas.style.width=p.scale*holder.spread*100+'%'
+ }
+ function hide(node){
+  if(node.fx)node.fx.canvas.hidden=true
+ }
+ function drop(node){
+  node.fx?.canvas.remove()
+  delete node.fx
+ }
+ function attach(node){
+  if(!node.fx){
+   const canvas=document.createElement('canvas')
+   canvas.className='li-fx'
+   canvas.source=node
+   node.after(canvas)
+   node.fx={canvas}
+   if(!node.fxEvents){
+    node.fxEvents=true
+    const again=()=>{if(node.fx){node.fx.key='';render(node)}}
+    for(const name of ['load','loadeddata','seeked'])node.addEventListener(name,again)
+   }
+  }
+  return node.fx
+ }
  // p is the animated pose, box the preview size in pixels.
  function paint(node,l,t,p,box){
-  const style=node.style
+  const style=node.style,s=spec(l)
+  style.mixBlendMode=blends[s.blend][2]||''
+  if(!needsCanvas(s,l)){
+   drop(node)
+   style.width=p.scale*100+'%'
+   style.filter=[preset(l.fx).css||'','brightness('+(1+(l.brightness||0))+')','contrast('+(l.contrast??1)+')','saturate('+(l.saturation??1)+')'].join(' ').trim()
+   return
+  }
+  const holder=attach(node),canvas=holder.canvas
+  for(const name of ['left','top','transform','opacity','zIndex','mixBlendMode'])canvas.style[name]=style[name]
+  canvas.hidden=false
   style.width=p.scale*100+'%'
-  style.filter=[preset(l.fx).css||'','brightness('+(1+(l.brightness||0))+')','contrast('+(l.contrast??1)+')','saturate('+(l.saturation??1)+')'].join(' ').trim()
+  style.filter=''
+  // The element stays in the page to decode and play; only the canvas is seen.
+  style.opacity=0
+  holder.args={l,s,p,box}
+  render(node)
  }
- const api={presets,preset,paint}
+ const api={presets,preset,paint,hide,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
  if(typeof module!=='undefined')module.exports=api;else window.Look=api
 })()
