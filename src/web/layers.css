@@ -21,3 +21,45 @@
 #mlResult video{display:block;max-height:72vh;margin-bottom:10px}
 #layersWindow button:disabled{opacity:.45;cursor:default}
 #multi{font-weight:600}
+/* Editing on the picture */
+#mlView{position:relative}
+#mlView:focus-visible{outline:2px solid var(--mint);outline-offset:-2px}
+.st-layer{position:absolute;inset:0;overflow:hidden;touch-action:none;user-select:none}
+.st-guides,.st-guides i,.st-snap{position:absolute;pointer-events:none}
+.st-zone{background:#ff5c7a30;border:1px dashed #ff8ea3}
+.st-third-x{top:0;bottom:0;border-left:1px solid #fff7}
+.st-third-y{left:0;right:0;border-top:1px solid #fff7}
+.st-note{position:absolute;left:50%;top:44%;transform:translateX(-50%);white-space:nowrap;background:#000b;color:#ffd7de;border-radius:4px;padding:1px 6px;font-size:11px}
+.st-snap{background:#ffd166}
+.st-box{position:absolute;border:1px solid var(--mint);box-shadow:0 0 0 1px #0008;pointer-events:none}
+.st-box.st-locked{border-style:dashed;border-color:#ffb25c}
+.st-box button.st-handle{position:absolute;width:12px;height:12px;min-width:0;padding:0;border-radius:50%;background:#fff;border:2px solid #178a70;pointer-events:auto}
+.st-nw{left:-7px;top:-7px;cursor:nwse-resize}.st-ne{right:-7px;top:-7px;cursor:nesw-resize}
+.st-sw{left:-7px;bottom:-7px;cursor:nesw-resize}.st-se{right:-7px;bottom:-7px;cursor:nwse-resize}
+.st-turn{left:calc(50% - 6px);top:-28px;cursor:grab}
+.st-turn::after{content:"";position:absolute;left:3px;top:10px;height:15px;border-left:1px solid var(--mint)}
+.st-box[data-turn=below] .st-turn{top:auto;bottom:-28px}
+.st-box[data-turn=inside] .st-turn{top:14px}
+.st-box[data-turn=below] .st-turn::after{top:-17px}
+.st-box[data-turn=inside] .st-turn::after{display:none}
+.st-layer textarea.st-editor{position:absolute;resize:none;text-align:center;font-weight:700;font-family:Arial,sans-serif;line-height:1.15;background:#10141bee;color:#fff;border:1px solid var(--mint);border-radius:4px;padding:2px;white-space:pre;overflow:hidden}
+/* Top bar, menu and dialogs of the editing tools */
+#mlUndo,#mlRedo{font-size:17px;padding:4px 11px}
+#mlGuide{font-size:12px;padding:5px;max-width:118px}
+#mlGrid[aria-pressed=true]{background:#193934;color:var(--mint)}
+.ml-menu{position:fixed;inset:auto;margin:0;padding:5px;border:1px solid #39414f;border-radius:9px;background:#1b212c;color:#e7ebf4;box-shadow:0 8px 30px #000a;max-height:calc(100dvh - 90px);overflow:auto}
+.ml-menu:popover-open{display:flex;flex-direction:column;width:230px}
+.ml-menu button{display:flex;flex:none;justify-content:space-between;align-items:center;gap:14px;background:transparent;text-align:left;font-size:12px;padding:6px 10px}
+.ml-menu button[hidden]{display:none}
+.ml-menu small{margin:0}
+.ml-help{width:min(620px,94vw);max-height:88vh}
+.ml-help>div{display:flex;justify-content:space-between;align-items:center}
+.ml-help h3{margin:0}
+.ml-help h4{margin:14px 0 6px;color:var(--mint)}
+.ml-help dl{display:grid;grid-template-columns:minmax(150px,max-content) 1fr;gap:3px 14px;margin:0;font-size:12px}
+.ml-help dt{color:#fff;font-variant-numeric:tabular-nums}
+.ml-help dd{margin:0;color:#a9b4c7}
+.ml-replace select{display:block;width:100%;margin-top:5px}
+.ml-replace div{display:flex;justify-content:flex-end;gap:7px}
+#mlRecord[hidden]{display:none}
+#layersWindow .ml-left>div #mlFreeze,#layersWindow .ml-left>div #mlReplace{white-space:normal;line-height:1.25;font-size:12px;padding:6px 4px}

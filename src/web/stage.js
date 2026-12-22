@@ -1,0 +1,246 @@
+'use strict'
+// Editing on the picture: select, move, scale and turn layers, type into text, and the safe area guides.
+// It draws above the preview and never touches the preview nodes themselves.
+;(()=>{
+ const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
+ const {animated,pose,putKey,textLayer}=Motion
+ // Approximate share of a 9:16 picture covered by each app's own buttons and captions: [left, top, width, height].
+ const zones={
+  tiktok:[[0,0,1,.08],[0,.78,1,.22],[.85,.42,.15,.36]],
+  reels:[[0,0,1,.14],[0,.65,1,.35],[.85,.45,.15,.2]],
+  shorts:[[0,0,1,.1],[0,.78,1,.22],[.84,.42,.16,.36]]
+ }
+ const limits=l=>textLayer(l)?[.01,.3]:[.01,2]
+ window.LayerStage=(view,frame,overlay,ctx)=>{
+  const make=(parent,tag,cls,label)=>{
+   const node=document.createElement(tag)
+   node.className=cls
+   if(label){node.setAttribute('aria-label',label);node.title=label}
+   parent.append(node)
+   return node
+  }
+  const layer=make(view,'div','st-layer'),guides=make(layer,'div','st-guides'),boxes=make(layer,'div','st-boxes')
+  let drag=null,editor=null,safe='',grid=false
+  // The frame in the coordinates of the stage layer.
+  const area=()=>{
+   const a=frame.getBoundingClientRect(),b=layer.getBoundingClientRect()
+   return {x:a.left-b.left,y:a.top-b.top,w:frame.clientWidth,h:frame.clientHeight}
+  }
+  const visible=(l,time)=>l.kind!=='audio'&&!l.hidden&&time>=l.at&&time<l.at+l.duration
+  // Where a layer is drawn. The preview gives layer i the z-index i+1.
+  function place(l,index,time,f){
+   const node=[...overlay.children].find(x=>x.style.zIndex===String(index+1))
+   if(!node)return
+   const p=animated(l,time-l.at)
+   return {l,x:f.x+p.x*f.w,y:f.y+p.y*f.h,w:Math.max(12,node.offsetWidth),h:Math.max(12,node.offsetHeight),angle:p.rotation,node}
+  }
+  function hit(px,py){
+   const {layers,time}=ctx.get(),f=area()
+   for(let i=layers.length-1;i>=0;i--){
+    if(!visible(layers[i],time))continue
+    const box=place(layers[i],i,time,f)
+    if(!box)continue
+    const a=-box.angle*Math.PI/180,dx=px-box.x,dy=py-box.y
+    if(Math.abs(dx*Math.cos(a)-dy*Math.sin(a))<=box.w/2&&Math.abs(dx*Math.sin(a)+dy*Math.cos(a))<=box.h/2)return box
+   }
+  }
+  const rect=(node,x,y,w,h)=>Object.assign(node.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
+  function drawBoxes(){
+   const {layers,time,selection,selected}=ctx.get(),f=area()
+   const shown=editor?[]:layers.flatMap((l,i)=>selection.has(l.uid)&&visible(l,time)?place(l,i,time,f)||[]:[])
+   while(boxes.children.length>shown.length)boxes.lastChild.remove()
+   shown.forEach((b,i)=>{
+    const node=boxes.children[i]||make(boxes,'div','st-box')
+    node.dataset.uid=b.l.uid
+    rect(node,b.x-b.w/2,b.y-b.h/2,b.w,b.h)
+    node.style.transform='rotate('+b.angle+'deg)'
+    node.classList.toggle('st-locked',!!b.l.locked)
+    // Handles belong to the layer the inspector shows.
+    const handles=b.l.uid===selected&&!b.l.locked
+    // The turn handle goes above the box, else below, else inside: wherever it can still be reached.
+    const a=b.angle*Math.PI/180,reach=d=>{
+     const x=b.x-Math.sin(a)*d,y=b.y+Math.cos(a)*d
+     return x>8&&y>8&&x<layer.clientWidth-8&&y<layer.clientHeight-8
+    }
+    node.dataset.turn=reach(-b.h/2-22)?'above':reach(b.h/2+22)?'below':'inside'
+    if(handles===!!node.firstChild)return
+    node.replaceChildren()
+    if(!handles)return
+    for(const corner of ['nw','ne','sw','se']){
+     const h=make(node,'button','st-handle st-'+corner,'Kéo để đổi cỡ')
+     h.type='button';h.tabIndex=-1;h.dataset.handle='scale'
+    }
+    const turn=make(node,'button','st-handle st-turn','Kéo để xoay · Giữ Shift để xoay từng 15°')
+    turn.type='button';turn.tabIndex=-1;turn.dataset.handle='turn'
+   })
+  }
+  function drawGuides(){
+   const f=area()
+   rect(guides,f.x,f.y,f.w,f.h)
+   const state=[safe,grid,Math.abs(f.w/f.h-9/16)<.01].join()
+   if(guides.dataset.state===state)return
+   guides.dataset.state=state
+   guides.replaceChildren()
+   if(grid)for(const [cls,prop] of [['st-third-x','left'],['st-third-y','top']])for(const at of ['33.333%','66.667%'])make(guides,'i',cls).style[prop]=at
+   if(!safe)return
+   const tall=Math.abs(f.w/f.h-9/16)<.01
+   if(tall)for(const [x,y,w,h] of zones[safe])Object.assign(make(guides,'i','st-zone').style,{left:x*100+'%',top:y*100+'%',width:w*100+'%',height:h*100+'%'})
+   make(guides,'small','st-note').textContent=tall?'Vùng bị che, gần đúng':'Vùng an toàn chỉ dành cho khung 9:16'
+  }
+  function tick(){
+   if(!frame.clientWidth)return
+   drawGuides();drawBoxes()
+  }
+  const lines=(x,y)=>{
+   for(const el of layer.querySelectorAll('.st-snap'))el.remove()
+   const f=area()
+   if(x!==undefined)rect(make(layer,'i','st-snap'),f.x+x*f.w,f.y,1,f.h)
+   if(y!==undefined)rect(make(layer,'i','st-snap'),f.x,f.y+y*f.h,f.w,1)
+  }
+  // Writes values to the key at the playhead when the layer has keys, as the inspector does.
+  function apply(row,values,time){
+   if(row.keys?.length)putKey(row,clamp(time-row.at,0,row.duration),values)
+   else Object.assign(row,values)
+  }
+  const current=(l,time)=>pose(l,clamp(time-l.at,0,l.duration))
+  // The centre or an edge of the box sticks to the centre or an edge of the picture.
+  function magnet(value,half,size){
+   let best=6/size,result=value,line
+   for(const [target,guide] of [[.5,.5],[half,0],[1-half,1]])if(Math.abs(value-target)<best){
+    best=Math.abs(value-target);result=target;line=guide
+   }
+   return [result,line]
+  }
+  layer.onpointerdown=e=>{
+   if(e.button!==0||editor)return
+   e.preventDefault()
+   view.focus({preventScroll:true})
+   const origin=layer.getBoundingClientRect(),px=e.clientX-origin.left,py=e.clientY-origin.top
+   const handle=e.target.dataset.handle,{time}=ctx.get(),f=area()
+   let target
+   if(handle){
+    const uid=e.target.parentElement.dataset.uid,{layers}=ctx.get(),i=layers.findIndex(l=>l.uid===uid)
+    target=place(layers[i],i,time,f)
+   }else{
+    target=hit(px,py)
+    const toggle=e.shiftKey||e.ctrlKey||e.metaKey
+    if(!target){if(!toggle)ctx.select(null);return}
+    if(toggle){ctx.select(target.l.uid,'toggle');return}
+    ctx.select(target.l.uid,ctx.get().selection.has(target.l.uid)?'keep':undefined)
+   }
+   if(!target||target.l.locked)return
+   const {layers,selection}=ctx.get()
+   const group=handle?[target.l]:layers.filter(l=>selection.has(l.uid)&&!l.locked&&visible(l,time))
+   drag={handle,target,group,time,f,px,py,values:null}
+   layer.setPointerCapture(e.pointerId)
+  }
+  layer.onpointermove=e=>{
+   if(!drag){
+    if(e.buttons)return
+    const origin=layer.getBoundingClientRect()
+    layer.style.cursor=e.target.dataset.handle?'':hit(e.clientX-origin.left,e.clientY-origin.top)?'move':'default'
+    return
+   }
+   const {handle,target,group,time,f,px,py}=drag
+   const origin=layer.getBoundingClientRect(),x=e.clientX-origin.left,y=e.clientY-origin.top
+   if(!drag.values&&Math.hypot(x-px,y-py)<3)return
+   const start=current(target.l,time)
+   let values
+   if(handle==='scale'){
+    const ratio=Math.hypot(x-target.x,y-target.y)/Math.max(1,Math.hypot(px-target.x,py-target.y))
+    values=new Map([[target.l.uid,{scale:clamp(start.scale*ratio,...limits(target.l))}]])
+   }else if(handle==='turn'){
+    let angle=start.rotation+(Math.atan2(y-target.y,x-target.x)-Math.atan2(py-target.y,px-target.x))*180/Math.PI
+    angle=((angle+540)%360)-180
+    if(e.shiftKey)angle=Math.round(angle/15)*15
+    else if(Math.abs(angle-Math.round(angle/90)*90)<3)angle=Math.round(angle/90)*90
+    values=new Map([[target.l.uid,{rotation:clamp(angle,-360,360)}]])
+   }else{
+    let dx=(x-px)/f.w,dy=(y-py)/f.h,lineX,lineY
+    if(!e.altKey){
+     const a=target.angle*Math.PI/180
+     const halfW=(Math.abs(target.w*Math.cos(a))+Math.abs(target.h*Math.sin(a)))/2/f.w
+     const halfH=(Math.abs(target.w*Math.sin(a))+Math.abs(target.h*Math.cos(a)))/2/f.h
+     let to
+     ;[to,lineX]=magnet(start.x+dx,halfW,f.w);dx=to-start.x
+     ;[to,lineY]=magnet(start.y+dy,halfH,f.h);dy=to-start.y
+    }
+    lines(lineX,lineY)
+    values=new Map(group.map(l=>{const p=current(l,time);return [l.uid,{x:clamp(p.x+dx,0,1),y:clamp(p.y+dy,0,1)}]}))
+   }
+   drag.values=values
+   ctx.preview(new Map(group.map(l=>{
+    const draft=structuredClone(l)
+    apply(draft,values.get(l.uid),time)
+    return [l.uid,draft]
+   })))
+  }
+  function finish(commit){
+   if(!drag)return
+   const {values,time,handle,target}=drag
+   drag=null
+   lines()
+   ctx.preview(null)
+   // A plain click on one of several selected layers selects just that one.
+   if(commit&&!values&&!handle)ctx.select(target.l.uid)
+   if(commit&&values)ctx.change(rows=>{
+    for(const row of rows)if(values.has(row.uid)&&!row.locked)apply(row,values.get(row.uid),time)
+   })
+  }
+  layer.onpointerup=()=>finish(true)
+  layer.onpointercancel=layer.onlostpointercapture=()=>finish(false)
+  function type(box){
+   const l=box.l,input=make(layer,'textarea','st-editor','Sửa nội dung chữ · Enter để lưu, Shift Enter xuống dòng')
+   input.value=l.text||''
+   const style=getComputedStyle(box.node),f=area()
+   const size=parseFloat(style.fontSize)||16
+   const width=Math.max(box.w+size*2,160),height=Math.max(box.h+8,size*2)
+   rect(input,clamp(box.x-width/2,f.x,Math.max(f.x,f.x+f.w-width)),box.y-height/2,width,height)
+   input.style.fontSize=size+'px'
+   editor=input
+   const close=save=>{
+    if(editor!==input)return
+    editor=null
+    const value=input.value
+    input.remove()
+    if(save&&value!==l.text)ctx.change(rows=>{
+     const row=rows.find(r=>r.uid===l.uid)
+     if(row&&!row.locked)row.text=value
+    })
+    else tick()
+   }
+   input.onblur=()=>close(true)
+   input.onpointerdown=e=>e.stopPropagation()
+   input.onkeydown=e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close(false);view.focus()}
+    else if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();close(true);view.focus()}
+   }
+   tick()
+   input.select()
+  }
+  layer.ondblclick=e=>{
+   if(editor)return
+   const origin=layer.getBoundingClientRect(),box=hit(e.clientX-origin.left,e.clientY-origin.top)
+   if(box&&textLayer(box.l)&&!box.l.locked)type(box)
+  }
+  // Arrow keys. Returns false when nothing on the picture can move, so the keys keep their other meaning.
+  function nudge(dx,dy){
+   const {layers,selection,time}=ctx.get()
+   const uids=layers.filter(l=>selection.has(l.uid)&&!l.locked&&visible(l,time)).map(l=>l.uid)
+   if(!uids.length)return false
+   ctx.change(rows=>{
+    for(const row of rows)if(uids.includes(row.uid)){
+     const p=current(row,time)
+     apply(row,{x:clamp(p.x+dx,0,1),y:clamp(p.y+dy,0,1)},time)
+    }
+   },'nudge:'+uids)
+  }
+  new ResizeObserver(tick).observe(frame)
+  new ResizeObserver(tick).observe(view)
+  return {
+   tick,nudge,
+   guide(name){safe=Object.hasOwn(zones,name)?name:'';tick()},
+   thirds(on){grid=on;tick()}
+  }
+ }
+})()

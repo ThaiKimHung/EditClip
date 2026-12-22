@@ -10,7 +10,6 @@
 .lt-scroll{min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#455062 #141923;scrollbar-width:thin}
 .lt-grid{position:relative;min-height:100%;isolation:isolate;touch-action:none;cursor:crosshair}
 .lt-ruler,.lt-row{position:relative;height:42px;border-bottom:1px solid #272e3c;background:#151a23}
-.lt-row:nth-child(odd){background:#191f29}
 .lt-ruler{position:sticky;top:0;z-index:4;height:25px;background:#11151d;color:#96a6bc;font-size:11px;overflow:clip}
 .lt-label{position:sticky;left:0;width:158px;z-index:3;height:100%;gap:3px;padding:0 7px 0 10px;background:#1e2531;border-right:1px solid #363d4c;cursor:default}
 .lt-label.lt-selected{background:#223e3e;color:#8bf1d6}
@@ -37,3 +36,20 @@
 .lt-key{bottom:5px;height:7px;width:7px;background:#ffdb75;transform:translateX(-50%) rotate(45deg)}
 .lt-cursor{position:absolute;top:0;bottom:0;background:#ff8476;width:2px;pointer-events:none;z-index:2}
 .lt-cursor::before{content:"";position:absolute;top:25px;left:-4px;border:5px solid transparent;border-top-color:#ff8476}
+/* Rows are placed by the script so that only those in view exist. */
+.lt-row{position:absolute;left:0;right:0}
+.lt-row.lt-odd{background:#191f29}
+.lt-swept{outline:2px dashed #69efd0;outline-offset:-2px}
+.lt-primary{box-shadow:inset 0 0 0 2px #fff9}
+.lt-marquee{position:absolute;z-index:2;border:1px solid #69efd0;background:#69efd022;pointer-events:none}
+.lt-marquee[hidden],.lt-kind[hidden],.lt-label button[hidden]{display:none!important}
+.lt-beats{position:absolute;top:0;max-width:none;pointer-events:none;opacity:.75}
+.lt-host .lt-ruler button.lt-marker{position:absolute;top:2px;z-index:1;height:21px;min-width:11px;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 4px;margin-left:-1px;border:0;border-left:2px solid var(--mark);border-radius:0 4px 4px 0;background:color-mix(in srgb,var(--mark) 45%,#11151d);color:#fff;font-size:11px;cursor:ew-resize;touch-action:none}
+.lt-ruler .lt-label{z-index:2}
+.lt-block:focus-visible,.lt-host button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+.lt-scroll:focus{outline:none}
+.lt-markerform{width:280px;padding:16px}
+.lt-markerform .lt-field{display:block;margin-bottom:10px}
+.lt-markerform .lt-input{display:block;width:100%;margin-top:4px}
+.lt-markerform .lt-actions{display:flex;justify-content:flex-end;gap:6px}
+.lt-thumb:not([src]){visibility:hidden}
