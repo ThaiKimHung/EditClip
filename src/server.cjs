@@ -27,7 +27,7 @@ const server=http.createServer(async(req,res)=>{
  const {busy,status,batch,mode,result,error}=recent.get(pid)||{}
  return json({busy,status,batch,mode,result,error})
  }
- if(path==='ping')return json({service:'LumaWeb',version:'0.8-preview'})
+ if(path==='ping')return json({service:'LumaWeb',version:'0.9-preview'})
  if(path.startsWith('cover/')){
  const frame=await sample(path.slice(6),new URLSearchParams(query).get('time')||'0',true)
  if(!frame.length)throw Error('Không đọc được khung hình')
@@ -40,13 +40,14 @@ const server=http.createServer(async(req,res)=>{
  if(frame.length){res.setHeader('Content-Type','image/jpeg');return res.end(frame)}
  }
  if(path.startsWith('get/')){let name=path.slice(4);if(!/^(Clip-[0-9a-fpt-]+[.]mp4|Bai-dang-[0-9a-f]+[.]txt|LumaCut-[0-9a-f]+[.]zip)$/.test(name))return res.writeHead(404).end();let f=p.join(out,name);res.writeHead(200,{'Content-Disposition':'attachment; filename='+name,'Content-Type':'application/octet-stream','Content-Length':fs.statSync(f).size});return await pipeline(fs.createReadStream(f),res)}
- if(path===''||path==='editor'||files.includes(path)||/^(timeline|inspector|layers|review)\.(js|css)$/.test(path)){
+ if(path===''||path==='editor'||files.includes(path)||/^(timeline|inspector|layers|review|dubbing|subtitles)\.(js|css)$/.test(path)){
  const type=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'
  res.setHeader('Content-Type',type+';charset=utf-8')
  return res.end(fs.readFileSync(p.join(__dirname,path==='editor'?'index.html':path||'studio.html')))
  }
- if(path==='preview.mp4'||path.startsWith('file/')||path.startsWith('thumb/')){
- let id=path.split('/')[1]||'preview.mp4',thumb=path.startsWith('thumb'),file=path==='preview.mp4'?projects.preview(pid):media(id)+(thumb?'.jpg':'');if(path==='preview.mp4')res.setHeader('Cache-Control','no-store')
+ const studioOutput=/^studio-output\/Studio-[0-9a-f-]{36}\.mp4$/.test(path)
+ if(studioOutput||path==='preview.mp4'||path.startsWith('file/')||path.startsWith('thumb/')){
+ let id=path.split('/')[1]||'preview.mp4',thumb=path.startsWith('thumb'),file=studioOutput?p.join(out,id):path==='preview.mp4'?projects.preview(pid):media(id)+(thumb?'.jpg':'');if(path==='preview.mp4')res.setHeader('Cache-Control','no-store')
  let size=fs.statSync(file).size,range=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/),start=range?+range[1]:0,end=range&&range[2]?Math.min(+range[2],size-1):size-1
  if(start>end)return res.writeHead(416).end()
  const type={webm:'video/webm',wav:'audio/wav',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',cube:'text/plain'}
@@ -96,7 +97,7 @@ const server=http.createServer(async(req,res)=>{
  const work=spec.mode==='cutout'?cutout(spec,job):task(spec,job)
  work.then(result=>{
  if(spec.mode==='preview')fs.renameSync(p.join(home,'Preview.mp4'),projects.preview(pid))
- if(['batch','merge'].includes(spec.mode))projects.exported(pid)
+ if(['batch','merge'].includes(spec.mode)||spec.mode==='studio'&&spec.action==='export')projects.exported(pid)
  job.result=result
  }).catch(e=>job.error=e.message).finally(()=>{job.busy=false;last=Date.now();projects.pump()})
  return json(true)

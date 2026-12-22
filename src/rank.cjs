@@ -176,4 +176,4 @@ async function analyze(clips,opt,dir,j,{speech,probe,media,ff}){
  for(const item of items.sort((a,b)=>b.score-a.score))if(!unique.some(other=>other.id!==item.id&&duplicate(item,other)))unique.push(item)
  return {items:unique.map(({vec,...item})=>item),warnings}
 }
-module.exports={analyze,rank}
+module.exports={analyze,rank,encoder}

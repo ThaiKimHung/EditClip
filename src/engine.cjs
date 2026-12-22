@@ -25,7 +25,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0))
 async function speech(id,lang,dir,j){
  const file=media(id),meta=await probe(file)
  if(!meta.a)return []
- if(!['auto','vi','en'].includes(lang))lang='vi'
+ if(!['auto','vi','en','zh','ja','ko'].includes(lang))lang='vi'
  let cache=file+'.'+lang+'.words-v1.json'
  if(fs.existsSync(cache))return JSON.parse(fs.readFileSync(cache))
  const lines=[]
@@ -113,6 +113,7 @@ async function task(req,j){
  const dir=fs.mkdtempSync(p.join(home,'tmp-'))
  try{
  const {clips,opt,mode}=req
+ if(mode==='studio')return await require('./dubbing.cjs').processStudio(req,dir,j,{speech,probe,media,ff,out})
  if(!clips.length)throw Error('Timeline trống')
  if(mode==='viral'){
  const result=await require('./rank.cjs').analyze(clips,opt,dir,j,{speech,probe,media,ff})

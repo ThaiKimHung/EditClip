@@ -12,7 +12,7 @@ async function test(){
  browser=await chromium.launch({channel:'msedge',headless:true})
  const ctx=await browser.newContext({viewport:{width:1366,height:768}})
  const errors=[]
- if(process.argv.includes('--review'))await ctx.route('**/*',route=>{
+ if(process.argv.includes('--review')||process.argv.includes('--studio'))await ctx.route('**/*',route=>{
   const target=new URL(route.request().url())
   if(target.origin===new URL(url).origin||['data:','blob:'].includes(target.protocol))return route.continue()
   errors.push(target.origin)
@@ -36,6 +36,43 @@ async function test(){
  await page.waitForSelector('#sources .source')
  await ready()
  const source=(await state(id)).assets[0].id
+ if(process.argv.includes('--studio')){
+  const job=async selector=>{
+   await click(selector)
+   await page.waitForFunction(()=>!document.querySelector('#duBody').inert,null,{timeout:90000})
+   assert.match(await page.textContent('#duMessage'),/Đã xong|Đã lưu/)
+  }
+  await click('#openStudio')
+  await page.setInputFiles('#duSrt',{name:'short.srt',mimeType:'text/plain',buffer:Buffer.from('1\n00:00:00,500 --> 00:00:04,000\nAnna bought 3 books in Paris.\n\n2\n00:00:04,500 --> 00:00:07,500\nThank you very much.')})
+  await page.waitForSelector('.du-cue')
+  await job('#duTranslate')
+  assert.match(await page.inputValue('[aria-label="Tiếng Việt 1"]'),/Paris/)
+  await page.fill('[aria-label="Tiếng Việt 2"]','Cảm ơn bạn rất nhiều.')
+  await job('#duGenerate')
+  const original=(await state(id)).dubbing.sources[0].rows
+  await page.fill('[aria-label="Tiếng Việt 1"]','Anna đã mua ba cuốn sách ở Paris.')
+  await job('.du-cue:first-child button:text("Đọc lại")')
+  const saved=(await state(id)).dubbing.sources[0].rows
+  assert.notEqual(original[0].audio.id,saved[0].audio.id)
+  assert.equal(original[1].audio.id,saved[1].audio.id)
+  await click('#duTabScript');await job('#duSummary')
+  await click('#duChapters button:first-of-type >> nth=0')
+  await click('#duToVoice');await job('#duRead')
+  await job('#duSeparate')
+  assert.equal(await page.inputValue('#duMix'),'bed')
+  await job('#duExport')
+  await page.waitForFunction(()=>document.querySelector('#duExportDialog video').readyState>=2)
+  await click('#duExportDialog button')
+  await page.reload();await ready();await click('#openStudio')
+  assert.equal(await page.inputValue('[aria-label="Tiếng Việt 2"]'),'Cảm ơn bạn rất nhiều.')
+  const download=page.waitForEvent('download')
+  await click('#duDownload')
+  const srt=fs.readFileSync(await (await download).path(),'utf8')
+  assert.match(srt,/Anna bought/);assert.match(srt,/Cảm ơn bạn/)
+  assert.deepEqual(errors,[])
+  console.log('OK: offline translation, dubbing, edit one cue, summary, narration, separation, MP4, reload and SRT')
+  return
+ }
  if(process.argv.includes('--review')){
   await page.selectOption('#seconds','10')
   await click('#go')

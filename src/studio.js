@@ -14,6 +14,7 @@ async function api(route,data){
 }
 function notice(message){$('notice').hidden=!message;$('msg').textContent=message||''}
 function lock(value,cancel=false){
+ $('openStudio').disabled=value
  busy=value;$('work').inert=value;$('reset').disabled=value;$('openProjects').disabled=value;$('editor').inert=value;$('cancel').hidden=!cancel
  $('notice').classList.toggle('run',value);if(value)v.pause()
 }

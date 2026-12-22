@@ -1,0 +1,41 @@
+#dubDialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;padding:0;width:100vw;height:100dvh;max-width:none;max-height:none;border:none;background:#0b1017;color:#eef3fa;font-size:14px;overflow:auto}
+#dubDialog :is(button,input,textarea,select){box-sizing:border-box;font:inherit;border-radius:8px;margin:0;padding:9px 12px;max-width:100%;min-width:0}
+#dubDialog :is(input,textarea,select){background:#10151d;color:#f1f5fa;border:1px solid #323c4b}
+#dubDialog button:not(.primary){background:#242d3a;color:#dce4f1}
+#dubDialog button:hover:not(:disabled){outline:1px solid var(--mint)}
+#dubDialog button:disabled{opacity:.45}
+#dubDialog button[aria-pressed=true]{color:var(--mint);background:#203b38}
+#dubDialog .du-bar{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+#dubDialog .du-top,#dubDialog .du-foot{background:#151c26;padding:12px 20px}
+.du-top strong{color:var(--mint);font-size:18px}
+#duSource{width:min(360px,34vw)}
+#duMessage{flex:1;min-width:140px;overflow-wrap:anywhere;max-height:70px;overflow:auto}
+#duBody{display:grid;grid-template-columns:minmax(315px,33%) minmax(0,1fr);min-height:0;gap:12px;padding:12px}
+#duBody>.du-pane{min-width:0;overflow:auto;background:#151b25;border-radius:12px;padding:16px}
+#duMonitor{position:relative;background:#06090d;overflow:hidden;border-radius:10px;margin-bottom:12px}
+#dubDialog #duVideo{width:100%;height:clamp(160px,33vh,420px);object-fit:contain;position:static;display:block}
+#duCaption{position:absolute;bottom:50px;left:4%;width:92%;text-align:center;white-space:pre-line;text-shadow:0 1px 4px #000;pointer-events:none;font-weight:600}
+#duCaption span{display:table;margin:1px auto;background:#000b;padding:3px 6px}
+#duCaption span:last-child,#dubDialog a,#duMessage{color:var(--mint)}
+#dubDialog audio{width:100%;height:36px;display:block;margin:9px 0}
+#dubDialog label{margin:8px 0;display:flex;align-items:center;gap:7px;font-size:13px}
+#dubDialog input[type=checkbox]{width:16px;height:16px}
+#duBody p,#dubDialog small{color:#aebcd0;font-size:13px;line-height:1.5}
+#duBody h3{margin:16px 0 8px}
+#duBody .du-tabs{margin-bottom:14px;padding-bottom:12px;border-bottom:1px solid #323b4c}
+#duBody .du-cue{padding:13px 0;border-bottom:1px solid #303a48}
+#duBody .du-cue.current{box-shadow:inset 3px 0 var(--mint);padding-left:10px;background:#18272e}
+#duBody .du-cue .du-bar{font-size:12px;gap:5px}
+#duBody .du-cue :is(button,input){padding:6px 8px}
+#duBody .du-cue input{width:88px}
+#duBody .du-pair{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:8px 0}
+#duBody textarea{width:100%;line-height:1.5;resize:vertical}
+#duBody .du-warning{color:#ffcc89;display:block}
+#duBody .du-wide{width:100%;margin:8px 0}
+#duBody .du-chapter{display:grid;grid-template-columns:auto 1fr;gap:8px;align-items:start;margin:10px 0}
+#duBody .du-chapter button{color:var(--mint);font-size:12px}
+#duExportDialog{background:#151b25;color:white;width:min(920px,94vw);border:1px solid #424f61;border-radius:16px;padding:18px}
+#duExportDialog::backdrop{background:#000c}
+#duExportDialog video{display:block;position:static;width:100%;height:70vh;background:#050608;margin:12px 0}
+#duExportDialog a{color:var(--mint);margin-left:15px}
+@media(max-width:850px){#duBody{display:block;overflow:auto}#duBody>.du-pane{overflow:visible;margin-bottom:12px}#duBody .du-pair{grid-template-columns:1fr}}

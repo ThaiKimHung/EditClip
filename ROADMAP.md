@@ -1,6 +1,6 @@
 # LumaCut Web · Kế hoạch phát triển v0.5–v1.0
 
-**Phiên bản hiện tại** v0.8-preview · **Mốc tiếp theo** v0.9 · **Mục tiêu** v1.0
+**Phiên bản hiện tại** v0.9-preview · **Mốc tiếp theo** v1.0 · **Mục tiêu** v1.0
 
 Mục tiêu là giúp người dựng biến video dài 1–2 giờ thành các clip ngắn có thể duyệt, chỉnh sửa và xuất hàng loạt trên máy cá nhân. CapCut, OpusClip và Submagic là các sản phẩm tham khảo cho trình dựng, chọn cảnh và phụ đề.
 
@@ -12,7 +12,7 @@ Mục tiêu là giúp người dựng biến video dài 1–2 giờ thành các 
 | [v0.6](#v06) | Giao diện và quản lý dự án | Cao | Đang kiểm thử |
 | [v0.7](#v07) | Timeline nhiều lớp và hiệu ứng | Cao | Bản thử nghiệm |
 | [v0.8](#v08) | Phân tích nội dung và chọn cảnh | Cao | Bản thử nghiệm |
-| [v0.9](#v09) | Dịch, lồng tiếng và tóm tắt | Trung bình | Dự kiến |
+| [v0.9](#v09) | Dịch, lồng tiếng và tóm tắt | Trung bình | Bản thử nghiệm |
 | [v1.0](#v10) | Tự động hóa và tối ưu hiệu năng | Cao | Dự kiến |
 
 Các ô đã đánh dấu thể hiện chức năng hiện có. Chỉ đánh dấu hoàn tất hạng mục mới sau khi kiểm thử trên bản chạy thực tế. Thứ tự triển khai có thể điều chỉnh theo kết quả kiểm thử.
@@ -136,18 +136,20 @@ Xem [hướng dẫn sử dụng hiện tại](./Huong-dan.md) để đối chi�
 <a id="v09"></a>
 ## v0.9 · AI Studio
 
-- [ ] Tạo giọng đọc tiếng Việt từ văn bản.
-- [ ] Dịch tiếng Anh, Trung, Nhật và Hàn sang tiếng Việt.
-- [ ] Lồng tiếng tự động, điều chỉnh tốc độ đọc theo thời lượng cảnh.
-- [ ] Tách giọng khỏi nhạc nền, khử nhiễu và cân bằng âm lượng.
-- [ ] Tạo kịch bản tóm tắt có liên kết tới đoạn nguồn.
-- [ ] Tạo, chỉnh và xuất phụ đề song ngữ.
+- [x] Tạo giọng đọc tiếng Việt từ văn bản.
+- [x] Dịch tiếng Anh, Trung, Nhật và Hàn sang tiếng Việt.
+- [x] Lồng tiếng tự động, điều chỉnh tốc độ đọc theo thời lượng cảnh.
+- [x] Tách giọng khỏi nhạc nền, khử nhiễu và cân bằng âm lượng.
+- [x] Tạo kịch bản tóm tắt có liên kết tới đoạn nguồn.
+- [x] Tạo, chỉnh và xuất phụ đề song ngữ.
 
 **Điều kiện hoàn thành**
 
-- [ ] Kiểm tra riêng tên người, địa danh, số liệu và nghĩa câu trên mẫu của từng ngôn ngữ.
-- [ ] Nghe lại các điểm nối và so khớp lời đọc, phụ đề, hình ảnh sau khi xuất.
-- [ ] Cho phép chỉnh lời dịch trước khi tổng hợp lại từng đoạn.
+- [x] Kiểm tra riêng tên người, địa danh, số liệu và nghĩa câu trên mẫu của từng ngôn ngữ.
+- [x] Nghe lại các điểm nối và so khớp lời đọc, phụ đề, hình ảnh sau khi xuất.
+- [x] Cho phép chỉnh lời dịch trước khi tổng hợp lại từng đoạn.
+
+Đã thử trên video ngắn. Bản tóm tắt trích câu từ lời thoại. Chất lượng tách âm với nhạc có lời và dịch hội thoại nhiều người cần được đánh giá thêm.
 
 <a id="v10"></a>
 ## v1.0 · Tự động hóa và tối ưu hiệu năng
@@ -206,3 +208,8 @@ Mỗi lần kiểm thử, thêm một dòng và ghi rõ có dùng cache hay khô
 | v0.8-preview | Video 21,17 giây với giọng Windows, mục tiêu 10 giây, tối đa 3, ngưỡng 55 | Phân tích mới, bản đối chứng dùng chung lời và đặc trưng | 9,98 giây, không đo VRAM | Cả hai giữ 2/2 đề xuất, không trùng ý, không phải sửa mốc 0–8,96 và 8,96–17,94. Đã hiện đủ câu kết. Đối chứng là mã chọn cảnh trước v0.8 lưu trong tests/baseline, chưa có bản phát hành v0.5 độc lập để thử toàn bộ. |
 | v0.8-preview | Toàn bộ bài thử tự động và kiểm tra API dự án | CPU, dữ liệu tạm | 3,69 giây và 0,78 giây | 17/17 ca đạt, kiểm tra khởi động lại và di trú dự án đạt. |
 | v0.8-preview | Edge 8 giây, trình dựng nhiều lớp và hàng đợi | Phân tích mới, hàng đợi dùng cache | 5,46 giây cho phân tích, preview và hàng đợi | Qua dựng thử, hoàn tác, mở lại, xuất H.264/AAC. |
+| v0.9-preview | 4 câu Anh, Trung, Nhật và Hàn | M2M100 CPU, không cache dịch | 5,56 giây gồm nạp mô hình | Đúng tên Anna, Paris, 3 cuốn sách và hành động mua trên từng câu. Thử hủy đạt. |
+| v0.9-preview | Giọng Việt và âm 660 Hz, 3 giây | Piper, Spleeter CPU, không cache | 3,36 giây, không đo VRAM | Hai tệp riêng dài 3 giây, giọng đã lọc nhiễu, nhạc giữ âm 660 Hz. Chưa thử bản nhạc có lời hát. |
+| v0.9-preview | Hai câu tiếng Việt, video 7 giây | Tạo mới rồi dùng lại câu chưa sửa | 3,68 giây, không đo VRAM | Nghe lại hai câu, kiểm tra khoảng lặng, mốc chữ, đổi riêng một câu và xuất MP4. |
+| v0.9-preview | Edge 8 giây, chặn mạng ngoài localhost | Dịch và đọc mới, dùng lại câu đã đọc khi xuất | Không đo VRAM | Qua dịch, sửa từng câu, tóm tắt, nghe, tách nền, xuất, mở lại và tải SRT. |
+| v0.9-preview | Bộ thử hồi quy, video 1–8 giây | Thư mục tạm mới, có kiểm tra dùng lại WAV và cache B-roll | 28 bài trong 12,21 giây, không đo VRAM | 28/28 đạt gồm nhận dạng lại bản lồng tiếng. Hai lượt Edge kiểm tra AI Studio và AI Clips đều đạt. |
