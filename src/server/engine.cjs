@@ -71,7 +71,9 @@ async function tail({c,file,m,end,plan,seconds,out},clip,{opt,dir,j,w,h,fps,foll
  // tpad only repeats frames of a stream with a known rate, so fps has to come before it.
  const T=out.duration,speed=plan.speed,hold='tpad=stop_mode=clone:stop_duration='+T+',fps='+fps
  const save=['-an','-r',String(fps),'-t',String(T),'-c:v','libx264','-preset','ultrafast','-qp','0','-pix_fmt','yuv420p',out.file]
- if(!m.image&&!plan.gaps.length&&m.len-end>.1){
+ // A removed part just past the clip must not show up in the transition either.
+ const hidden=require('../shared/auto.js').ranges(c.removed).some(([a,b])=>b>end&&a<end+T*speed)
+ if(!m.image&&!plan.gaps.length&&!hidden&&m.len-end>.1){
  if(follow)follow=faces.crop(track,end,T*speed,dir,w,h)
  const zoom=plan.zoom?effects.zoomFilter(plan,w,h,seconds)+',':''
  fs.writeFileSync(p.join(dir,'tail.txt'),'[0:v:0]settb=AVTB,setpts=(PTS-STARTPTS)/'+speed+',fps=30,'+effects.picture(c,opt,m,w,h,follow)+','+zoom+hold+'[v]')
@@ -141,8 +143,11 @@ async function render(clips,opt,dir,j,reserve){
  if(opt.fade){
  // Fades run before cuts and speed unless those came first, so their times are scaled to match.
  const span=early?seconds:d,k=early?1:speed,len=Math.min(.35*k,span/2)
- if(!into)vf+=',fade=in:d='+len
- if(!out)vf+=',fade=out:st='+Math.max(0,span-.35*k)+':d='+len
+ // A cut of the user's at either end would swallow the fade, so it starts or ends with the kept picture.
+ const head=plan.manual&&plan.gaps[0].a===0?plan.gaps[0].b/30:0
+ const last=plan.manual&&plan.gaps.at(-1).b===plan.frames?plan.gaps.at(-1).a/30:span
+ if(!into)vf+=',fade=in:'+(head?'st='+head+':':'')+'d='+len
+ if(!out)vf+=',fade=out:st='+Math.max(0,last-.35*k)+':d='+len
  }
  let name='c'+i+(joined?'.mov':'.mp4')
  const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:speed!==1||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out})
