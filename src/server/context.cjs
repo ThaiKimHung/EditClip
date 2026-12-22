@@ -1,5 +1,5 @@
 'use strict'
-const Words=require('./words.js')
+const Words=require('../shared/words.js')
 const dot=(a,b)=>a.reduce((sum,x,i)=>sum+x*b[i],0)
 const cap=n=>Math.max(0,Math.min(1,n))
 const endMark=/[.!?。！？]["”’)]?$/

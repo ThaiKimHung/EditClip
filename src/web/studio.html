@@ -1,12 +1,72 @@
-<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LumaCut • AI Clips</title><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="review.css"></head>
-<body class="ws-studio"><nav><div class="row shell"><strong class="brand"><svg viewBox="0 0 32 32"><path fill="#69efd0" d="M0 4h14L6 17H0zM18 4h14L14 28H0zM26 15h6v13H18z"/></svg>LumaCut</strong><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><span class="spacer"></span></div></nav><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="aiJump">AI Clips</button><a href="editor" id="editor">Trình dựng</a><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button><button id="presetJump">Preset</button><button id="openQueue">Hàng đợi <span class="pill" id="qCount">0</span></button><button id="folder">Thư mục xuất ↗</button><span class="spacer"></span><small class="local">● &nbsp;Chạy trên máy</small><button id="shutdown" title="Dừng dịch vụ trên máy">Tắt web</button></div>
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LumaCut • AI Clips</title><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="review.css"><link rel="stylesheet" href="automation.css"></head>
+<body class="ws-studio"><nav><div class="row shell"><strong class="brand"><svg viewBox="0 0 32 32"><path fill="#69efd0" d="M0 4h14L6 17H0zM18 4h14L14 28H0zM26 15h6v13H18z"/></svg>LumaCut</strong><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><span class="spacer"></span></div></nav><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="aiJump">AI Clips</button><a href="editor" id="editor">Trình dựng</a><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button><button id="presetJump">Preset</button><button id="openQueue">Hàng đợi <span class="pill" id="qCount">0</span></button><button id="openAutomation" aria-haspopup="dialog">Tự động hóa</button><button id="folder">Thư mục xuất ↗</button><span class="spacer"></span><small class="local">● &nbsp;Chạy trên máy</small><button id="shutdown" title="Dừng dịch vụ trên máy">Tắt web</button></div>
 <main class="shell">
 <div class="row head"><div><small class="label">AI CLIPS &nbsp; / &nbsp; STUDIO</small><h1>Chọn cảnh nổi bật</h1><p>Từ video dài đến loạt clip ngắn, có phụ đề và điểm đánh giá từng cảnh.</p></div><span class="spacer"></span><button class="outline" id="reset">＋ Dự án mới</button></div>
 <div id="notice" role="status" hidden><span id="msg"></span><button id="cancel" hidden>Hủy tác vụ</button></div>
 <section class="panel" id="queuePanel" hidden>
 <div class="row"><h2>Hàng đợi xuất tự động</h2><span class="spacer"></span><button id="pauseQueue" class="outline">Tạm dừng sau video này</button><button id="clearJobs">Dọn lịch sử</button><button id="closeQueue">✕</button></div>
-<p id="queueHelp">Mỗi nguồn là một tác vụ. Đóng tab vẫn tiếp tục xử lý khi máy còn hoạt động.</p>
+<p id="queueHelp">Mỗi video cho mỗi kênh là một tác vụ. Đóng tab vẫn tiếp tục xử lý khi máy còn hoạt động.</p>
+<details id="queueSettings"><summary>Lịch chạy &amp; tài nguyên</summary>
+<small>Áp dụng cho hàng đợi của dự án hiện tại.</small>
+<fieldset><legend>Khung giờ chạy hằng ngày</legend>
+<label>Từ<input type="time" id="windowFrom"></label><label>Đến<input type="time" id="windowTo"></label>
+<button type="button" class="outline" id="setWindow">Đặt khung giờ</button><button type="button" class="outline" id="clearWindow">Chạy cả ngày</button>
+<small id="windowState"></small></fieldset>
+<label class="check"><input type="checkbox" id="limitCpu">Chỉ dựng bằng CPU</label>
+<small>Chỉ áp dụng cho bước dựng video, không ngăn các mô hình AI dùng GPU.</small>
+<label class="check"><input type="checkbox" id="limitBackground">Chạy nền (ưu tiên thấp)</label>
+<label>Dung lượng trống tối thiểu (GB, 0 là không giới hạn)<input type="number" id="limitFree" min="0" max="100000" step="any"></label>
+</details>
+<p id="queueWaiting" role="status" hidden></p>
 <div id="jobs"></div></section>
+<dialog id="automationDialog" aria-labelledby="automationTitle">
+<div class="au-head"><div class="au-top"><h2 id="automationTitle">Tự động hóa</h2><button type="button" id="automationClose" aria-label="Đóng">✕</button></div>
+<div class="au-tabs" role="tablist" aria-label="Tự động hóa">
+<button type="button" role="tab" id="tabChannels" aria-controls="paneChannels" aria-selected="true">Kênh</button>
+<button type="button" role="tab" id="tabFolders" aria-controls="paneFolders" aria-selected="false" tabindex="-1">Thư mục</button>
+<button type="button" role="tab" id="tabStats" aria-controls="paneStats" aria-selected="false" tabindex="-1">Thống kê</button></div>
+<p id="autoError" class="au-error" role="alert" hidden></p><p id="autoOffline" class="au-error" role="alert" hidden></p><p id="autoStatus" role="status" hidden></p></div>
+<p id="watchWarning" class="au-alert" role="alert" hidden></p>
+<div id="autoWarnings" class="au-warnings"></div>
+<section id="paneChannels" role="tabpanel" aria-labelledby="tabChannels">
+<div id="channelList"></div>
+<button type="button" class="outline" id="newChannel">＋ Thêm kênh</button>
+<form id="channelForm" hidden>
+<h3 id="channelFormTitle">Kênh mới</h3>
+<div class="pair"><label>Tên kênh<input id="channelName" maxlength="60" required autocomplete="off"></label><label>Nền tảng<select id="channelPlatform"><option value="tiktok">TikTok</option><option value="reels">Reels</option><option value="shorts">Shorts</option></select></label></div>
+<div class="pair"><label>Tối đa mỗi clip (giây)<input id="channelMax" type="number" min="10" max="600" step="any" placeholder="180"></label><label>Preset mặc định<select id="channelPreset"></select></label></div>
+<small>Để trống sẽ dùng mức mặc định của LumaCut (TikTok 180, Reels 90, Shorts 60 giây). Đây là mức đặt sẵn và sửa được, không phải giới hạn chính thức của các nền tảng.</small>
+<fieldset><legend>Preset theo loại nội dung</legend>
+<div class="au-types"><label>Trò chuyện<select id="type_podcast"></select></label><label>Hướng dẫn<select id="type_tutorial"></select></label><label>Ít lời<select id="type_lowtalk"></select></label><label>Chung<select id="type_general"></select></label></div>
+<small>Loại nội dung được máy ước đoán từ lời thoại và khuôn mặt, có thể không đúng.</small></fieldset>
+<div class="row"><button class="primary" id="saveChannel">Lưu kênh</button><button type="button" class="outline" id="cancelChannel">Hủy</button></div>
+</form></section>
+<section id="paneFolders" role="tabpanel" aria-labelledby="tabFolders" hidden>
+<form id="folderForm">
+<label>Đường dẫn đầy đủ của thư mục<input id="folderPath" required autocomplete="off" spellcheck="false" placeholder="Ví dụ: D:\Video\Moi"></label>
+<small>Trình duyệt không cho biết đường dẫn thật khi chọn thư mục. Hãy chép đường dẫn từ File Explorer.</small>
+<fieldset><legend>Xuất cho kênh</legend><div id="folderChannels"></div><small id="folderNoChannels">Chưa có kênh, video sẽ xuất theo thiết lập hiện tại.</small></fieldset>
+<small>Dùng thiết lập AI Clips và dự án hiện tại, chụp lại đúng lúc bạn thêm thư mục. Đổi thiết lập sau đó không ảnh hưởng. Nếu kênh có preset, preset của kênh được ưu tiên.</small>
+<button class="primary" id="addFolder">Thêm thư mục</button>
+</form>
+<small>Xóa rồi thêm lại thư mục sẽ xét lại toàn bộ video, chỉ bỏ qua video còn tác vụ cùng thiết lập trong hàng đợi. Tắt theo dõi thì không xét lại. Tắt hoặc xóa thư mục sẽ dừng việc nhập đang dở.</small>
+<small>Trùng lặp chỉ được bỏ qua trong cùng dự án khi kênh và thiết lập giống hệt. Cùng một video ở hai thư mục khác kênh được xử lý cho cả hai.</small>
+<form id="folderEdit" hidden>
+<h3 id="folderEditTitle"></h3>
+<fieldset><legend>Xuất cho kênh</legend><div id="folderEditChannels"></div></fieldset>
+<small>Lưu sẽ thay cả thiết lập của thư mục bằng thiết lập AI Clips hiện tại. Chỉ áp dụng cho video nhập từ bây giờ, không nhập lại các tệp đã có. Không chọn kênh nào thì xuất theo thiết lập đó.</small>
+<small id="folderEditProject" hidden></small>
+<div class="row"><button class="primary" id="saveFolder">Lưu thư mục</button><button type="button" class="outline" id="cancelFolder">Hủy</button></div>
+</form>
+<div id="folderList"></div></section>
+<section id="paneStats" role="tabpanel" aria-labelledby="tabStats" hidden>
+<fieldset class="au-scope"><legend>Phạm vi</legend><label class="check"><input type="radio" name="scope" id="scopeProject" checked>Dự án này</label><label class="check"><input type="radio" name="scope" id="scopeAll">Tất cả dự án</label></fieldset>
+<div id="statsSummary"></div><div id="statsGroups"></div><div id="runList"></div>
+<button type="button" class="outline" id="moreRuns" hidden>Xem thêm</button>
+<form id="clearHistoryForm"><label>Xóa lịch sử trước ngày<input type="date" id="clearBefore" required></label>
+<button class="outline" id="clearOld">Xóa lịch sử cũ</button>
+<small>Áp dụng cho mọi dự án. Chỉ xóa dữ liệu thống kê, video đã xuất không bị xóa.</small></form></section>
+</dialog>
 <dialog id="renderModal"><div class="row"><b>Bản dựng thử</b><span class="spacer"></span><button id="closePreview">Đóng ✕</button></div><video id="rendered" controls playsinline></video></dialog>
 <div id="work">
 <div class="grid">
@@ -44,7 +104,9 @@
 <label class="check"><input type="checkbox" id="subs" checked>Chèn phụ đề tự động</label>
 <label id="colorRow">Kiểu phụ đề<select id="karaoke"><option value="gold">Karaoke · Vàng</option><option value="mint">Karaoke · Xanh ngọc</option><option value="pink">Karaoke · Hồng</option><option value="">Cả dòng · Trắng</option></select></label>
 <label class="check"><input type="checkbox" id="instant">Tự xuất các cảnh đủ điểm</label>
-<button class="primary" id="go">✦ &nbsp; Phân tích & chấm điểm</button><button class="outline" id="enqueue">＋ Xếp hàng & xuất theo điểm</button><small>Hàng đợi tự xuất các cảnh đạt ngưỡng, kể cả khi chưa bật Tự xuất.</small></section>
+<button class="primary" id="go">✦ &nbsp; Phân tích & chấm điểm</button>
+<fieldset id="enqueueChannels" class="au-channels" hidden><legend>Xuất cho kênh khi xếp hàng</legend><div id="enqueueChannelList"></div><label class="check"><input type="checkbox" id="enqueueManual" disabled>Dùng thiết lập hiện tại thay cho preset của kênh</label></fieldset>
+<button class="outline" id="enqueue">＋ Xếp hàng & xuất theo điểm</button><small>Hàng đợi tự xuất các cảnh đạt ngưỡng, kể cả khi chưa bật Tự xuất.</small></section>
 </div>
 <section id="review" hidden>
 <div class="row"><h2>Cảnh đề xuất</h2><span class="pill" id="num"></span><span class="spacer"></span><button id="all">Chọn hết</button><button id="none">Bỏ chọn</button><button id="threshold">Theo ngưỡng</button></div>
@@ -65,5 +127,5 @@
 <div id="proposals"></div><b>Sửa lời thoại</b><div id="lines"></div></div></section></div>
 <div class="row actions"><b id="picked"></b><span class="spacer"></span><button id="send">Thêm vào trình dựng</button><button class="primary" id="export">Xuất hàng loạt ↗</button></div></section>
 <section id="done" class="panel" hidden><div class="row"><h2 id="doneTitle"></h2><span class="spacer"></span><a id="posts" class="outline" hidden>Tải nội dung đăng ↓</a><a id="zip" class="primary">Tải cả bộ ZIP ↓</a></div><div id="downloads"></div></section>
-</div></main><link rel="stylesheet" href="dubbing.css"><script src="projects.js"></script><script src="words.js"></script><script src="auto.js"></script><script src="studio.js"></script><script src="review.js"></script><script src="subtitles.js"></script><script src="dubbing.js"></script><script src="batch.js"></script><script src="resources.js"></script><script src="workspace.js"></script></body></html>
+</div></main><link rel="stylesheet" href="dubbing.css"><script src="projects.js"></script><script src="words.js"></script><script src="auto.js"></script><script src="studio.js"></script><script src="review.js"></script><script src="subtitles.js"></script><script src="dubbing.js"></script><script src="automation.js"></script><script src="batch.js"></script><script src="resources.js"></script><script src="workspace.js"></script></body></html>
 

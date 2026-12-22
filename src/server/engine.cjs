@@ -1,13 +1,18 @@
 const effects=require('./effects.cjs')
-const Words=require('./words.js')
-const fs=require('node:fs'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID:uid}=require('node:crypto')
-const root=p.resolve(__dirname,'..'), bin=p.join(root,'bin'), home=process.env.LUMACUT_TEST_HOME||root,data=p.join(home,'Media'),out=p.join(home,'Renders')
+const Words=require('../shared/words.js')
+const fs=require('node:fs'),os=require('node:os'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID:uid}=require('node:crypto')
+const root=p.resolve(__dirname,'../..'), bin=p.join(root,'bin'), home=process.env.LUMACUT_TEST_HOME||root,data=p.join(home,'Media'),out=p.join(home,'Renders')
 for(const dir of [data,out])fs.mkdirSync(dir,{recursive:true})
 function media(id){if(!/^[a-f0-9-]{36}\.(mp4|mov|webm|mkv|mp3|wav|m4a|ogg|png|jpg|jpeg|webp|cube)$/i.test(id))throw Error('Tên tệp không hợp lệ');return p.join(data,id)}
+// Only queued jobs set job.background. Never call this without a child pid: that would lower the server itself.
+function lower(child,job){
+ if(job.background&&child.pid)try{os.setPriority(child.pid,os.constants.priority.PRIORITY_BELOW_NORMAL)}catch{}
+}
 function run(tool,args,cwd=root,job={}){
  if(job.cancel)throw Error('Đã hủy')
  return new Promise((ok,no)=>{
  let child=job.child=spawn(p.join(bin,tool+'.exe'),args,{cwd,windowsHide:true}),a='',b=''
+ lower(child,job)
  child.stdout.setEncoding('utf8').on('data',d=>a+=d)
  child.stderr.setEncoding('utf8').on('data',d=>b=(b+d).slice(-8000))
  child.on('error',no).on('close',code=>{job.child=null;code||job.cancel?no(Error(job.cancel?'Đã hủy':b.slice(-650)||tool+' lỗi '+code)):ok(a)})
@@ -59,12 +64,13 @@ function captions(c,w,h){
  }
  return ass
 }
-async function render(clips,opt,dir,j){
+async function render(clips,opt,dir,j,reserve){
  let [w,h]=({'9:16':[720,1280],'1:1':[720,720],'16:9':[1280,720]})[opt.ratio]||[1280,720]
  const resolution=[720,1080,2160].includes(+opt.resolution)?+opt.resolution:opt.hd?1080:720
  const fps=+opt.fps===60?60:30
  w*=resolution/720;h*=resolution/720
- let list=[],total=0
+ let list=[],total=0,reserved
+ const title=()=>(opt.viral?"Clip-"+String(j.batch.split("/")[0]).padStart(2,"0")+"-"+Math.round(clips[0].score||0)+"pt-":"Luma-")+new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+uid().slice(0,6)+(opt.viral&&/^[A-Za-z0-9-]{1,80}$/.test(opt.label||'')?'-'+opt.label:'')+'.mp4'
  for(const [i,c] of clips.entries()){
  j.status='Dựng đoạn '+(i+1)+' / '+clips.length
  let file=media(c.id),m=await probe(file),start=clamp(c.start,0,m.len),end=clamp(c.end,0,m.len),d=end-start
@@ -74,6 +80,8 @@ async function render(clips,opt,dir,j){
  if(plan.length<.04)throw Error('Đoạn quá ngắn sau khi cắt')
  c.edits={length:plan.length,removed:plan.gaps.map(g=>[start+g.a/30,start+g.b/30]),rolls:plan.rolls,zoom:plan.zoom,zoomAt:plan.zoomAt,sounds:plan.sounds}
  c.clean=plan.clean
+ // The caller records the output name before any rendering starts.
+ if(reserve&&!reserved){reserved=title();reserve(reserved,c)}
  fs.writeFileSync(p.join(dir,'sub.ass'),captions(prepared.captionClip,w,h))
  let follow=''
  const podcast=c.splitScreen===true&&opt.ratio==='9:16'
@@ -106,7 +114,7 @@ async function render(clips,opt,dir,j){
  await ff(['-f','concat','-safe','1','-i','join.txt',...music,'-c:v','copy','-movflags','+faststart',layers.length?'base.mp4':'done.mp4'],dir,j)
  if(layers.length)await require('./composite.cjs')({layers,w,h,fps,total,dir,j,ff,media,probe})
  if(opt.preview){fs.renameSync(p.join(dir,'done.mp4'),p.join(home,'Preview.mp4'));return 'Preview.mp4'}
- let name=(opt.viral?"Clip-"+String(j.batch.split("/")[0]).padStart(2,"0")+"-"+Math.round(clips[0].score||0)+"pt-":"Luma-")+new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+uid().slice(0,6)+'.mp4'
+ let name=reserved||title()
  fs.renameSync(p.join(dir,'done.mp4'),p.join(out,name));return name
 }
 async function task(req,j){
@@ -130,7 +138,17 @@ async function task(req,j){
  opt.preview=false
  if(!['batch','merge'].includes(mode))throw Error('Chế độ sai')
  let groups=mode==='batch'?clips.map(c=>[c]):[clips],names=[]
- for(let i=0;i<groups.length;i++){j.batch=(i+1)+'/'+groups.length;names.push(await render(groups[i],opt,dir,j))}
+ // Set by the queue only; a function cannot arrive in a request body.
+ const resume=mode==='batch'&&typeof req.resume?.reserve==='function'?req.resume:null
+ for(let i=0;i<groups.length;i++){
+ j.batch=(i+1)+'/'+groups.length
+ if(resume){
+ if(j.cancel)throw Error('Đã hủy')
+ const done=resume.rows[i]
+ if(done&&fs.existsSync(p.join(out,done.name))){Object.assign(groups[i][0],{edits:done.edits,clean:done.clean});names.push(done.name);continue}
+ }
+ names.push(await render(groups[i],opt,dir,j,resume&&((name,c)=>resume.reserve(i,{name,edits:c.edits,clean:c.clean}))))
+ }
  if(opt.viral){
  const archive='LumaCut-'+uid().replaceAll('-','').slice(0,12)+'.zip'
  const posts='Bai-dang-'+uid().slice(0,8)+'.txt'
@@ -139,7 +157,7 @@ async function task(req,j){
  fs.writeFileSync(p.join(out,index),JSON.stringify(names.map((file,i)=>({file,source:clips[i].source,score:clips[i].score,title:clips[i].caption,description:clips[i].description,hashtags:clips[i].hashtags,story:clips[i].story,points:clips[i].points,topic:clips[i].topic,topicStart:clips[i].topicStart,topicEnd:clips[i].topicEnd,signals:clips[i].signals,standalone:clips[i].standalone,splitScreen:!!clips[i].splitScreen&&opt.ratio==="9:16",alternatives:clips[i].choices,writer:clips[i].writer,start:clips[i].start,end:clips[i].end,why:clips[i].why,edits:clips[i].edits,transcript:clips[i].clean,originalTranscript:clips[i].transcript||clips[i].lines})),null,2))
  try{
  j.status='Đóng gói ZIP'
- await new Promise((ok,no)=>{const child=j.child=spawn(p.join(process.env.SystemRoot,'System32','tar.exe'),['-a','-cf',archive,index,posts,...names],{cwd:out,windowsHide:true});child.on('error',no).on('close',code=>code?no(Error('zip')):ok())})
+ await new Promise((ok,no)=>{const child=j.child=spawn(p.join(process.env.SystemRoot,'System32','tar.exe'),['-a','-cf',archive,index,posts,...names],{cwd:out,windowsHide:true});lower(child,j);child.on('error',no).on('close',code=>code?no(Error('zip')):ok())})
  return {names,archive,posts,gpu:j.gpu}
  }catch(e){if(j.cancel)throw Error('Đã hủy');return {names,posts,gpu:j.gpu}}
  }

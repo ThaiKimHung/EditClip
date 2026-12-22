@@ -1,6 +1,6 @@
 # LumaCut Web · Kế hoạch phát triển v0.5–v1.0
 
-**Phiên bản hiện tại** v0.9-preview · **Mốc tiếp theo** v1.0 · **Mục tiêu** v1.0
+**Phiên bản hiện tại** v0.9-preview · **Đang kiểm thử** v1.0 · **Mục tiêu** v1.0
 
 Mục tiêu là giúp người dựng biến video dài 1–2 giờ thành các clip ngắn có thể duyệt, chỉnh sửa và xuất hàng loạt trên máy cá nhân. CapCut, OpusClip và Submagic là các sản phẩm tham khảo cho trình dựng, chọn cảnh và phụ đề.
 
@@ -13,7 +13,7 @@ Mục tiêu là giúp người dựng biến video dài 1–2 giờ thành các 
 | [v0.7](#v07) | Timeline nhiều lớp và hiệu ứng | Cao | Bản thử nghiệm |
 | [v0.8](#v08) | Phân tích nội dung và chọn cảnh | Cao | Bản thử nghiệm |
 | [v0.9](#v09) | Dịch, lồng tiếng và tóm tắt | Trung bình | Bản thử nghiệm |
-| [v1.0](#v10) | Tự động hóa và tối ưu hiệu năng | Cao | Dự kiến |
+| [v1.0](#v10) | Tự động hóa và tối ưu hiệu năng | Cao | Đã viết mã, chờ thử trên Windows |
 
 Các ô đã đánh dấu thể hiện chức năng hiện có. Chỉ đánh dấu hoàn tất hạng mục mới sau khi kiểm thử trên bản chạy thực tế. Thứ tự triển khai có thể điều chỉnh theo kết quả kiểm thử.
 
@@ -42,7 +42,7 @@ Các ô đã đánh dấu thể hiện chức năng hiện có. Chỉ đánh d�
 
 **Giới hạn kiểm thử.** Tệp 60 phút trước đây dùng hình và âm thanh lặp. Bài thử hàng đợi dùng lại lời thoại đã lưu. Cần đo riêng trên podcast thật dài 1–2 giờ, có nhiều người nói và nội dung thay đổi liên tục.
 
-Xem [hướng dẫn sử dụng hiện tại](./Huong-dan.md) để đối chiếu chức năng.
+Xem [hướng dẫn sử dụng hiện tại](../Huong-dan.md) để đối chiếu chức năng.
 
 <a id="v06"></a>
 ## v0.6 · Giao diện và quản lý dự án
@@ -154,6 +154,8 @@ Xem [hướng dẫn sử dụng hiện tại](./Huong-dan.md) để đối chi�
 <a id="v10"></a>
 ## v1.0 · Tự động hóa và tối ưu hiệu năng
 
+Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến độ còn lại của v0.6. Các ô chưa được đánh dấu vì mới chạy bài thử tự động trên macOS với FFmpeg và mô hình AI giả lập, chưa dựng video thật trên Windows.
+
 - [ ] Theo dõi thư mục đầu vào do người dùng chọn và chỉ nhập khi tệp đã ghi xong.
 - [ ] Tự chọn preset theo loại nội dung và cấu hình từng kênh.
 - [ ] Lên lịch xử lý hàng loạt, đặt ưu tiên và giới hạn tài nguyên.
@@ -213,3 +215,4 @@ Mỗi lần kiểm thử, thêm một dòng và ghi rõ có dùng cache hay khô
 | v0.9-preview | Hai câu tiếng Việt, video 7 giây | Tạo mới rồi dùng lại câu chưa sửa | 3,68 giây, không đo VRAM | Nghe lại hai câu, kiểm tra khoảng lặng, mốc chữ, đổi riêng một câu và xuất MP4. |
 | v0.9-preview | Edge 8 giây, chặn mạng ngoài localhost | Dịch và đọc mới, dùng lại câu đã đọc khi xuất | Không đo VRAM | Qua dịch, sửa từng câu, tóm tắt, nghe, tách nền, xuất, mở lại và tải SRT. |
 | v0.9-preview | Bộ thử hồi quy, video 1–8 giây | Thư mục tạm mới, có kiểm tra dùng lại WAV và cache B-roll | 28 bài trong 12,21 giây, không đo VRAM | 28/28 đạt gồm nhận dạng lại bản lồng tiếng. Hai lượt Edge kiểm tra AI Studio và AI Clips đều đạt. |
+| v1.0, mã phát triển | Tệp giả lập trong thư mục tạm | macOS, FFmpeg và mô hình giả lập, không dựng video | Không đo | Qua bài thử hàng đợi, chạy tiếp sau khi ngắt, theo dõi thư mục, kênh, lịch sử, bản nháp và giao diện. 10 ca cần FFmpeg cho Windows hoặc ONNX Runtime không chạy được trên máy này. Cần thử lại toàn bộ trên Windows. |

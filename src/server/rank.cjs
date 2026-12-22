@@ -15,8 +15,8 @@ let model
 async function encoder(){
  if(!model)model=(async()=>{
  const ort=require('onnxruntime-node')
- const tokenizer=new (require('@huggingface/tokenizers').Tokenizer)(require('../ai/tokenizer.json'),require('../ai/tokenizer_config.json'))
- const session=await ort.InferenceSession.create(p.join(__dirname,'../ai/model.onnx'),{intraOpNumThreads:4,executionProviders:['cpu']})
+ const tokenizer=new (require('@huggingface/tokenizers').Tokenizer)(require('../../ai/tokenizer.json'),require('../../ai/tokenizer_config.json'))
+ const session=await ort.InferenceSession.create(p.join(__dirname,'../../ai/model.onnx'),{intraOpNumThreads:4,executionProviders:['cpu']})
  return async text=>{
  let ids=tokenizer.encode(text).ids.slice(0,256);ids[ids.length-1]=2
  const n=ids.length,t=x=>new ort.Tensor('int64',BigInt64Array.from(x,BigInt),[1,n])

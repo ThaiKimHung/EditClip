@@ -1,8 +1,8 @@
 'use strict'
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {rank}=require('../src/rank.cjs')
-const {chapters}=require('../src/context.cjs')
+const {rank}=require('../src/server/rank.cjs')
+const {chapters}=require('../src/server/context.cjs')
 const stats=Array.from({length:80},(_,i)=>[i%3?5:35,.12,130])
 const sample=(lines,seconds=12,events=[])=>rank(lines,lines.at(-1)?.e||12,stats,{count:6,seconds},{},null,events)
 function schema(c){

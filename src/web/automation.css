@@ -1,0 +1,58 @@
+#automationDialog{width:min(980px,94vw);max-height:92vh;overflow:auto;padding:0 24px 24px;color:#eef3fa;background:#151922;border:1px solid #384252;border-radius:18px;box-shadow:0 24px 80px #0009}
+#automationDialog::backdrop{background:#05070bc9}
+#automationDialog :focus-visible,#queuePanel :focus-visible,.au-channels :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#automationDialog h3{margin:18px 0 10px;font-size:16px}
+#automationDialog small{display:block;color:#abb7c8;line-height:1.45}
+#automationDialog fieldset,#queueSettings fieldset,.au-channels{border:1px solid var(--line);border-radius:10px;margin:10px 0;padding:8px 12px;min-width:0}
+#automationDialog legend,#queueSettings legend,.au-channels legend{color:#c6cfdf;font-size:13px;font-weight:600;padding:0 4px}
+#automationDialog input[type=radio]{width:16px;height:16px;margin:0;flex:none}
+#automationDialog input[aria-disabled=true],#automationDialog button[aria-disabled=true]{opacity:.45;cursor:progress}
+.au-head{position:sticky;top:0;z-index:1;background:#151922;padding-top:18px}
+.au-top{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.au-top h2{font-size:22px}
+.au-top button{padding:6px 10px}
+.au-tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);padding:10px 0;margin-bottom:6px}
+.au-tabs button{padding:8px 16px;border-radius:8px;color:#aeb9cc}
+.au-tabs button[aria-selected=true]{color:var(--mint);background:#213a38}
+.au-error,#automationDialog small.au-error{color:#ffb9a2;overflow-wrap:anywhere}
+.au-warnings p,.au-warn{color:#ffcc89;overflow-wrap:anywhere}
+.au-warn{flex:1;min-width:160px}
+.au-alert{color:#ffd9b0;background:#3a2718;border:1px solid #a8672f;border-radius:10px;padding:10px 14px;font-weight:650;overflow-wrap:anywhere}
+#autoStatus{color:var(--mint)}
+.au-item{display:flex;flex-wrap:wrap;gap:10px;align-items:center;border-top:1px solid var(--line);padding:12px 0}
+.au-info{flex:1;min-width:200px;overflow-wrap:anywhere}
+.au-info strong,.au-info span{display:block}
+.au-files{flex-basis:100%}
+.au-file{display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line);font-size:13px}
+#channelForm,#folderForm,#folderEdit,#clearHistoryForm{margin-top:14px}
+#folderForm{margin-bottom:16px}
+#clearHistoryForm{border-top:1px solid var(--line);padding-top:14px}
+#clearHistoryForm input{max-width:220px;display:block}
+#folderChannels,#folderEditChannels,#enqueueChannelList{display:flex;flex-wrap:wrap;gap:0 16px;max-height:110px;overflow:auto;overflow-wrap:anywhere}
+.au-types{display:grid;grid-template-columns:1fr 1fr;gap:0 13px}
+.au-scope{display:flex;gap:18px}
+.au-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;margin:12px 0}
+.au-cards div{background:#232a37;border-radius:9px;padding:10px 12px}
+.au-cards dt{font-size:12px;color:#abb7c8}
+.au-cards dd{margin:4px 0 0;font-size:18px;font-weight:650}
+.au-scroll{overflow:auto;margin:12px 0}
+.au-scroll table{border-collapse:collapse;width:100%;font-size:12px}
+.au-scroll caption{text-align:left;font-weight:650;font-size:14px;padding:6px 0}
+.au-scroll :is(th,td){border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.au-scroll td:nth-child(2){overflow-wrap:anywhere;min-width:110px}
+.au-scroll th{color:#abb7c8;font-weight:600}
+.au-channels{margin-top:10px}
+.au-channels:has(input:disabled) label:last-child{opacity:.6}
+#queueWaiting{color:#ffcc89}
+#queueSettings{margin:10px 0}
+#queueSettings fieldset{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#queueSettings label{margin:6px 0}
+#queueSettings input:not([type=checkbox]){width:150px;display:block}
+#queueSettings small{display:block}
+.jobPlan{flex-basis:100%;flex-wrap:wrap;align-items:end;gap:8px}
+.jobPlan label{margin:0;font-size:12px}
+.jobPlan :is(select,input){display:block;width:auto;padding:6px 8px;margin-top:3px;font-size:13px}
+.jobPlan button{padding:6px 10px}
+.jobActions{gap:8px;flex-wrap:wrap}
+.jobInfo .jobWarn{color:#ffcc89}
+@media(max-width:700px){.au-types{grid-template-columns:1fr}}

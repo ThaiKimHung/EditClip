@@ -1,7 +1,7 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{spawn}=require('node:child_process')
-const binary=p.resolve(__dirname,'../bin/voice/piper.exe')
-const model=p.resolve(__dirname,'../ai/voice/vi_VN-vais1000-medium.onnx')
+const binary=p.resolve(__dirname,'../../bin/voice/piper.exe')
+const model=p.resolve(__dirname,'../../ai/voice/vi_VN-vais1000-medium.onnx')
 
 async function synthesize(text,output,dir,j={}){
  const input=String(text??'').normalize('NFC').replace(/[\s\0]+/gu,' ').trim()

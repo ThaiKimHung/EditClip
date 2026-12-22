@@ -4,7 +4,7 @@ const {randomUUID}=require('node:crypto')
 test('compose animated layers and synchronized audio on a 720p timeline',async t=>{
  const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-compose-'))
  t.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
- const {media,ff,task,probe}=require('../src/engine.cjs')
+ const {media,ff,task,probe}=require('../src/server/engine.cjs')
  const id=randomUUID()+'.mp4',pic=randomUUID()+'.png',tone=randomUUID()+'.wav'
  await ff(['-f','lavfi','-i','color=blue:s=320x180:r=30','-f','lavfi','-i','sine=frequency=440','-t','2','-c:v','libx264','-c:a','aac',media(id)])
  await ff(['-f','lavfi','-i','color=red:s=64x64','-frames:v','1',media(pic)])

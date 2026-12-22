@@ -43,7 +43,7 @@ async function titles(c,file,lang,dir,j,run){
  fs.writeFileSync(p.join(dir,'prompt.txt'),prompt)
  let generated=''
  try{
- const raw=await run('llm/llama-cli',['-m',p.resolve(__dirname,'../ai/title.gguf'),'-c','2048','-t','4','-n','52','--no-warmup','--no-display-prompt','-no-cnv','--simple-io','--temp','0.35','--seed','23','-f','prompt.txt'],dir,j)
+ const raw=await run('llm/llama-cli',['-m',p.resolve(__dirname,'../../ai/title.gguf'),'-c','2048','-t','4','-n','52','--no-warmup','--no-display-prompt','-no-cnv','--simple-io','--temp','0.35','--seed','23','-f','prompt.txt'],dir,j)
  let candidate=raw.replace(/\[end of text\]/gi,'').trim().split(/[\r\n]/)[0].replace(/^[\s#*"“'•-]+|[\s*"”']+$/g,'').replace(/^(tiêu đề|headline|title)\s*:\s*/i,'')
  if(valid(candidate,source))generated=upper(candidate.replace(/^video\s*:\s*/i,''))
  }catch(e){if(j.cancel)throw e;j.titleError=true}
@@ -64,7 +64,7 @@ async function post(c,opt,file,dir,j,run){
  const prompt='<|im_start|>system\n'+task+'<|im_end|>\n<|im_start|>user\n'+speech+'<|im_end|>\n<|im_start|>assistant\n'
  fs.writeFileSync(p.join(dir,'caption.txt'),prompt)
  try{
- const raw=await run('llm/llama-cli',['-m',p.resolve(__dirname,'../ai/title.gguf'),'-c','1536','-t','4','-n','90','--no-warmup','--no-display-prompt','-no-cnv','--simple-io','--temp','0.2','--seed','11','-f','caption.txt'],dir,j)
+ const raw=await run('llm/llama-cli',['-m',p.resolve(__dirname,'../../ai/title.gguf'),'-c','1536','-t','4','-n','90','--no-warmup','--no-display-prompt','-no-cnv','--simple-io','--temp','0.2','--seed','11','-f','caption.txt'],dir,j)
  const text=raw.replace(/\[end of text\]/gi,'').trim().split('\n')[0].replace(/^["“]|["”]$/g,'').trim()
  const neg=/(?:không|chưa|chẳng|đừng|never|not|don't)\s/i
  const main=c.story?.peak?.text||speech

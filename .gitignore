@@ -1,6 +1,14 @@
 node_modules/
 /Media/
 /Renders/
+/Projects/
+/tmp-*/
+/Preview*.mp4
+/Project.json*
+/Queue.json*
+/Channels.json*
+/Watch.json*
+/History.jsonl*
 /bin/*
 !/bin/voice/
 /bin/voice/*

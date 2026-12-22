@@ -1,6 +1,6 @@
 'use strict'
 const test=require('node:test'),assert=require('node:assert/strict'),p=require('node:path'),fs=require('node:fs'),os=require('node:os')
-const {randomUUID}=require('node:crypto'),Subs=require('../src/subtitles.js')
+const {randomUUID}=require('node:crypto'),Subs=require('../src/shared/subtitles.js')
 test('bilingual SRT is reversible with milliseconds and CJK',()=>{
  const rows=[{s:0,e:1.125,t:'こんにちは。',vi:'Xin chào.'},{s:1.5,e:4,t:'서울',vi:'Seoul'}]
  assert.deepEqual(Subs.decode(Subs.encode(rows),true),rows)
@@ -10,7 +10,7 @@ test('bilingual SRT is reversible with milliseconds and CJK',()=>{
 test('Vietnamese speech, local summary, selective regeneration, timed audio and bilingual MP4',async t=>{
  const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(p.join(os.tmpdir(),'luma-dub-'))
  t.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:4}))
- const {task,media,probe,ff,out}=require('../src/engine.cjs')
+ const {task,media,probe,ff,out}=require('../src/server/engine.cjs')
  const id=randomUUID()+'.mp4'
  await ff(['-f','lavfi','-i','color=c=black:s=640x360:r=30','-f','lavfi','-i','sine=frequency=440','-t','7','-c:v','libx264','-c:a','aac',media(id)])
  const call=(action,options)=>task({mode:'studio',id,action,...options},{})

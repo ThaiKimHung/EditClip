@@ -1,7 +1,7 @@
 'use strict'
 const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),os=require('node:os'),p=require('node:path')
-const resources=require('../src/resources.cjs')
+const resources=require('../src/server/resources.cjs')
 
 test('cleanup is limited to unchanged analysis files and blocked during processing',t=>{
  const home=fs.mkdtempSync(p.join(os.tmpdir(),'luma-resource-'))

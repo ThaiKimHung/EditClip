@@ -106,7 +106,10 @@ function moments(c){
  }
  if(!box.childElementCount)box.append(el('p','Chưa đủ lời thoại để xác định điểm nhấn.'))
 }
-for(const k of ['description','hashtags'])$(k).oninput=()=>{active()[k]=$(k).value}
+// Saves shortly after typing stops, so a crash cannot lose what has not been blurred yet.
+let typing
+function typed(){clearTimeout(typing);typing=setTimeout(save,1000)}
+for(const k of ['description','hashtags'])$(k).oninput=()=>{active()[k]=$(k).value;typed()}
 for(const k of ['description','hashtags'])$(k).onchange=()=>save()
 on('copyPost',async()=>{
  const c=active()
@@ -126,7 +129,7 @@ function updateTitle(){
  b.title=s;b.onclick=()=>{c.title=s;cards();updateTitle();tick();save()};$('variants').append(b)
  })
 }
-$('clipTitle').oninput=()=>{const c=active();c.title=$('clipTitle').value;tick();cards()}
+$('clipTitle').oninput=()=>{const c=active();c.title=$('clipTitle').value;tick();cards();typed()}
 $('clipTitle').onchange=()=>{updateTitle();save()}
 function fit(){
  let [a,b]=state.opt.ratio.split(':').map(Number),s=$('screen')
@@ -239,7 +242,8 @@ on('folder',()=>api('folder',{}))
 on('shutdown',async()=>{
  if(busy||!confirm('Dừng LumaCut trên máy? Để mở lại, chạy Mo-Web.cmd.'))return
  if(!await Projects.flush())return
- await api('shutdown',{});clearInterval(heartbeat);lock(true);notice('Đã dừng web. Mở Mo-Web.cmd để khởi động lại.')
+ try{await api('shutdown',{})}catch(e){return notice(e.message)}
+ clearInterval(heartbeat);lock(true);notice('Đã dừng web. Mở Mo-Web.cmd để khởi động lại.')
 })
 on('send',async()=>{
  project.clips.push(...cuts());Object.assign(project.opt,{ratio:state.opt.ratio,fill:state.opt.fill?'1':'',face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang})

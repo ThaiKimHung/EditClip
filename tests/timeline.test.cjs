@@ -1,6 +1,6 @@
 'use strict'
 const {test}=require('node:test'),assert=require('node:assert/strict')
-const {slice,compatible,join,sourceAt}=require('../src/timeline.js')
+const {slice,compatible,join,sourceAt}=require('../src/shared/timeline.js')
 for(const reverse of [false,true])test('split, interpolate and rejoin, reverse='+reverse,()=>{
  const pose={x:.2,y:.5,scale:1,opacity:1,rotation:0}
  const l={uid:'sample',kind:'video',id:'demo',at:4,duration:8,speed:2,offset:5,reverse,keys:[{...pose,t:1},{...pose,t:5,x:.8,rotation:90}]}

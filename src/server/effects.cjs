@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path')
-const Auto=require('./auto.js')
+const Auto=require('../shared/auto.js')
 async function quiet(file,m,c,dir,j,ff){
  if(!m.a)return []
  const cache=file+'.silence1-'+Number(c.start).toFixed(3)+'-'+Number(c.end).toFixed(3)+'.json'

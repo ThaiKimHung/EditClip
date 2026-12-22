@@ -1,15 +1,11 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{randomUUID}=require('node:crypto')
-const createQueue=require('./queue.cjs')
+const createQueue=require('./queue.cjs'),{write}=require('./store.cjs')
 const read=file=>JSON.parse(fs.readFileSync(file,'utf8'))
-function write(file,data){
- fs.writeFileSync(file+'.new',JSON.stringify(data))
- fs.renameSync(file+'.new',file)
-}
 const blank=name=>({name,assets:[],clips:[],opt:{ratio:'16:9',fill:'',level:.18,music:'',lang:'vi'},studio:{items:[],opt:{}}})
 const clean=name=>String(name||'').trim().slice(0,120)||'Dự án mới'
 
-module.exports=function({home,media,probe,active}){
+module.exports=function({home,media,probe,active,onRun,plan}){
  const dir=p.join(home,'Projects'),queues=new Map()
  fs.mkdirSync(dir,{recursive:true})
  const file=id=>p.join(dir,id+'.json')
@@ -23,12 +19,22 @@ module.exports=function({home,media,probe,active}){
   write(file('default'),{updated:fs.existsSync(legacy)?fs.statSync(legacy).mtimeMs:Date.now(),archived:false,data:{...data,_revision:1}})
  }
  const busy=()=>[...queues.values()].some(q=>q.busy())
- const pump=()=>{for(const q of queues.values())q.pump()}
+ // Only one job runs at a time, so choose the best one across all projects.
+ function pump(){
+  let best,owner
+  for(const q of queues.values()){
+   const item=q.next()
+   if(item&&(!best||createQueue.order(item,best)<0)){best=item;owner=q}
+  }
+  if(!active()&&!busy())owner?.pump()
+ }
  function attach(id){
-  queues.set(id,createQueue(()=>!!active()||busy(),queueFile(id),pump))
+  queues.set(id,createQueue(()=>!!active()||busy(),queueFile(id),pump,{plan,onRun:onRun&&(row=>onRun({...row,pid:id}))}))
  }
  attach('default')
  for(const name of fs.readdirSync(dir))if(/^[a-f0-9-]{36}\.json$/.test(name))attach(name.slice(0,-5))
+ const seen=new Set()
+ for(const q of queues.values())q.claim(seen)
  function get(id){
   if(!queues.has(id))throw Error('Không tìm thấy dự án')
   return read(file(id))
@@ -83,7 +89,7 @@ module.exports=function({home,media,probe,active}){
  async function change({action,id,name,source,replacement}){
   if(action==='create')return create(blank(clean(name)))
   const row=get(id),q=queues.get(id)
-  if(action==='duplicate')return create({...row.data,name:clean(name||row.data.name+' (bản sao)')},q.status().presets)
+  if(action==='duplicate')return create({...row.data,name:clean(name||row.data.name+' (bản sao)')},q.presets().map(x=>x.id?{...x,id:randomUUID()}:x))
   if(action==='rename')row.data.name=clean(name)
   else if(action==='archive'){
    if(active()===id||q.busy()||q.status().items.some(x=>x.state==='queued'))throw Error('Hãy hoàn tất hoặc hủy các tác vụ trước khi lưu trữ')
@@ -117,5 +123,6 @@ module.exports=function({home,media,probe,active}){
   row.data._export=Date.now()
   write(file(id),row)
  }
- return {get,open,defaultId,list,save,change,preview,exported,busy,pump,queue:id=>queues.get(id)}
+ return {get,open,defaultId,list,save,change,preview,exported,busy,pump,queue:id=>queues.get(id),
+  presets:()=>Array.from(queues,([id,q])=>q.presets().map(x=>({...x,pid:id}))).flat()}
 }

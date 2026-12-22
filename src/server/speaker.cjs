@@ -2,7 +2,7 @@
 const ort=require('onnxruntime-node'),p=require('node:path')
 let mesh
 async function mouth(frame,f,aspect){
- mesh??=ort.InferenceSession.create(p.resolve(__dirname,'../ai/mesh.onnx'),{intraOpNumThreads:2,logSeverityLevel:3})
+ mesh??=ort.InferenceSession.create(p.resolve(__dirname,'../../ai/mesh.onnx'),{intraOpNumThreads:2,logSeverityLevel:3})
  const n=256,buf=new Float32Array(n*n*3)
  const side=Math.max(f.w*aspect,f.h)*1.32
  for(let y=0;y<n;y++){

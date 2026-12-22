@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{randomUUID}=require('node:crypto')
-const Subs=require('./subtitles.js')
+const Subs=require('../shared/subtitles.js')
 function check(j){if(j.cancel)throw Error('Đã hủy')}
 const words=r=>String(r.vi||r.t||'').trim()
 const dot=(a,b)=>a.reduce((s,x,i)=>s+x*b[i],0)

@@ -1,10 +1,10 @@
 'use strict'
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
-const {randomUUID}=require('node:crypto'),Auto=require('../src/auto.js'),{enrich}=require('../src/visual-roll.cjs')
+const {randomUUID}=require('node:crypto'),Auto=require('../src/shared/auto.js'),{enrich}=require('../src/server/visual-roll.cjs')
 test('offline frame analysis selects the matching source and in-point without filenames',async t=>{
  const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-roll-'))
  t.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
- const {media,ff,task}=require('../src/engine.cjs')
+ const {media,ff,task}=require('../src/server/engine.cjs')
  const rolls=['red','blue'].map(()=>({id:randomUUID()+'.mp4',name:'unknown.mp4',len:8}))
  for(const [i,color] of ['red','blue'].entries())await ff(['-f','lavfi','-i','color=c=black:size=320x180:rate=15:duration=8','-vf',"drawbox=color="+color+":t=fill:enable='gte(t,5)'",'-c:v','libx264',media(rolls[i].id)])
  const opt={rolls,roll:true,rollSec:2}

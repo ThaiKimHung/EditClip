@@ -4,7 +4,7 @@ let session
 const clamp=x=>Math.max(0,Math.min(1,x))
 const speaker=require('./speaker.cjs')
 async function detect(raw){
- session??=ort.InferenceSession.create(p.resolve(__dirname,'../ai/face.onnx'),{intraOpNumThreads:2,logSeverityLevel:3})
+ session??=ort.InferenceSession.create(p.resolve(__dirname,'../../ai/face.onnx'),{intraOpNumThreads:2,logSeverityLevel:3})
  const n=320*240,buf=new Float32Array(n*3)
  for(let i=0;i<n;i++)for(let k=0;k<3;k++)buf[k*n+i]=(raw[i*3+k]-127)/128
  const {scores,boxes}=await (await session).run({input:new ort.Tensor('float32',buf,[1,3,240,320])})

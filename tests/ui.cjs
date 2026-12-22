@@ -4,7 +4,7 @@ const {spawn,execFileSync}=require('node:child_process')
 const root=path.resolve(__dirname,'..'),home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'luma-ui-'))
 const sample=path.join(home,'sample.mp4')
 async function test(){
- const child=spawn(process.execPath,['src/server.cjs','--test'],{cwd:root,env:{...process.env,LUMACUT_TEST_HOME:home},windowsHide:true,stdio:['ignore','pipe','inherit']})
+ const child=spawn(process.execPath,['src/server/server.cjs','--test'],{cwd:root,env:{...process.env,LUMACUT_TEST_HOME:home},windowsHide:true,stdio:['ignore','pipe','inherit']})
  let browser
  try{
  const url=await new Promise((ok,no)=>{child.stdout.once('data',d=>ok(String(d).trim()));child.once('exit',()=>no(Error('Server stopped')))})
@@ -225,7 +225,7 @@ async function test(){
   }
   const result=await run('viral',[input])
   console.log('Analysis',result.items.length,result.warnings)
-  await run('preview',[require('../src/auto.js').clip(result.items[0],opt,input.name)])
+  await run('preview',[require('../src/shared/auto.js').clip(result.items[0],opt,input.name)])
   assert.ok(fs.statSync(path.join(home,'Projects',copy+'.mp4')).size>0)
   await call('queue',{action:'add',inputs:[input],opt})
   for(;;){

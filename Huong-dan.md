@@ -8,6 +8,19 @@ Sau khi khởi động lại Windows hoặc bấm **Tắt web**, chạy **Mo-Web
 
 Khi chuyển máy, giải nén toàn bộ ZIP vào thư mục cho phép ghi trên Windows x64. Giữ nguyên các thư mục bin, ai, node_modules và src. Không cần cài Node.js. Ứng dụng cần CPU x64, .NET Framework và trình duyệt. Mô hình được đóng gói sẵn. Bản thử nghiệm chưa ký số.
 
+## Tự động hóa 1.0 (đang thử nghiệm)
+
+Phần này chưa được thử với video thật trên Windows. Hãy chạy một video ngắn trước khi dùng cho lô lớn.
+
+- **Kênh.** Mở **Tự động hóa**, thêm kênh TikTok, Reels hoặc Shorts, chọn preset mặc định và preset theo loại nội dung. Ứng dụng ước đoán loại nội dung từ lời thoại và khuôn mặt nên có thể sai. Mức 180, 90 và 60 giây là giá trị đặt sẵn, không phải giới hạn chính thức của nền tảng.
+- **Xuất cho nhiều kênh.** Chọn các kênh phía trên nút **Xếp hàng & xuất theo điểm**. Mỗi video cho mỗi kênh là một tác vụ riêng. Tên tệp có tên kênh. Ứng dụng không tự đăng video.
+- **Theo dõi thư mục.** Dán đường dẫn đầy đủ của thư mục. Video được nhập khi dung lượng và thời điểm sửa đứng yên khoảng 10 giây, sau đó vào hàng đợi chứ không hiện trong danh sách nguồn của dự án. Tệp gốc được giữ nguyên và một bản sao nằm trong Media. Muốn ngừng tạm thời, dùng **Tắt theo dõi**. Xóa rồi thêm lại sẽ xét lại toàn bộ, chỉ bỏ qua video còn tác vụ cùng thiết lập trong hàng đợi.
+- **Hàng đợi.** Đặt ưu tiên, giờ bắt đầu, khung giờ chạy, dựng bằng CPU và dung lượng trống tối thiểu. Các thiết lập này áp dụng riêng cho từng dự án.
+- **Tác vụ bị ngắt.** Sau khi mở lại, bấm **Tiếp tục**. Ứng dụng dùng lại kết quả phân tích và các clip đã xuất xong nếu video nguồn và thiết lập không đổi.
+- **Bản nháp.** Chỉnh sửa chưa lưu được giữ trong trình duyệt. Khi mở lại dự án, chọn khôi phục hoặc mở thành dự án riêng nếu dự án đã được sửa ở nơi khác.
+- **Thống kê.** Xem số lượt, tỷ lệ lỗi, thời gian và dung lượng theo preset, theo kênh. Lượt bị ngắt do tắt dịch vụ không có trong lịch sử.
+- **Sao lưu.** Ngoài Projects, Media và Renders, hãy giữ thêm Channels.json, Watch.json và History.jsonl.
+
 ## AI Studio 0.9
 
 Mở **AI Studio** từ thanh trái của AI Clips. Chọn video trong dự án hoặc bấm **Nhập video**. Studio dùng toàn bộ video nguồn. Nếu chỉ cần lồng tiếng một cảnh đã dựng, hãy nhập MP4 của cảnh đó.
@@ -113,9 +126,9 @@ Whisper chia âm thanh thành từng phần 10 phút. E5 phân tích lời tho�
 
 ## Mô hình bổ sung
 
-- [UltraFace RFB-320](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) và Face-LICENSE.txt.
-- [Qwen2.5 1.5B Instruct GGUF Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) và Qwen-LICENSE.txt.
-- [llama.cpp b6500](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) và llama-LICENSE.txt.
+- [UltraFace RFB-320](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) và licenses/Face-LICENSE.txt.
+- [Qwen2.5 1.5B Instruct GGUF Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) và licenses/Qwen-LICENSE.txt.
+- [llama.cpp b6500](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) và licenses/llama-LICENSE.txt.
 
 
 ## Đặt thông số và xuất phim
@@ -149,16 +162,16 @@ Whisper Base nhận diện lời nói theo các khối tối đa 10 phút. Multi
 - Whisper và E5 chạy CPU. Bộ mã hóa H.264 ưu tiên NVIDIA NVENC và chuyển sang CPU nếu lỗi. Bản xuất có âm thanh AAC. AI Clips dùng 30 fps. Tác vụ chạy tuần tự để hạn chế dùng bộ nhớ. Nếu hủy, MP4 đã ghi xong vẫn còn.
 - Các video được sao chép hoặc chuyển mã trong Media, cùng dữ liệu AI để phân tích lại nhanh hơn. Thư mục Projects lưu từng dự án. Dự án mới không xóa các bản sao Media hoặc Renders. Mở một phiên chỉnh sửa tại một thời điểm. Đóng trình duyệt khi đã lưu. Dùng nút Tắt web để dừng.
 - Kiểm tra lại tên riêng, số và ý nghĩa của tiêu đề, mô tả trước khi đăng.
-- Web dùng Node.js, FFmpeg và các chương trình AI trong thư mục bin. Giữ nguyên thư mục này. Để xem nhật ký, có thể chạy bin\node.exe src\server.cjs trong thư mục ứng dụng.
+- Web dùng Node.js, FFmpeg và các chương trình AI trong thư mục bin. Giữ nguyên thư mục này. Để xem nhật ký, có thể chạy bin\node.exe src\server\server.cjs trong thư mục ứng dụng.
 
 ## Thành phần
 
-Mã nguồn nằm trong src. Trình khởi động Mo-Web.cmd, giao diện studio.html, studio.css và studio.js, dịch vụ server.cjs, tính điểm rank.cjs và story.cjs, phụ đề words.js, bám mặt face.cjs và speaker.cjs, tạo tiêu đề highlights.cjs, dựng engine.cjs. Trình dựng phụ dùng index.html, app.css và app.js.
+Mã nguồn nằm trong src, chia ba thư mục: src/server chứa dịch vụ Node (server.cjs, dựng engine.cjs, tính điểm rank.cjs và story.cjs, bám mặt face.cjs và speaker.cjs, tạo tiêu đề highlights.cjs, lồng tiếng dubbing.cjs, hàng đợi queue.cjs, tự động hóa automate.cjs, watch.cjs, channels.cjs và history.cjs); src/web chứa giao diện (studio.html, studio.css, studio.js và trình dựng phụ index.html, app.css, app.js); src/shared chứa mã dùng chung cho cả trình duyệt và dịch vụ (phụ đề words.js và subtitles.js, auto.js, timeline.js, inspector.js). Trình khởi động là Mo-Web.cmd ở thư mục gốc, kiểm thử nằm trong tests, giấy phép bên thứ ba nằm trong licenses.
 
-- [Whisper.cpp 1.7.6](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.7.6) và [Whisper Base](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin). Xem Whisper-LICENSE.txt và Model-LICENSE.txt.
-- [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small), [bản ONNX](https://huggingface.co/Xenova/multilingual-e5-small), ONNX Runtime 1.22.0 và Hugging Face Tokenizers 0.2.0. Xem ai/E5-model-card.md và ONNX-LICENSE.txt.
+- [Whisper.cpp 1.7.6](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.7.6) và [Whisper Base](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin). Xem licenses/Whisper-LICENSE.txt và licenses/Model-LICENSE.txt.
+- [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small), [bản ONNX](https://huggingface.co/Xenova/multilingual-e5-small), ONNX Runtime 1.22.0 và Hugging Face Tokenizers 0.2.0. Xem ai/E5-model-card.md và licenses/ONNX-LICENSE.txt.
 - [FFmpeg 8.0.1 Essentials](https://github.com/GyanD/codexffmpeg/releases/tag/8.0.1), [mã nguồn](https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz), xem LICENSE.
-- [Node.js 26.13.0](https://nodejs.org/dist/v26.13.0/), xem Node-LICENSE.txt.
+- [Node.js 26.13.0](https://nodejs.org/dist/v26.13.0/), xem licenses/Node-LICENSE.txt.
 
 
 

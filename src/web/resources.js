@@ -1,4 +1,20 @@
 ;(()=>{
+ // Counters are read only at the edges, so numbers inside other text are never taken for progress.
+ function parseProgress(text){
+  const count=(current,total)=>+total>0&&+current<=+total?{current:+current,total:+total}:null
+  let stage=String(text||'').trim(),batch=null,step=null
+  const head=stage.match(/^(\d+)\s*\/\s*(\d+)(?:\s*·\s*|$)/)
+  if(head){batch=count(head[1],head[2]);stage=stage.slice(head[0].length)}
+  const tail=stage.match(/^(.*?\S)\s+(\d+) \/ (\d+)$/)
+  if(tail){stage=tail[1].replace(/\s*·$/,'');step=count(tail[2],tail[3])}
+  // A counter names the item being worked on, so only the ones before it are done.
+  const done=step?Math.max(0,step.current-1):null
+  return {stage,current:step?.current??null,total:step?.total??null,done,percent:step?Math.floor(100*done/step.total):null,batch}
+ }
+ if(typeof module!=='undefined'){
+  module.exports={parseProgress}
+  return
+ }
  const host=document.getElementById('resources')
  if(!host)return
  const create=(tag,parent,text='')=>{
@@ -22,8 +38,11 @@
  button.setAttribute('aria-label','Tài nguyên và dung lượng')
  button.title='Tài nguyên và dung lượng'
  const metrics=create('span',button,'Tài nguyên')
- const meter=create('progress',button)
- meter.hidden=true
+ const block=create('div',host),stageName=create('span',block),counter=create('span',block)
+ const meter=create('progress',block),overall=create('small',block)
+ block.className='jobProgress'
+ block.hidden=true
+ stageName.setAttribute('role','status')
  const panel=create('dialog',document.body)
  panel.id='resourcePanel'
  panel.setAttribute('aria-label','Tài nguyên và dung lượng')
@@ -31,25 +50,48 @@
  close.onclick=()=>panel.close()
  create('h2',panel,'Tài nguyên hệ thống')
  const details=create('div',panel),stage=create('p',panel)
- let task='',job=''
+ let task='',job='',taskStarted,jobStarted,ticker
+ // Unchanged text is left alone so screen readers do not repeat it.
+ const write=(node,text)=>{if(node.textContent!==text)node.textContent=text}
+ function elapsed(since){
+  const s=Math.max(0,Math.floor((Date.now()-since)/1000)),two=n=>String(n).padStart(2,'0')
+  return (s<3600?Math.floor(s/60):Math.floor(s/3600)+':'+two(Math.floor(s/60)%60))+':'+two(s%60)
+ }
  function progress(){
   const label=task||job
-  button.title=label||'Tài nguyên và dung lượng'
-  stage.textContent=label
-  meter.hidden=!label
-  meter.setAttribute('aria-label',label)
-  const count=label.match(/(\d+)\s*\/\s*(\d+)\s*$/)
-  if(count&&+count[2]>0){
-   meter.max=+count[2]
-   meter.value=Math.max(0,+count[1]-1)
-  }else meter.removeAttribute('value')
+  block.hidden=!label
+  if(!label){
+   clearInterval(ticker);ticker=undefined
+   button.title='Tài nguyên và dung lượng'
+   write(stage,'');write(stageName,'')
+   return
+  }
+  ticker??=setInterval(progress,1000)
+  const {stage:name,current,total,done,percent,batch}=parseProgress(label)
+  const title=name||'Đang xử lý'
+  const count=total?current+' / '+total+' · '+percent+'%':''
+  // A manual run resumed after a reload is only timed from when this page saw it.
+  const since=task?taskStarted:jobStarted
+  const rest=[batch&&'Video '+batch.current+' / '+batch.total,since&&(task?'Đã theo dõi ':'Đã chạy ')+elapsed(since)].filter(Boolean).join(' · ')
+  write(stageName,title);write(counter,count);write(overall,rest)
+  stageName.title=title
+  write(stage,[title,count,rest].filter(Boolean).join(' · '))
+  button.title=stage.textContent
+  meter.setAttribute('aria-label',title)
+  meter.setAttribute('aria-valuetext',count||'Đang xử lý, chưa rõ tổng khối lượng')
+  if(total){meter.max=total;meter.value=done}
+  else meter.removeAttribute('value')
  }
  window.resourceProgress=r=>{
-  task=r?.busy?[r.batch,r.status].filter(Boolean).join(' · '):''
+  const next=r?.busy?[r.batch,r.status].filter(Boolean).join(' · '):''
+  if(next&&!task)taskStarted=Date.now()
+  task=next
   progress()
  }
  window.resourceQueue=items=>{
-  job=items.find(x=>x.state==='running')?.progress||''
+  const running=items.find(x=>x.state==='running')
+  job=running?.progress||''
+  jobStarted=running?.started
   progress()
  }
  async function update(){

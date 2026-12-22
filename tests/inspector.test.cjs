@@ -1,6 +1,6 @@
 const test=require('node:test')
 const assert=require('node:assert/strict')
-const {pose,putKey,animated,sourceTime,retime}=require('../src/inspector.js')
+const {pose,putKey,animated,sourceTime,retime}=require('../src/shared/inspector.js')
 test('animation holds endpoints and interpolates a newly inserted key',()=>{
  const l={duration:8,x:0,y:1,rotation:45,scale:.5,opacity:1}
  putKey(l,2,{x:.2})

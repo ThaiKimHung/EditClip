@@ -1,6 +1,6 @@
 'use strict'
 const test=require('node:test'),assert=require('node:assert/strict')
-const {translate}=require('../src/translate.cjs')
+const {translate}=require('../src/server/translate.cjs')
 const samples={
  en:'Anna bought 3 books in Paris.',
  zh:'安娜在巴黎买了3本书。',

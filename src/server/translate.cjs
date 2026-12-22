@@ -1,7 +1,7 @@
 'use strict'
 const path=require('node:path'),fs=require('node:fs')
 const ort=require('onnxruntime-node'),{Tokenizer}=require('@huggingface/tokenizers')
-const folder=path.join(__dirname,'../ai/translate')
+const folder=path.join(__dirname,'../../ai/translate')
 let loading
 async function load(){
  const read=name=>JSON.parse(fs.readFileSync(path.join(folder,name),'utf8'))

@@ -75,7 +75,7 @@ async function processBlock(pcm,offset,length,nets,j){
 async function separate(input,start,duration,dir,j={}){
  check(j)
  if(!Number.isFinite(start)||start<0||!Number.isFinite(duration)||duration<=0)throw Error('Mốc tách âm thanh không hợp lệ')
- const paths=['vocals','accompaniment'].map(name=>path.resolve(__dirname,'../ai/separate',name+'.fp16.onnx'))
+ const paths=['vocals','accompaniment'].map(name=>path.resolve(__dirname,'../../ai/separate',name+'.fp16.onnx'))
  if(paths.some(file=>!fs.existsSync(file)))throw Error('Thiếu mô hình tách giọng. Xem ai/separate/README.md.')
  const file=name=>path.resolve(dir,'stems-'+name),nets=[]
  const pcm=file('input.raw'),v=file('voice.raw'),b=file('bed.raw')

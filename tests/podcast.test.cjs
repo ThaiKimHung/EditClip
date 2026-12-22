@@ -2,8 +2,8 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {randomUUID}=require('node:crypto')
-const {select,splitSuggestion}=require('../src/speaker.cjs')
-const {pathFor}=require('../src/face.cjs')
+const {select,splitSuggestion}=require('../src/server/speaker.cjs')
+const {pathFor}=require('../src/server/face.cjs')
 const face=(x,lip=0)=>({x,y:.4,w:.14,h:.24,confidence:.96,lip})
 test('split requires sustained simultaneous stable faces, not short cutaways',()=>{
  const pair=[face(.75),face(.25)]
@@ -31,7 +31,7 @@ test('overlap and short dropouts do not cause repeated switches, one turn eases 
 test('portrait preview and export stack left above right, preserve audio, landscape stays unchanged',async t=>{
  const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-podcast-'))
  t.after(()=>fs.rmSync(home,{force:true,recursive:true,maxRetries:3}))
- const {ff,media,task,probe}=require('../src/engine.cjs')
+ const {ff,media,task,probe}=require('../src/server/engine.cjs')
  const id=randomUUID()+'.mp4'
  await ff(['-f','lavfi','-i','color=blue:s=640x360:r=30,drawbox=x=0:y=0:w=320:h=360:c=red:t=fill','-f','lavfi','-i','sine=frequency=400','-t','1','-c:v','libx264','-c:a','aac',media(id)])
  const clips=[{id,start:0,end:1,volume:1,lines:[],splitScreen:true,track:{split:{left:.25,right:.75,leftY:.42,rightY:.42}}}]

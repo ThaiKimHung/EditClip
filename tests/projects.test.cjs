@@ -8,7 +8,7 @@ test('v0.5 migration, queue isolation, relink and restart',async t=>{
  const home=fs.mkdtempSync(p.join(os.tmpdir(),'lumacut-projects-'))
  let child,url
  async function launch(){
-  child=spawn(process.execPath,[p.join(__dirname,'server.cjs'),'--test'],{env:{...process.env,LUMACUT_TEST_HOME:home},windowsHide:true,stdio:['ignore','pipe','inherit']})
+  child=spawn(process.execPath,[p.join(__dirname,'../src/server/server.cjs'),'--test'],{env:{...process.env,LUMACUT_TEST_HOME:home},windowsHide:true,stdio:['ignore','pipe','inherit']})
   url=String((await once(child.stdout,'data'))[0]).trim()
  }
  t.after(async()=>{

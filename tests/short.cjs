@@ -2,8 +2,8 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process')
 const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-short-'))
-const {task,media,probe,ff}=require('../src/engine.cjs')
-const baseline=require('./baseline/rank.cjs'),current=require('../src/rank.cjs')
+const {task,media,probe,ff}=require('../src/server/engine.cjs')
+const baseline=require('./baseline/rank.cjs'),current=require('../src/server/rank.cjs')
 async function repeat(){
  const lines=['Muốn tiết kiệm điện, hãy tắt đèn trước khi ra khỏi phòng.','Bạn nên tắt bóng đèn lúc rời phòng để giảm tiền điện.','Để tiết kiệm điện, hãy dùng điều hòa ở 26 độ.'].map((t,i)=>({s:10*i,e:10*i+5,t}))
  const stats=Array.from({length:50},(_,i)=>[i%3?5:35,.12,130])

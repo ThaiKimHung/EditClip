@@ -1,6 +1,6 @@
 'use strict'
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),p=require('node:path')
-const {synthesize}=require('../src/voice.cjs')
+const {synthesize}=require('../src/server/voice.cjs')
 test('skip empty text or cancelled speech before spawning',async()=>{
  await assert.rejects(synthesize('   '),/nội dung/)
  await assert.rejects(synthesize('Đọc câu này.',null,null,{cancel:true}),/hủy/)

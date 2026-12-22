@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path')
-const ai=p.join(__dirname,'../ai')
+const ai=p.join(__dirname,'../../ai')
 const cache=new Map()
 let model
 // ImageNet class ranges share local Vietnamese and English search phrases.

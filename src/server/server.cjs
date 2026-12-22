@@ -2,10 +2,28 @@ const http=require('node:http'),fs=require('node:fs'),p=require('node:path'),{ra
 const {task,probe,media,root,out,ff,home}=require('./engine.cjs')
 let key='/',last=Date.now(),job={},origin
 let projects
+const history=require('./history.cjs')({home}),channels=require('./channels.cjs')({home})
+const automate=require('./automate.cjs')({channels,projects:()=>projects,media,probe,ff})
+let watch,closing=false
+const known=x=>{if(!x.ok)throw Error(x.error);return x}
+function log(row){
+ const saved=history.record(row)
+ if(!saved.ok)console.error('Lịch sử:',saved.error)
+}
+// Jobs of several channels for one video look alike until they run, so name the channel up front.
+function named(status){
+ const names=new Map(channels.list().channels.map(x=>[x.id,x.name]))
+ return {...status,items:status.items.map(({channelId,...x})=>({...x,channel:channelId?names.get(channelId)||'Kênh đã xóa':null}))}
+}
+function automation(){
+ const {folders,warning}=watch.status(),alive=new Set(channels.list().channels.map(x=>x.id))
+ return {...channels.list(),presets:automate.presets().map(({id,name,pid})=>({id,name,pid})),watch:{warning,folders:folders.map(({options,files,...f})=>({...f,error:f.error||(options.channels.some(id=>!alive.has(id))?'Có kênh đã bị xóa. Hãy chọn lại kênh cho thư mục này.':null),channels:options.channels,preset:options.opt.preset||'',total:files.length,
+  files:files.sort((a,b)=>b.at-a.at).slice(0,50).map(({key,...x})=>x)}))}}
+}
 const resources=require('./resources.cjs')({home,busy:()=>!!job.busy||projects.busy()})
 const recent=new Map()
 const {cutout,sample}=require('./layer-media.cjs')
-const files=['auto.js','batch.js','words.js','studio.js','studio.css','app.js','app.css','projects.js','projects.css','workspace.js','workspace.css','resources.js','resources.css']
+const files=['auto.js','batch.js','words.js','studio.js','studio.css','app.js','app.css','projects.js','projects.css','workspace.js','workspace.css','resources.js','resources.css','automation.js','automation.css']
 const server=http.createServer(async(req,res)=>{
  try{
  if(req.headers.host!==origin.slice(7)||(req.headers['sec-fetch-site']==='cross-site'&&req.url!=='/')||!req.url.startsWith(key)||(req.headers.origin&&req.headers.origin!==origin))return res.writeHead(403).end()
@@ -18,10 +36,15 @@ const server=http.createServer(async(req,res)=>{
  if(!jobs)throw Error('Không tìm thấy dự án')
  const json=x=>{res.setHeader('Content-Type','application/json');res.end(JSON.stringify(x))}
  if(req.method==='GET'){
- if(path==='queue')return json(jobs.status())
+ if(path==='queue')return json(named(jobs.status()))
  if(path==='projects')return json(projects.list())
  if(path==='resources')return json(await resources.stats())
  if(path==='storage')return json(resources.storage())
+ if(path==='automation')return json(automation())
+ if(path==='history'){
+ const all=new URLSearchParams(query).get('all')==='1',scope=all?{}:{pid}
+ return json({summary:known(history.summary(scope)),list:known(history.list({...scope,limit:50,before:new URLSearchParams(query).get('before')}))})
+ }
  if(path==='state')return json(projects.open(pid).data)
  if(path==='status'){
  const {busy,status,batch,mode,result,error}=recent.get(pid)||{}
@@ -39,11 +62,12 @@ const server=http.createServer(async(req,res)=>{
  const frame=await sample(path.slice(6),new URLSearchParams(query).get('time'))
  if(frame.length){res.setHeader('Content-Type','image/jpeg');return res.end(frame)}
  }
- if(path.startsWith('get/')){let name=path.slice(4);if(!/^(Clip-[0-9a-fpt-]+[.]mp4|Bai-dang-[0-9a-f]+[.]txt|LumaCut-[0-9a-f]+[.]zip)$/.test(name))return res.writeHead(404).end();let f=p.join(out,name);res.writeHead(200,{'Content-Disposition':'attachment; filename='+name,'Content-Type':'application/octet-stream','Content-Length':fs.statSync(f).size});return await pipeline(fs.createReadStream(f),res)}
+ if(path.startsWith('get/')){let name=path.slice(4);if(!/^(Clip-[0-9A-Za-z-]+[.]mp4|Bai-dang-[0-9a-f]+[.]txt|LumaCut-[0-9a-f]+[.]zip)$/.test(name))return res.writeHead(404).end();let f=p.join(out,name);res.writeHead(200,{'Content-Disposition':'attachment; filename='+name,'Content-Type':'application/octet-stream','Content-Length':fs.statSync(f).size});return await pipeline(fs.createReadStream(f),res)}
  if(path===''||path==='editor'||files.includes(path)||/^(timeline|inspector|layers|review|dubbing|subtitles)\.(js|css)$/.test(path)){
  const type=path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'
  res.setHeader('Content-Type',type+';charset=utf-8')
- return res.end(fs.readFileSync(p.join(__dirname,path==='editor'?'index.html':path||'studio.html')))
+ const name=path==='editor'?'index.html':path||'studio.html',shared=p.join(__dirname,'../shared',name)
+ return res.end(fs.readFileSync(fs.existsSync(shared)?shared:p.join(__dirname,'../web',name)))
  }
  const studioOutput=/^studio-output\/Studio-[0-9a-f-]{36}\.mp4$/.test(path)
  if(studioOutput||path==='preview.mp4'||path.startsWith('file/')||path.startsWith('thumb/')){
@@ -56,6 +80,7 @@ const server=http.createServer(async(req,res)=>{
  }
  }
  if(req.method!=='POST'||req.headers.origin!==origin)return res.writeHead(404).end()
+ if(closing)throw Error('Dịch vụ đang tắt')
  if(path.startsWith('import/')){
  let ext=path.slice(7).toLowerCase(),id=uid()+'.'+ext,file=media(id)
  try{
@@ -78,13 +103,30 @@ const server=http.createServer(async(req,res)=>{
  }catch(e){fs.rmSync(file,{force:true});throw e}
  }
  let body='';req.setEncoding('utf8');for await(const part of req){body+=part;if(body.length>50000000)throw Error('Dự án quá lớn')}
- if(path==='projects')return json(await projects.change(JSON.parse(body)))
+ if(path==='projects'){
+ const spec=JSON.parse(body),result=await projects.change(spec)
+ if(spec.action==='relink')watch.relink(spec.id,spec.source,spec.replacement)
+ return json(result)
+ }
  if(path==='storage')return json(resources.clean(JSON.parse(body)))
  if(['queue','run'].includes(path))projects.open(pid)
- if(path==='queue')return json(jobs.change(JSON.parse(body)))
+ if(path==='queue'){
+ const spec=JSON.parse(body)
+ return json(named(spec.action==='add'?automate.add(pid,spec):jobs.change(spec)))
+ }
+ if(path==='channels'){channels.change(JSON.parse(body));return json(automation())}
+ if(path==='watch'){
+ const {action,id,path:dir,...spec}=JSON.parse(body)
+ watch.change({action,id,path:dir,pid,options:['add','update'].includes(action)?automate.folder(pid,spec):undefined})
+ return json(automation())
+ }
+ if(path==='history')return json(known(history.clear(JSON.parse(body))))
  if(path==='save')return json(projects.save(pid,JSON.parse(body)))
  if(path==='shutdown'){
  if(job.busy||projects.busy())throw Error('Còn tác vụ đang chạy')
+ // Imports restart from the source next time, so stop them instead of refusing.
+ closing=true;watch.stop()
+ for(let i=0;i<50&&automate.busy();i++)await new Promise(ok=>setTimeout(ok,100))
  json(true);server.close();setTimeout(()=>process.exit(),500);return
  }
  if(path==='folder'){spawn('explorer.exe',[out],{windowsHide:true});return json(true)}
@@ -94,12 +136,18 @@ const server=http.createServer(async(req,res)=>{
  let spec=JSON.parse(body)
  job={pid,busy:true,mode:spec.mode,status:'Chuẩn bị…'}
  recent.set(pid,job)
+ const started=Date.now(),current=job
  const work=spec.mode==='cutout'?cutout(spec,job):task(spec,job)
  work.then(result=>{
  if(spec.mode==='preview')fs.renameSync(p.join(home,'Preview.mp4'),projects.preview(pid))
  if(['batch','merge'].includes(spec.mode)||spec.mode==='studio'&&spec.action==='export')projects.exported(pid)
  job.result=result
- }).catch(e=>job.error=e.message).finally(()=>{job.busy=false;last=Date.now();projects.pump()})
+ }).catch(e=>job.error=e.message).finally(()=>{
+ if(['batch','merge'].includes(spec.mode)){
+ const done=current.result,names=Array.isArray(done)?done:done?.names
+ log({runId:uid(),jobId:uid(),pid,state:done?'done':current.cancel?'cancelled':'error',created:started,started,ended:Date.now(),name:'Xuất thủ công',names,archive:done?.archive,gpu:current.gpu,error:current.error})
+ }
+ job.busy=false;last=Date.now();projects.pump()})
  return json(true)
  }
  res.writeHead(404).end()
@@ -119,7 +167,14 @@ server.on('error',async e=>{
 })
 server.listen(testing?0:47831,'127.0.0.1',()=>{
  // A second launcher must not resume queues already owned by the running service.
- projects=require('./projects.cjs')({home,media,probe,active:()=>job.busy?job.pid:null})
+ projects=require('./projects.cjs')({home,media,probe,active:()=>closing?'closing':job.busy?job.pid:null,plan:automate.plan,
+  onRun:({run,job:jobId,channelId,...row})=>{
+   // A job that fails before its analysis has not resolved its channel yet.
+   const channel=channels.list().channels.find(x=>x.id===channelId)
+   log({...row,runId:run,jobId,channel:row.channel||channel?.name||(channelId?'Kênh đã xóa':null),platform:row.platform||channel?.platform})
+  }})
+ watch=require('./watch.cjs')({home,ingest:automate.ingest})
+ watch.start()
  origin='http://127.0.0.1:'+server.address().port
  let url=origin+key
  console.log(url)

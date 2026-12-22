@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict')
 const {randomUUID}=require('node:crypto'),{execFile,execFileSync}=require('node:child_process')
 const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-layers-'))
-const {media,task,ff,out,root}=require('../src/engine.cjs'),{sample,cutout}=require('../src/layer-media.cjs')
+const {media,task,ff,out,root}=require('../src/server/engine.cjs'),{sample,cutout}=require('../src/server/layer-media.cjs')
 const video=randomUUID()+'.mp4',photo=randomUUID()+'.png'
 const probe=file=>JSON.parse(execFileSync(path.join(root,'bin','ffprobe.exe'),['-v','error','-show_streams','-of','json',file],{windowsHide:true})).streams
 async function test(){
