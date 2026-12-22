@@ -110,10 +110,11 @@ async function render(clips,opt,dir,j,reserve){
  }
  fs.writeFileSync(p.join(dir,'join.txt'),list.join('\n'))
  j.status='Ghép âm thanh và đóng gói MP4'
- let music=opt.music?['-stream_loop','-1','-i',media(opt.music),'-filter_complex','[1:a]volume='+clamp(opt.level,0,1)+'[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]','-map','0:v','-map','[a]','-c:a','aac']:['-c:a','copy']
+ let music=opt.music?require('./layers/sound.cjs').music(media(opt.music),opt,total):['-c:a','copy']
  const layers=Array.isArray(opt.layers)?opt.layers.filter(x=>!x.hidden&&x.at<total&&x.duration>0):[]
  await ff(['-f','concat','-safe','1','-i','join.txt',...music,'-c:v','copy','-movflags','+faststart',layers.length?'base.mp4':'done.mp4'],dir,j)
  if(layers.length)await require('./composite.cjs')({layers,w,h,fps,total,dir,j,ff,media,probe})
+ await require('./loudness.cjs')({opt,dir,j,ff,probe})
  if(opt.preview){fs.renameSync(p.join(dir,'done.mp4'),p.join(home,'Preview.mp4'));return 'Preview.mp4'}
  let name=reserved||title()
  fs.renameSync(p.join(dir,'done.mp4'),p.join(out,name));return name

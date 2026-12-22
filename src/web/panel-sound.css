@@ -1,1 +1,17 @@
 /* Sound controls */
+.li-inspector select.sound-voice{display:block;width:100%;margin-top:4px}
+#musicOptions label output{float:right;color:var(--mint)}
+#musicOptions small{display:block}
+.vr{width:min(420px,94vw);background:#161b25;color:#edf1fa;border:1px solid #343b49;border-radius:14px;padding:20px;font:14px/1.5 'Segoe UI',sans-serif}
+.vr::backdrop{background:#03060cba}
+.vr [hidden]{display:none!important}
+.vr-head{display:flex;align-items:center;justify-content:space-between}
+.vr h2{margin:0;font-size:19px}
+.vr label{display:block;margin-top:12px}
+.vr select,.vr meter,.vr audio{display:block;width:100%;margin-top:6px}
+.vr meter{height:16px}
+.vr-state{font-size:18px;text-align:center;margin:16px 0 8px;font-variant-numeric:tabular-nums}
+.vr-error{color:#ff9d8f;margin:8px 0}
+.vr-error:empty{display:none}
+.vr-actions{display:flex;gap:8px;margin-top:12px}
+.vr-actions button{flex:1;padding:10px}

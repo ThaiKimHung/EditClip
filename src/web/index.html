@@ -15,7 +15,7 @@
 <label>Tiêu đề trên video<input id="title" placeholder="Nhập tiêu đề…" maxlength="150"></label>
 <label>Màu sắc<select id="fx"><option value="">Nguyên bản</option><option value="warm">Nắng ấm</option><option value="bold">Rực rỡ</option><option value="mono">Đen trắng</option></select></label>
 <label>Âm lượng gốc <span id="vol"></span><input type="range" id="volume" min="0" max="1" step=".01"></label></fieldset>
-<h3>Nhạc nền</h3><select id="music"></select><label>Âm lượng nhạc<input type="range" id="level" min="0" max="1" step=".01"></label>
+<h3>Nhạc nền</h3><select id="music"></select><label>Âm lượng nhạc<input type="range" id="level" min="0" max="1" step=".01"></label><div id="musicOptions"></div>
 </div>
 <div id="auto" hidden><h3>Whisper • ngoại tuyến</h3><label>Ngôn ngữ nói<select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="auto">Tự nhận diện</option></select></label><button id="speech" class="primary wide">Tạo phụ đề toàn bộ</button><p>Nhận diện một lần cho mỗi tệp nguồn. Bấm vào lời thoại để sửa.</p>
 <label>Từ khóa cần giữ<input id="keyword" placeholder="Ví dụ: kinh nghiệm"></label><button id="extract" class="wide">Cắt theo câu chứa từ khóa</button>
@@ -52,6 +52,6 @@
 <div id="mlTimeline"></div>
 </dialog>
 <dialog id="mlResult"><video controls playsinline></video><button>Đóng bản dựng thử</button></dialog>
-<link rel="stylesheet" href="panel-text.css"><link rel="stylesheet" href="panel-sound.css"><script src="motion.js"></script><script src="look.js"></script><script src="textstyle.js"></script><script src="sound.js"></script><script src="timeline.js"></script><script src="inspector.js"></script><script src="panel-visual.js"></script><script src="panel-text.js"></script><script src="panel-sound.js"></script><script src="layers.js"></script>
+<link rel="stylesheet" href="panel-text.css"><link rel="stylesheet" href="panel-sound.css"><script src="motion.js"></script><script src="look.js"></script><script src="textstyle.js"></script><script src="sound.js"></script><script src="timeline.js"></script><script src="inspector.js"></script><script src="panel-visual.js"></script><script src="panel-text.js"></script><script src="beats.js"></script><script src="recorder.js"></script><script src="panel-sound.js"></script><script src="music.js"></script><script src="layers.js"></script>
 </body></html>
 
