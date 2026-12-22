@@ -155,6 +155,8 @@
     const input=el(box,'input')
     input.type=slider?'range':'number'
     Object.assign(input,{min,max,step,value:round(value)})
+    // Otherwise the readout inside the label becomes the name of the slider.
+    if(slider)input.setAttribute('aria-label',label)
     const get=()=>clamp(input.valueAsNumber,min,max)
     if(read)read.value=input.value
     input.oninput=()=>{
