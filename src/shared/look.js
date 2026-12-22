@@ -275,7 +275,8 @@
   const {l,s,p,box}=holder.args
   const video=node.tagName==='VIDEO',nw=video?node.videoWidth:node.naturalWidth,nh=video?node.videoHeight:node.naturalHeight
   if(!nw||!nh||video&&node.readyState<2)return
-  const W=Math.max(2,Math.min(960,Math.round(widest(l)*box.width*(window.devicePixelRatio||1))))
+  // Video is redrawn every frame, so it is kept smaller than a still picture.
+  const W=Math.max(2,Math.min(video?640:960,Math.round(widest(l)*box.width*(window.devicePixelRatio||1))))
   const key=JSON.stringify([s,l.fx,l.brightness,l.contrast,l.saturation,W,node.currentSrc||node.src,video?node.currentTime:0])
   if(key!==holder.key){
    holder.spread=compose(holder,node,nw,nh,s,l,W)
