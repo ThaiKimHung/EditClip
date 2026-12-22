@@ -335,6 +335,7 @@ test('duplicates are skipped by source or key with the same options',async()=>{
  const push=(inputs,options=opt())=>q.change({action:'add',inputs,opt:options})
  assert.equal(push([{id:one,name:'a'},{id:one,name:'a'}]).duplicates,1)
  assert.equal(push([{id:one,name:'a'}],opt({preset:'Tên khác'})).duplicates,1)
+ assert.equal(push([{id:one,name:'a'}],opt({captionStyle:''})).duplicates,1,'no caption style is the same as before the choice existed')
  assert.equal(push([{id:one,name:'a'}],opt({ratio:'9:16'})).duplicates,0)
  assert.equal(push([{id:two,name:'b',key:'hash-b'}]).duplicates,0)
  assert.equal(push([{id:source(),name:'copy',key:'hash-b'}]).duplicates,1)

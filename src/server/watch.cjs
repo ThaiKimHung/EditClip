@@ -16,7 +16,7 @@ const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const valid=f=>object(f)&&['id','path','pid'].every(k=>typeof f[k]==='string')&&typeof f.enabled==='boolean'&&
  object(f.options)&&object(f.files)&&Object.values(f.files).every(object)&&Array.isArray(f.imported)
 // The same content is imported again when the folder's channels or settings differ.
-const settings=options=>createHash('sha256').update(JSON.stringify({...options,channels:[...options.channels||[]].sort()})).digest('hex').slice(0,16)
+const settings=({captionStyle,...options})=>createHash('sha256').update(JSON.stringify({...options,...(captionStyle?{captionStyle}:{}),channels:[...options.channels||[]].sort()})).digest('hex').slice(0,16)
 const receipt=(key,options)=>key+':'+settings(options)
 const same=(a,stat)=>a.size===stat.size&&a.mtime===stat.mtimeMs
 

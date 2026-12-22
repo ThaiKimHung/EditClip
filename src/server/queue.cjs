@@ -9,7 +9,8 @@ const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const sorted=(k,v)=>object(v)?Object.fromEntries(Object.keys(v).sort().map(x=>[x,v[x]])):v
 const stable=v=>JSON.stringify(v,sorted)
 // The preset name is only a label and does not change what gets rendered.
-const hash=({preset,...opt}={})=>createHash('sha256').update(stable(opt)).digest('hex')
+// An unset caption style is left out, so work done before that choice existed is still recognised.
+const hash=({preset,captionStyle,...opt}={})=>createHash('sha256').update(stable(captionStyle?{...opt,captionStyle}:opt)).digest('hex')
 const clock=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')
 const minute=v=>Number.isInteger(v)&&v>=0&&v<1440
 const freeSpace=()=>{const s=fs.statfsSync(out);return s.bavail*s.bsize}
