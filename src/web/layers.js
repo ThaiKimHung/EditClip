@@ -157,7 +157,8 @@
    if(skip)base.currentTime=skip
    if(Math.abs(part.plan.map(shown)-local)<=.14*Math.max(1,rate))at=shown
   }
-  sync(base,c.id,at,c.volume,part.plan.speed)
+  // A curve is followed in small steps.
+  sync(base,c.id,at,c.volume,part.plan.ramp?Math.round(part.plan.ramp.speedAt(local)*50)/50:part.plan.speed)
   Track.show(base,c,d.opt,asset(c.id),t,'layerTone')
   const before=part.index>0&&Track.trans(d.clips[part.index-1])
   base.parentElement.style.opacity=before?Math.min(1,local/before.duration):1

@@ -47,6 +47,22 @@ test('a template keeps the look and nothing that was filmed or said',()=>{
  for(const secret of ['bí mật','riêng','lời tôi nói',video,other,'cũ.mp4','quiet','removed','transcript','track'])assert.ok(!text.includes(secret),secret)
 })
 
+test('speed curves, groups and adjustment layers are part of a template',()=>{
+ const data=project(),ramp=[{p:0,v:3},{p:.5,v:.5},{p:1,v:2}]
+ data.clips=[{id:video,start:0,end:6,title:'',volume:1,fx:'',lines:[],ramp}]
+ data.layers[0].group=data.layers[2].group='g1'
+ data.layers.push({uid:'a',kind:'adjust',id:'../x',at:0,duration:3,opacity:.5,brightness:.2,lut})
+ const long=Auto.plan(data.clips[0],data.opt,0).length,t=Template.fromProject(data)
+ assert.deepEqual(t.slots[0].ramp,ramp)
+ assert.deepEqual(t.layers.map(l=>[l.kind,l.group]),[['text','g1'],['image','g1'],['audio',undefined],['adjust',undefined]])
+ assert.deepEqual([t.layers[3].id,t.layers[3].lut,t.layers[3].opacity],[undefined,lut,.5])
+ const {data:made,shortened}=Template.build(t,[{id:other,name:'mới.mp4',video:true,len:20}],{newId})
+ assert.equal(shortened,0)
+ assert.ok(Math.abs(made.clips[0].end-6)<.03,'the slot takes as much footage as before: '+made.clips[0].end)
+ assert.ok(Math.abs(Auto.plan(made.clips[0],made.opt,0).length-long)<.04)
+ assert.equal(made.layers.at(-1).kind,'adjust')
+})
+
 test('the two choices about words',()=>{
  const plain=Template.fromProject(project(),{text:false,spoken:true})
  assert.equal(plain.slots[0].title,'')

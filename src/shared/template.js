@@ -4,11 +4,11 @@
 ;(()=>{
 const node=typeof module!=='undefined'
 // The other modules are only needed on the server, so they are looked up when used.
-const uses=()=>({Auto:require('./auto.js'),Track:require('./track.js'),CaptionStyle:require('./captionstyle.js'),Edits:require('./edits.js'),Words:require('./words.js')})
+const uses=()=>({Auto:require('./auto.js'),Track:require('./track.js'),CaptionStyle:require('./captionstyle.js'),Edits:require('./edits.js'),Words:require('./words.js'),Ramp:require('./ramp.js')})
 const MEDIA=/^[a-f0-9-]{36}\.(mp4|mov|webm|mkv|mp3|wav|m4a|ogg|png|jpg|jpeg|webp|cube)$/i
 const SLOTS=200,LAYERS=500,ASSETS=300,VIDEOS=200,LONGEST=36000
 const PLACEHOLDER='Nhập chữ'
-const kinds=['video','image','audio','text','subtitle']
+const kinds=['video','image','audio','text','subtitle','adjust']
 const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
 const num=(v,min,max,base)=>v!==null&&v!==''&&Number.isFinite(+v)?Math.min(max,Math.max(min,+v)):base
 const str=(v,max)=>typeof v==='string'?v.slice(0,max):''
@@ -35,9 +35,11 @@ function order(slots,videos,mode){
 }
 
 // One main clip without its footage. Only values that differ from the default are kept.
-function slot(raw,{Track,Words}){
+function slot(raw,{Track,Words,Ramp}){
  const out={length:num(raw.length,.04,LONGEST,1),volume:num(raw.volume,0,2,1),title:str(raw.title,150),fx:['warm','bold','mono'].includes(raw.fx)?raw.fx:''}
  if(Track.speed(raw)!==1)out.speed=Track.speed(raw)
+ const ramp=Ramp.clean(raw.ramp)
+ if(ramp)out.ramp=ramp
  if(raw.smooth===true)out.smooth=true
  const adj=object(raw.adj)&&Track.adj(raw)
  if(adj)out.adj=adj
@@ -56,10 +58,11 @@ function slot(raw,{Track,Words}){
 }
 function layer(raw,known,budget){
  if(!kinds.includes(raw.kind))return null
- const l=plain(raw,budget),text=l.kind==='text'||l.kind==='subtitle'
- if(!text&&!(media(l.id)&&known.has(l.id)))return null
+ const l=plain(raw,budget),text=l.kind==='text'||l.kind==='subtitle',adjust=l.kind==='adjust'
+ if(!text&&!adjust&&!(media(l.id)&&known.has(l.id)))return null
  delete l.uid
- if(text){delete l.id;l.text=str(l.text,5000)}
+ if(text||adjust)delete l.id
+ if(text)l.text=str(l.text,5000)
  if(l.lut&&!(media(l.lut)&&known.has(l.lut)))delete l.lut
  l.at=num(l.at,0,LONGEST,0)
  l.duration=num(l.duration,.01,LONGEST,1)
@@ -113,6 +116,11 @@ function fromProject(data,{text=true,spoken=false}={}){
  return clean({v:1,slots,layers,assets:(data.assets||[]).filter(m=>used.has(m.id)),opt:data.opt,output:data.output,
   markers:(data.markers||[]).map(m=>text?m:{...m,label:''})})
 }
+// Seconds of footage a slot needs: its length on the timeline, before the speed or the speed curve.
+function source(slot){
+ const {Ramp}=uses()
+ return slot.ramp?slot.length*1000/Ramp.length(slot.ramp,1000):slot.length*(slot.speed||1)
+}
 // videos: [{id,name,len,...}] as probed from the files. Every slot starts at the beginning of its video. A video
 // that is too short shortens its slot. Layers keep their times and end with the new video.
 function build(template,videos,{mode='drop',name,newId}){
@@ -122,9 +130,9 @@ function build(template,videos,{mode='drop',name,newId}){
  let shortened=0,total=0
  const clips=order(t.slots.length,videos.length,mode).map((pair,i)=>{
   const {length,effects,title,volume,fx,...look}=t.slots[pair.slot],video=videos[pair.video]
-  const source=+(length*(look.speed||1)).toFixed(4)
-  if(source-video.len>.05)shortened++
-  const c={id:video.id,start:0,end:Math.min(source,video.len),title,volume,fx,lines:[],...structuredClone(look)}
+  const wanted=+source(t.slots[pair.slot]).toFixed(4)
+  if(wanted-video.len>.05)shortened++
+  const c={id:video.id,start:0,end:Math.min(wanted,video.len),title,volume,fx,lines:[],...structuredClone(look)}
   if(effects)c.auto={...effects,silence:false,fillers:false,roll:false,rolls:[]}
   total+=use.Auto.plan(c,c.auto||t.opt,i).length
   return c
@@ -141,6 +149,6 @@ function build(template,videos,{mode='drop',name,newId}){
  if(t.output)data.output=t.output
  return {data,shortened,cut}
 }
-const api={order,clean,fromProject,build,MEDIA,VIDEOS,PLACEHOLDER}
+const api={order,clean,source,fromProject,build,MEDIA,VIDEOS,PLACEHOLDER}
 if(node)module.exports=api;else window.Template=api
 })()

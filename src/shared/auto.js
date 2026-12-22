@@ -1,6 +1,7 @@
 'use strict'
 ;(()=>{
 const words=typeof module!=='undefined'?require('./words.js'):window.Words
+const Ramp=typeof module!=='undefined'?require('./ramp.js'):window.Ramp
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,+x||0))
 const norm=t=>String(t||'').toLowerCase().normalize('NFC').replace(/[^\p{L}\d]+/gu,' ').trim()
 // How many cuts of its own a clip can hold.
@@ -34,8 +35,9 @@ function within(c){
 }
 function plan(c,opt,index=0){
  const start=Number(c.start),duration=c.end-start,n=Math.max(1,Math.round(duration*30))
- // Gaps are source frames. Every time returned below is output time, after the clip speed.
- const speed=clamp(Number(c.speed)||1,.25,4)
+ // Gaps are source frames. Every time returned below is output time, after the clip speed. A speed curve
+ // replaces the constant speed.
+ const ramp=Ramp.clean(c.ramp),speed=clamp(Number(c.speed)||1,.25,4)
  const lines=c.lines?.length?c.lines:c.transcript||[],proposals=[]
  function add(s,e,label){
  const a=clamp(Math.ceil((s-start)*30),0,n),b=clamp(Math.floor((e-start)*30),0,n)
@@ -98,8 +100,9 @@ function plan(c,opt,index=0){
  return (u-(before[lo-1]+Math.min(u-g.a,g.b-g.a)))/30
  }
  const whole=kept(c.end)
- const length=speed===1?whole:Math.max(1,Math.round(whole*30/speed))/30
- const map=t=>Math.min(length,kept(t)/speed)
+ const curve=ramp&&Ramp.curve(ramp,whole)
+ const length=curve?curve.length:speed===1?whole:Math.max(1,Math.round(whole*30/speed))/30
+ const map=curve?t=>Math.min(length,curve.out(kept(t))):t=>Math.min(length,kept(t)/speed)
  const clean=[]
  for(const line of lines){
  const tokens=words.split(line).filter(w=>!omit.has(w.s)&&kept(w.e)-kept(w.s)>.01&&!(own.length&&gone(own,w.s,w.e)))
@@ -149,7 +152,9 @@ function plan(c,opt,index=0){
  if(opt.sfx&&length>1){
  for(const at of [peak,...rolls.map(r=>r.s)].sort((a,b)=>a-b))if(!sounds.length||at-sounds.at(-1)>.55)sounds.push(at)
  }
- return {proposals,gaps,speed,length,clean,rolls,zoom,zoomAt,sounds,map,...(cuts.length&&{manual:true,frames:n}),...(refused&&{refused})}
+ // With a curve, speed is only the average: whatever depends on the moment asks ramp. kept and whole give the
+ // place of a source time on the curve.
+ return {proposals,gaps,speed:curve?whole/length:speed,length,clean,rolls,zoom,zoomAt,sounds,map,...(curve&&{ramp:{...curve,kept,whole}}),...(cuts.length&&{manual:true,frames:n}),...(refused&&{refused})}
 }
 function clip(c,opt,name){
  return {...c,source:name,caption:c.title,transcript:c.lines,volume:1,fx:'',title:opt.headline?c.title:'',headlineSeconds:3,karaoke:opt.karaoke,lines:opt.subs?c.lines:[],auto:{...opt,rolls:opt.rolls||[]}}

@@ -1,0 +1,109 @@
+'use strict'
+// Speed curves (c.ramp): the speed of a clip changes along its kept source. p is the position in the source that
+// is left after removed parts (0 to 1), v the speed there. Renderer and previews use the same mapping.
+;(()=>{
+const min=.25,max=4,most=12
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+// The usable points of project data, or null: then the constant speed applies.
+function clean(raw){
+ if(!Array.isArray(raw)||raw.length<2||raw.length>most)return null
+ const out=[]
+ for(const row of raw){
+  const p=row?.p,v=row?.v
+  if(!Number.isFinite(p)||!Number.isFinite(v)||(out.length?!(p>out.at(-1).p):p!==0))return null
+  out.push({p,v:clamp(v,min,max)})
+ }
+ return out.at(-1).p===1?out:null
+}
+// Eased between two points, on the logarithmic scale the editor shows.
+function speedAt(points,p){
+ let i=0
+ while(i<points.length-2&&p>points[i+1].p)i++
+ const a=points[i],b=points[i+1],u=clamp((p-a.p)/(b.p-a.p),0,1)
+ return a.v*Math.pow(b.v/a.v,u*u*(3-2*u))
+}
+// The mapping is a table of short pieces of constant speed, about 600 over the clip, so that both directions are
+// exact and FFmpeg can evaluate the same numbers. q is output time per second of kept source.
+function pieces(points){
+ const out=[]
+ let q=0
+ for(let i=0;i<points.length-1;i++){
+  const a=points[i],b=points[i+1],n=a.v===b.v?1:Math.max(1,Math.ceil((b.p-a.p)*600-1e-9)),step=(b.p-a.p)/n
+  for(let k=0;k<n;k++){
+   const p=a.p+k*step,v=speedAt(points,p+step/2)
+   out.push({p,q,v});q+=step/v
+  }
+ }
+ return {rows:out,total:q}
+}
+const last=(rows,key,x)=>{
+ let lo=0,hi=rows.length-1
+ while(lo<hi){const m=(lo+hi+1)>>1;if(rows[m][key]<=x)lo=m;else hi=m-1}
+ return rows[lo]
+}
+// The mapping for a clip that keeps `kept` seconds of source. The output is a whole number of 30 fps frames, and
+// the table is stretched by the little that rounding adds. out and src are exact inverses.
+function curve(points,kept){
+ const {rows,total}=pieces(points),whole=Math.max(kept,1/30)
+ const length=Math.max(1,Math.round(whole*total*30))/30,k=length/(whole*total)
+ const out=s=>{const u=s/whole,r=last(rows,'p',u);return (r.q+(u-r.p)/r.v)*whole*k}
+ const src=t=>{const q=t/(whole*k),r=last(rows,'q',q);return (r.p+(q-r.q)*r.v)*whole}
+ // Source seconds per output second at output time t.
+ const speed=t=>last(rows,'q',t/(whole*k)).v/k
+ return {length,out,src,speedAt:speed,pieces:rows.map(r=>({s:r.p*whole,t:r.q*whole*k,v:r.v/k}))}
+}
+const length=(points,kept)=>curve(points,kept).length
+const sourceToOutput=(points,s,kept)=>curve(points,kept).out(s)
+const outputToSource=(points,t,kept)=>curve(points,kept).src(t)
+const flat=v=>[0,.25,.5,.75,1].map(p=>({p,v:clamp(v,min,max)}))
+const slowest=points=>Math.min(...points.map(x=>x.v))
+
+const tidy=(x,d)=>Math.round(x*10**d)/10**d
+// The curve between positions a and b of the old one, as a curve of its own: for split, trimmed and new clips.
+// Outside 0 and 1 the speed of the nearest end continues. Points are added until every source moment keeps its
+// speed to within a few percent, as far as twelve points allow.
+function slice(raw,a,b){
+ const points=clean(raw)
+ if(!points)return null
+ if(!(b-a>1e-6))return flat(speedAt(points,clamp(a,0,1))).filter((x,i)=>!i||i===4)
+ const at=u=>speedAt(points,clamp(a+u*(b-a),0,1))
+ const point=u=>({p:u,v:at(u)})
+ const inner=points.map(x=>(x.p-a)/(b-a)).filter(u=>u>.01&&u<.99)
+ const out=[point(0),...inner.map(point),point(1)]
+ const worst=list=>{
+  let error=0,where=0
+  for(let i=1;i<400;i++){
+   const u=i/400,off=Math.abs(Math.log(speedAt(list,u)/at(u)))
+   if(off>error){error=off;where=u}
+  }
+  return {error,where}
+ }
+ // Lengthening a full curve gives more than twelve points: the least telling ones go.
+ while(out.length>most){
+  let drop=1,best=Infinity
+  for(let i=1;i<out.length-1;i++){
+   const {error}=worst(out.filter((x,k)=>k!==i))
+   if(error<best){best=error;drop=i}
+  }
+  out.splice(drop,1)
+ }
+ while(out.length<most){
+  const {error,where}=worst(out)
+  if(error<Math.log(1.04)||out.some(x=>Math.abs(x.p-where)<.01))break
+  out.push(point(where));out.sort((x,y)=>x.p-y.p)
+ }
+ return out.map(x=>({p:tidy(x.p,4),v:tidy(x.v,3)}))
+}
+
+const preset=(name,list)=>({name,points:list.map(([p,v])=>({p,v}))})
+const presets={
+ montage:preset('Montage',[[0,.8],[.2,2.5],[.4,.5],[.6,2.5],[.8,.5],[1,1.5]]),
+ hero:preset('Anh hùng',[[0,2],[.3,2],[.45,.4],[.7,.4],[.85,2],[1,2]]),
+ bullet:preset('Đạn bay',[[0,3],[.3,3],[.42,.25],[.58,.25],[.7,3],[1,3]]),
+ jump:preset('Nhảy cắt',[[0,1],[.2,1],[.3,4],[.4,1],[.6,1],[.7,4],[.8,1],[1,1]]),
+ fastIn:preset('Vào nhanh',[[0,4],[.25,2.5],[.5,1],[1,1]]),
+ fastOut:preset('Ra nhanh',[[0,1],[.5,1],[.75,2.5],[1,4]])
+}
+const api={min,max,most,clean,speedAt,curve,length,sourceToOutput,outputToSource,flat,slowest,slice,presets}
+if(typeof module!=='undefined')module.exports=api;else window.Ramp=api
+})()

@@ -49,6 +49,7 @@ async function open(api,{local=new Store(),session=new Store(),pid='default',ans
  let ids=0
  const context=vm.createContext({
   localStorage:local,sessionStorage:session,location,URLSearchParams,structuredClone,
+  Track:require('../src/shared/track.js'),
   history:{replaceState(){}},
   document:{getElementById:id=>nodes[id]??null,createElement:element,querySelector:()=>null,body,activeElement:null},
   window:{addEventListener:(name,fn)=>tab.listeners[name]=fn},

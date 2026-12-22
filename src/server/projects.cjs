@@ -171,7 +171,7 @@ module.exports=function({home,media,probe,active,onRun,plan}){
    const id=n.slice(0,-5)
    try{
     const {name,created,data}=template(id)
-    return [{id,name,created,ratio:data.opt.ratio,slots:data.slots.map(x=>({length:x.length,source:x.length*(x.speed||1)})),layers:data.layers.length,missing:data.assets.filter(m=>!fs.existsSync(media(m.id))).length}]
+    return [{id,name,created,ratio:data.opt.ratio,slots:data.slots.map(x=>({length:x.length,source:Template.source(x)})),layers:data.layers.length,missing:data.assets.filter(m=>!fs.existsSync(media(m.id))).length}]
    }catch{return []}
   })
   return {templates:rows.sort((a,b)=>b.created-a.created)}
