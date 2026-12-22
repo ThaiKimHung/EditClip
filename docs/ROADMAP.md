@@ -172,12 +172,14 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Kiểu phụ đề, nhập và xuất SRT hoặc VTT, cắt video theo lời thoại.
 - [ ] Chống rung, chuyển động chậm mượt, xuất H.265, GIF, MP3 và WAV.
 
-**Dự kiến tiếp theo**
-
 - [ ] Mẫu dự án: giữ kiểu và nhịp dựng, chỉ thay tư liệu.
 - [ ] Đường cong tốc độ cho đoạn video gốc.
 - [ ] Nhóm lớp và lớp điều chỉnh màu cho mọi lớp bên dưới.
 - [ ] Lịch sử phiên bản dự án, khôi phục thành bản sao.
+
+**Dự kiến tiếp theo**
+
+- [ ] Chữ hoặc nhãn dán bám theo vật thể.
 
 Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).
 

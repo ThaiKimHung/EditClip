@@ -6,12 +6,13 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 
 | Nhóm | LumaCut |
 |---|---|
-| Timeline | Nhiều lớp, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
-| Hình | Tốc độ, đảo ngược, giữ khung hình, xoay, cắt, lật, keyframe có nhịp chuyển động, chống rung, chuyển động chậm mượt |
-| Màu và ghép | Chỉnh màu, LUT, mặt nạ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
+| Timeline | Nhiều lớp, nhóm lớp, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
+| Hình | Tốc độ, đường cong tốc độ, đảo ngược, giữ khung hình, xoay, cắt, lật, keyframe có nhịp chuyển động, chống rung, chuyển động chậm mượt |
+| Màu và ghép | Chỉnh màu, lớp điều chỉnh, LUT, mặt nạ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
 | Chữ | Mẫu, hiệu ứng từng chữ, kiểu tự lưu, phụ đề karaoke, nhập và xuất SRT hoặc VTT |
 | Tiếng | Thu âm, lọc ồn, làm rõ giọng, đổi giọng, tìm nhịp, điểm âm lượng, tự hạ nhạc, tách giọng và nhạc |
 | AI | Phụ đề tự động, cắt theo lời thoại, bỏ khoảng lặng và từ đệm, chọn cảnh hay, bám mặt, dịch, lồng tiếng Việt |
+| Dự án | Mẫu dự án, lịch sử phiên bản, hoàn tác, bản nháp khi mất kết nối |
 | Xuất | MP4 H.264 hoặc H.265, GIF, MP3, WAV, đến 4K 60 fps |
 
 ## Có ở mức đơn giản hơn
@@ -21,14 +22,14 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 | Xem trước | Một số hiệu ứng chỉ thấy hoặc nghe được trong **Dựng thử MP4** |
 | Chuyển cảnh và hiệu ứng | 16 chuyển cảnh và một số hiệu ứng, ít hơn nhiều so với thư viện của CapCut |
 | Giọng đọc | Một giọng tiếng Việt chạy trên máy |
-| Tốc độ | Một tốc độ cho mỗi đoạn, chưa có đường cong |
+| Tốc độ | Đường cong dùng cho video gốc, lớp phủ chỉ có một tốc độ |
 
 ## Chưa có
 
 | Chức năng | Hướng xử lý |
 |---|---|
-| Mẫu dự án, đường cong tốc độ, nhóm lớp, lớp điều chỉnh, lịch sử phiên bản | Dự kiến làm tiếp |
-| Chữ hoặc nhãn dán bám theo vật thể | Làm sau các mục trên |
+| Chữ hoặc nhãn dán bám theo vật thể | Dự kiến làm tiếp |
+| Kho mẫu của cộng đồng | Chỉ có mẫu bạn tự lưu trên máy |
 | Kho nhạc, nhãn dán, hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |
 | Làm đẹp khuôn mặt, chỉnh dáng, người ảo | Cần thêm mô hình AI |
 | Ứng dụng điện thoại, đồng bộ đám mây, làm việc nhóm | Ngoài phạm vi vì ứng dụng chạy trên một máy |

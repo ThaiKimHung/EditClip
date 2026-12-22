@@ -28,6 +28,7 @@ Các chức năng dưới đây đã qua bài thử tự động trên macOS, ch
 ### Đoạn video gốc
 
 - **Tốc độ, khung hình, màu.** Chọn đoạn trong **Trình dựng**, chỉnh ở bảng **Điều chỉnh**: tốc độ 0,25 đến 4 lần, phóng to, vị trí, xoay, lật, độ sáng, tương phản, bão hòa, nhiệt độ màu. Phía trên khung xem có tám tỷ lệ và kiểu **Vừa khung**, **Lấp đầy** hoặc **Nền mờ**.
+- **Đường cong tốc độ.** Bấm **Đường cong** trong mục Tốc độ, chọn mẫu như Montage, Anh hùng hoặc Đạn bay, rồi kéo các điểm để chỉnh. Có thể chọn điểm và dùng phím mũi tên. Khi tách hoặc cắt đoạn, mỗi cảnh giữ gần đúng tốc độ cũ. Khung xem trước đổi tốc độ gần đúng, tệp xuất mới khớp từng khung.
 - **Chuyển động mượt.** Chỉ có tác dụng với đoạn chậm hơn 1×. Khung xem trước chưa làm mượt, hãy xem ở tệp xuất. Cảnh chuyển động nhanh có thể bị méo.
 - **Chống rung.** Chọn mức rồi bấm **Chống rung đoạn này**. Ứng dụng xử lý cả tệp nguồn, tạo một bản mới trong Media và hơi phóng to để giấu viền. **Dùng lại bản gốc** đổi về tệp cũ. Nếu tải lại trang giữa chừng, chờ báo xong rồi bấm lại nút này để dùng bản vừa tạo.
 - **Chuyển cảnh.** Có 16 kiểu. Khung xem trước chỉ mờ dần, bản xuất mới đúng kiểu đã chọn.
@@ -47,10 +48,18 @@ Tạo phụ đề trước, sau đó mở thẻ **Lời thoại**. Bôi chọn c
 ### Dựng nhiều lớp
 
 - Chọn nhiều lớp bằng Shift hoặc Ctrl, sao chép, dán, dán thuộc tính, nhân đôi. Phím **Q** và **W** bỏ phần bên trái hoặc bên phải đầu phát, **M** đặt mốc. Bấm **?** để xem toàn bộ phím tắt.
+- **Nhóm** (Ctrl+G) để di chuyển, sao chép và xóa nhiều lớp cùng lúc, **Bỏ nhóm** (Ctrl+Shift+G) để tách ra. Giữ Alt khi bấm để chỉ chọn một lớp trong nhóm. Co giãn, xoay và bảng thuộc tính chỉ áp dụng cho lớp đang hiện.
+- **Lớp điều chỉnh** đổi màu, làm mờ, làm tối bốn góc hoặc áp LUT cho mọi thứ nằm dưới nó, kể cả video gốc và phụ đề của video gốc. Lớp nằm trên không đổi. LUT chỉ thấy sau khi bấm **Dựng thử MP4**.
 - Kéo, co giãn và xoay lớp ngay trên hình. Bật lưới hoặc **Vùng an toàn** của TikTok, Reels, Shorts để tránh nút che chữ. Vùng này chỉ gần đúng.
 - Lớp hình có hiệu ứng vào và ra, cắt, lật, mặt nạ, phông xanh, chế độ hòa trộn, viền, bóng và chỉnh màu. Lớp chữ có mẫu, hiệu ứng từng chữ và kiểu tự lưu.
 - Lớp tiếng có tăng giảm dần, điểm âm lượng, lọc ồn, làm rõ giọng, đổi giọng và tìm nhịp. **Thu âm** ghi lời đọc từ micro và tự hạ nhạc nền trong lúc lớp đó phát.
 - Lọc ồn, đổi giọng và cân bằng độ lớn chỉ nghe được sau khi bấm **Dựng thử MP4**.
+
+### Phiên bản và mẫu dự án
+
+- Mở **Dự án** rồi bấm **Phiên bản** để xem các bản cũ. Ứng dụng tự giữ bản trước khoảng 10 phút một lần khi bạn sửa. **Lưu phiên bản** giữ một bản đến khi bạn xóa. Khôi phục luôn tạo dự án mới, dự án đang mở không đổi. Phiên bản không chứa video, vì vậy đừng xóa tệp trong Media.
+- **Lưu làm mẫu** giữ kiểu, nhịp dựng, chuyển cảnh, lớp phủ và nhạc. Lời thoại đã nhận dạng không được lưu vào mẫu. **Dùng mẫu** cho bạn chọn video mới theo thứ tự rồi tạo dự án mới. Video ngắn hơn chỗ trống sẽ làm đoạn đó ngắn lại.
+- Khi sao lưu, giữ cả thư mục Templates.
 
 ### Xuất
 
