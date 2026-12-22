@@ -445,6 +445,7 @@ async function test(){
   await page.waitForFunction(()=>document.querySelectorAll('.lt-block[data-kind="audio"]').length===2)
   row=(await rows()).at(-1)
   assert.equal(row.kind,'audio');assert.equal(row.at,1);assert.ok(row.duration>.4&&row.duration<4,'recorded '+row.duration)
+  assert.equal(row.lowersMusic,true,'a new recording lowers the music')
   await press(mod+'+z')
   // A take of known length ends up at the playhead.
   await page.evaluate(take=>window.VoiceRecorder={open({start,done}){const stop=start();setTimeout(()=>{stop();done(take)},150)}},{...music,id:music.id,name:'Thu âm thử'})
@@ -454,6 +455,25 @@ async function test(){
   row=(await rows()).at(-1)
   assert.deepEqual([row.kind,row.at,row.duration],['audio',2.5,5.5])
   await press(mod+'+z')
+
+  // Leaving a field for the next one redraws the panel, but the focus arrives, so Backspace edits the number.
+  await clickBar('t1')
+  const count=(await rows()).length,label=()=>page.evaluate(()=>document.activeElement.closest('label')?.firstChild.textContent||document.activeElement.tagName)
+  const field=name=>page.locator('#mlInspector .li-grid').first().locator('label',{hasText:name}).locator('input')
+  await field('X (%)').fill('20');await page.keyboard.press('Tab');await frames()
+  assert.equal(await label(),'Y (%)')
+  await page.keyboard.type('35');await page.keyboard.press('Backspace');await page.keyboard.press('Enter');await frames()
+  assert.equal(await label(),'Y (%)')
+  await page.keyboard.press('Backspace')
+  await field('X (%)').click();await frames();assert.equal(await label(),'X (%)')
+  await field('X (%)').fill('30');await field('Y (%)').click();await frames()
+  assert.equal(await label(),'Y (%)')
+  await page.keyboard.press('Backspace')
+  assert.equal((await rows()).length,count,'no layer was deleted')
+  // A click on a button right after typing still counts.
+  await field('X (%)').fill('40');await click('#mlInspector button:text("Thêm keyframe")');await frames()
+  assert.deepEqual([(await layer('t1')).keys.length,(await layer('t1')).keys[0].x],[1,.4])
+  await press('Escape');for(let i=0;i<5;i++)await press(mod+'+z')
 
   // A join that is not possible says why.
   await clickBar('t1')

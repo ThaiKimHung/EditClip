@@ -197,6 +197,7 @@ async function task(req,j){
  try{
  const {clips,opt,mode}=req
  if(mode==='studio')return await require('./dubbing.cjs').processStudio(req,dir,j,{speech,probe,media,ff,out})
+ if(mode==='stabilize')return await require('./stabilize.cjs').stabilize(req,dir,j,{probe,media,run,ff})
  if(!clips.length)throw Error('Timeline trống')
  if(mode==='viral'){
  const result=await require('./rank.cjs').analyze(clips,opt,dir,j,{speech,probe,media,ff})

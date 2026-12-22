@@ -259,7 +259,8 @@
   if(!look.lines.some(line=>line.text))return out
   if(s.box.opacity){
    const x=cx-(look.width/2+m.padX)*em,y=cy-(look.height/2+m.padY)*em
-   out.push([0,'{\\an7\\pos(0,0)\\bord0\\shad0\\1c'+colour(s.box.color)+'\\1a'+alpha(s.box.opacity)+'\\p1}'+rounded(x,y,W-x,H-y,m.radius*em)])
+   cache.box??=[0,'{\\an7\\pos(0,0)\\bord0\\shad0\\1c'+colour(s.box.color)+'\\1a'+alpha(s.box.opacity)+'\\p1}'+rounded(x,y,W-x,H-y,m.radius*em)]
+   out.push(cache.box)
   }
   // libass measures a font by its line box, not by its em square.
   const base='\\fs'+fix(em*(look.asc+look.desc))+'\\fsp'+fix(s.spacing*em)
@@ -305,14 +306,11 @@
   const lines=[],time=i=>stamp(Math.max(0,Math.round((i-.5)/fps*100)))
   const cache=[]
   let last=null,open=new Map(),changes=0
-  // Pieces that stay the same from one picture to the next keep one event.
+  // Pieces that did not move come from the cache as the same objects, and keep one event.
   const show=(i,pieces)=>{
    const next=new Map()
-   for(const [layer,body] of pieces){
-    const key=layer+body
-    next.set(key,open.get(key)??lines.push({layer,body,from:time(i)})-1)
-   }
-   for(const [key,at] of open)if(!next.has(key))lines[at].to=time(i)
+   for(const piece of pieces)next.set(piece,open.get(piece)??lines.push({layer:piece[0],body:piece[1],from:time(i)})-1)
+   for(const [piece,at] of open)if(!next.has(piece))lines[at].to=time(i)
    open=next
   }
   for(let i=0;i<cycle;i++){

@@ -30,7 +30,7 @@
   const remember=e=>{
    const name=e.target.closest('[data-key]')?.dataset.key
    // Typing a name does not redraw, so there is nothing to return to afterwards.
-   if(name&&name!=='name'&&(e.type==='change'||e.target.closest('button')))refocus=name
+   if(name&&name!=='name'&&e.target.closest('button'))refocus=name
   }
   root.addEventListener('click',remember,true);root.addEventListener('change',remember,true)
   const set=name=>(row,value)=>row[name]=value

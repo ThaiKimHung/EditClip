@@ -57,9 +57,29 @@
   if(!alive.has(selected))selected=[...selection].at(-1)??null
   if(selected&&!selection.has(selected))selection=new Set([selected])
  }
+ const focusSteady=()=>$('mlInspector').querySelector('[data-key="steady"]')?.focus({preventScroll:true})
  const ctx={
   get:()=>({layers:drafts?layers().map(l=>drafts.get(l.uid)||l):layers(),assets:d.assets,selected,selection,time,duration,clips,markers:d.markers,fps:d.output?.fps||30,ripple}),
   change,select,selectMany,seek,
+  // Swaps a video layer for a steadied copy, which has the same timing, or back to the original.
+  async stabilize(uid,strength){
+   const l=layers().find(x=>x.uid===uid)
+   if(busy||!l||l.locked)return
+   play(false);lockLayer(true,true)
+   try{
+    const m=await steady(l.id,strength,message)
+    note='Đã chống rung lớp này.'
+    change(()=>{if(!asset(m.id))d.assets.push(m);l.id=m.id})
+   }catch(e){message(Track.friendly(e))}
+   finally{lockLayer(false);window.resourceProgress?.();focusSteady()}
+  },
+  unstabilize(uid){
+   const from=steadyFrom(layers().find(x=>x.uid===uid)?.id)
+   if(from)change(rows=>{const row=rows.find(x=>x.uid===uid);if(!row.locked)row.id=from.id})
+   focusSteady()
+  },
+  // A layer element has its size now, so the handles on the picture can follow.
+  loaded(){stage?.tick()},
   // Shows layers as they would be, during a drag on the picture, without saving.
   preview(map){drafts=map;inspector.tick(playing);stage.tick()},
   mark(fn,tag){change(()=>d.markers=fn(Edits.cleanMarkers(d.markers)),tag)},
@@ -130,7 +150,7 @@
   const before=part.index>0&&Track.trans(d.clips[part.index-1])
   base.parentElement.style.opacity=before?Math.min(1,local/before.duration):1
   CaptionStyle.preview($('mlCaption'),$('mlTitle'),c,c.lines?.length?part.plan.clean:[],local,d.opt)
-  if(asset(d.opt.music))sync(music,d.opt.music,time%asset(d.opt.music).len,Sound.musicGain(d.opt,time,duration))
+  if(asset(d.opt.music))sync(music,d.opt.music,time%asset(d.opt.music).len,Sound.musicGain(d.opt,time,duration,layers()))
   else music.pause()
   $('mlSeek').value=time
   $('mlClock').textContent=fmt(time)+' / '+fmt(duration)
@@ -200,14 +220,14 @@
   save().then(ok=>message(ok?way==='undo'?'Đã hoàn tác':'Đã làm lại':'Chưa lưu. Kiểm tra kết nối và phiên đang mở.'))
  }
  on('mlUndo',()=>step('undo'));on('mlRedo',()=>step('redo'))
- function add(kind,m){
+ function add(kind,m,extra){
   play(false)
   const text=kind==='text'||kind==='subtitle',fixed=text||kind==='image'
   const at=time>duration-.05?0:time
   const layer={uid:crypto.randomUUID(),kind,id:m?.id,alpha:m?.alpha,text:text?(kind==='text'?'Tiêu đề':'Phụ đề'):'',
    at,duration:Math.min(duration-at,fixed?4:m.len),offset:0,speed:1,reverse:false,volume:1,muted:false,locked:false,hidden:false,
    x:.5,y:kind==='subtitle'?.84:.5,scale:text?(kind==='text'?.08:.05):.4,rotation:0,opacity:1,keys:[],
-   fx:'',transition:'',brightness:0,contrast:1,saturation:1}
+   fx:'',transition:'',brightness:0,contrast:1,saturation:1,...extra}
   time=at;selected=layer.uid
   change(rows=>{if(m&&!asset(m.id))d.assets.push(m);rows.push(layer)})
  }
@@ -287,7 +307,7 @@
     const next=Edits.freeze(rows,l.uid,time,still.id,duration,newId)
     put(rows,next.layers);choose([next.made])
    })
-  }catch(e){message(e.message)}finally{lockLayer(false)}
+  }catch(e){message(Track.friendly(e))}finally{lockLayer(false)}
  }
  const fits=(l,m)=>!m.lut&&(l.kind==='audio'?!m.video&&!m.image:!!(m.video||m.image))
  function swap(uid,m){
@@ -335,7 +355,7 @@
     const m=await upload(f)
     if(!fits(l,m))throw Error(l.kind==='audio'?'Lớp âm thanh cần một tệp âm thanh.':'Lớp này cần hình hoặc video.')
     swap(l.uid,m)
-   }catch(e){message(e.message)}finally{lockLayer(false)}
+   }catch(e){message(Track.friendly(e))}finally{lockLayer(false)}
   }
   element(bar,'button','Hủy').onclick=()=>replaceBox.close()
   const ok=element(bar,'button','Thay')
@@ -367,7 +387,8 @@
    upload,
    done(m){
     if(!win.open)return
-    seek(at);add('audio',m)
+    // A voice-over should be heard over the music.
+    seek(at);add('audio',m,{lowersMusic:true})
    }
   })
  }
@@ -543,7 +564,7 @@
     message('Đang nhập '+f.name)
     addAsset(await upload(f))
    }
-  }catch(e){message(e.message)}finally{lockLayer(false)}
+  }catch(e){message(Track.friendly(e))}finally{lockLayer(false)}
  }
  on('mlImport',async()=>{
   const f=await filePicker(formats)
@@ -584,7 +605,7 @@
     message(r.status||'Đang xử lý…')
     await new Promise(ok=>setTimeout(ok,350))
    }
-  }catch(e){message(e.message)}finally{lockLayer(false);window.resourceProgress?.()}
+  }catch(e){message(Track.friendly(e))}finally{lockLayer(false);window.resourceProgress?.()}
  }
  on('mlCancel',()=>api('cancel',{}))
  on('mlPreview',()=>runLayers('preview'));on('mlExport',()=>{play(false);openExport(runLayers)});on('mlCut',()=>runLayers('cutout'))

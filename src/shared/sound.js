@@ -44,10 +44,27 @@
   l.volKeys=l.volKeys.filter(k=>k!==found.key)
   if(!l.volKeys.length){l.volume=found.v;delete l.volKeys}
  }
- function musicGain(opt,t,total){
-  const fade=Math.min(value(opt.musicFade,0,10,0),total/2)
-  return value(opt.level,0,1,0)*ramp(t,total,fade,fade)
+ // Audio layers can ask for quieter music while they play: by `depth`, reached over `down` seconds before the
+ // layer starts and released over `up` seconds after it ends. The export applies the same envelope.
+ const lowering={depth:.75,down:.3,up:.5}
+ // The stretches [start,end] of those layers. Ones whose ramps would meet are joined, so the music does not pump.
+ function dips(layers){
+  const all=(Array.isArray(layers)?layers:[])
+   .filter(l=>l.kind==='audio'&&l.lowersMusic===true&&!l.hidden&&!l.muted&&+l.duration>0)
+   .map(l=>{const at=value(l.at,0,1e7,0);return [at,at+value(l.duration,0,1e7,0)]}).sort((a,b)=>a[0]-b[0])
+  const out=[]
+  for(const [a,b] of all){
+   const last=out.at(-1)
+   if(last&&a-lowering.down<=last[1]+lowering.up)last[1]=Math.max(last[1],b)
+   else out.push([a,b])
+  }
+  return out
  }
- const api={gain,envelope,fades,points,pointAt,putPoint,removePoint,sourceTime,musicGain,value,voices}
+ function musicGain(opt,t,total,layers){
+  const fade=Math.min(value(opt.musicFade,0,10,0),total/2),{depth,down,up}=lowering
+  const low=dips(layers).reduce((n,[a,b])=>Math.max(n,clamp(Math.min((t-a+down)/down,(b+up-t)/up),0,1)),0)
+  return value(opt.level,0,1,0)*ramp(t,total,fade,fade)*(1-depth*low)
+ }
+ const api={gain,envelope,fades,points,pointAt,putPoint,removePoint,sourceTime,musicGain,dips,lowering,value,voices}
  if(typeof module!=='undefined')module.exports=api;else window.Sound=api
 })()

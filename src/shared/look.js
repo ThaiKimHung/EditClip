@@ -133,6 +133,11 @@
  }
 
  // ---- Browser preview ----
+ // Writes a style only when it changed, because this runs for every layer on every frame.
+ function put(node,name,value){
+  const written=node.written??={}
+  if(written[name]!==value){written[name]=value;node.style[name]=value}
+ }
  // RGB to limited range BT.601 and back, as FFmpeg converts before its YUV filters.
  const luma=(r,g,b)=>16+.256788*r+.504129*g+.097906*b
  const chromaU=(r,g,b)=>128-.148223*r-.290993*g+.439216*b
@@ -282,7 +287,7 @@
    holder.spread=compose(holder,node,nw,nh,s,l,W)
    holder.key=key
   }
-  holder.canvas.style.width=p.scale*holder.spread*100+'%'
+  put(holder.canvas,'width',p.scale*holder.spread*100+'%')
  }
  function hide(node){
   if(node.fx)node.fx.canvas.hidden=true
@@ -309,23 +314,24 @@
  // p is the animated pose, box the preview size in pixels.
  function paint(node,l,t,p,box){
   const style=node.style,s=spec(l)
-  style.mixBlendMode=blends[s.blend][2]||''
+  put(node,'mixBlendMode',blends[s.blend][2]||'')
+  put(node,'width',p.scale*100+'%')
   if(!needsCanvas(s,l)){
    drop(node)
-   style.width=p.scale*100+'%'
-   style.filter=[preset(l.fx).css||'','brightness('+(1+(l.brightness||0))+')','contrast('+(l.contrast??1)+')','saturate('+(l.saturation??1)+')'].join(' ').trim()
+   put(node,'opacity',p.opacity)
+   put(node,'filter',[preset(l.fx).css||'','brightness('+(1+(l.brightness||0))+')','contrast('+(l.contrast??1)+')','saturate('+(l.saturation??1)+')'].join(' ').trim())
    return
   }
   const holder=attach(node),canvas=holder.canvas
-  for(const name of ['left','top','transform','opacity','zIndex','mixBlendMode'])canvas.style[name]=style[name]
+  for(const name of ['left','top','transform','zIndex','mixBlendMode'])put(canvas,name,style[name])
+  put(canvas,'opacity',p.opacity)
   canvas.hidden=false
-  style.width=p.scale*100+'%'
-  style.filter=''
+  put(node,'filter','')
   // The element stays in the page to decode and play; only the canvas is seen.
-  style.opacity=0
+  put(node,'opacity',0)
   holder.args={l,s,p,box}
   render(node)
  }
- const api={presets,preset,paint,hide,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
+ const api={presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
  if(typeof module!=='undefined')module.exports=api;else window.Look=api
 })()

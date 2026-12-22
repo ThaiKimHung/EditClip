@@ -12,6 +12,60 @@ function baseScale(l){
  const normal=num(l.scale,.01,2,.5),value=l.keys?.length?Math.max(...l.keys.map(k=>num(k.scale,.01,2,normal))):normal
  return {value,expr:String(value),moving:true}
 }
+// A narrow crop at a large size makes a layer many times taller than the frame, which costs gigabytes for each
+// frame. Layers of more than a few frames are bounded; ordinary ones (up to twice the frame) are left alone.
+// Both numbers are in frame areas; tests change them to render the unbounded reference.
+const limits={layer:4.2,window:9}
+// The layer at its largest: cw x ch source pixels after the crop, shown W x H.
+function full(l,sw,sh,w){
+ const {crop}=Look.spec(l),W=even(baseScale(l).value*w)
+ const cw=Math.max(1,Math.round(sw*+(1-crop.l-crop.r).toFixed(6))),ch=Math.max(1,Math.round(sh*+(1-crop.t-crop.b).toFixed(6)))
+ return {cw,ch,W,H:even(W*ch/cw)}
+}
+const huge=(l,sw,sh,w,h)=>{const {W,H}=full(l,sw,sh,w);return W*H>limits.layer*w*h}
+// Half the width and height, in layer pixels, of the part around the centre that can ever be inside the frame.
+function reach(l,value,d,fps,w,h){
+ let U=0,V=0
+ for(let n=0;n<=Math.ceil(d*fps);n++){
+  const p=Motion.animated(l,Math.min(d,n/fps)),f=num(p.scale,.001,4,value)/value
+  const x=num(p.x,-1,2,.5)*w,y=num(p.y,-1,2,.5)*h,angle=num(p.rotation,-7200,7200,0)*Math.PI/180
+  const cos=Math.cos(angle),sin=Math.sin(angle)
+  for(const dx of [-x,w-x])for(const dy of [-y,h-y]){
+   U=Math.max(U,Math.abs(dx*cos+dy*sin)/f);V=Math.max(V,Math.abs(dy*cos-dx*sin)/f)
+  }
+ }
+ return [U,V]
+}
+// How a huge layer is made smaller. Normally only the part that can be seen is kept (`cut`), which looks the same.
+// An extreme keyed zoom needs the whole layer at some moment: it is drawn small and magnified at the end (`shrink`).
+function bound(l,[sw,sh],w,h,d,fps){
+ if(!huge(l,sw,sh,w,h))return
+ const s=Look.spec(l),scale=baseScale(l),{cw,ch,W,H}=full(l,sw,sh,w),size=Look.sizes(s,W)
+ const margin=4+size.pad+3*size.blur
+ const [U,V]=reach(l,scale.value,d,fps,w,h).map(x=>2*Math.ceil(x+margin))
+ const kw=Math.min(W,U),kh=Math.min(H,V)
+ if(kw*kh<=limits.window*w*h){
+  // The same number of source pixels goes from both sides, so the centre of the layer stays where it was. An even
+  // number keeps the colour samples of the source where they were.
+  const k=W/cw,trim=(length,keep)=>2*Math.max(0,Math.floor((length-Math.ceil(keep/k)-4)/4))
+  const m=trim(cw,kw),n=trim(ch,kh)
+  return {cut:{m,n,w:even((cw-2*m)*k),h:even((ch-2*n)*k),kw,kh,x:(W-kw)/2,y:(H-kh)/2,W,H}}
+ }
+ // The smaller layer must fit a canvas of twice the frame, turned in any direction if it rotates.
+ const turns=Motion.expression(l,'rotation',-3600,3600,0)!=='0'
+ const most=Math.min(1,.98*(turns?2*Math.min(w,h)/Math.hypot(W,H):Math.min(2*w/W,2*h/H)))
+ // Whole pixels of a tiny picture distort its shape once magnified, so take the size that rounds best.
+ let best
+ for(let n=Math.max(2,2*Math.floor(W*most/2));n>=2&&n>=W*most*.7;n-=2){
+  const exact=n*H/W,error=Math.abs(even(exact)-exact)/exact
+  if(!best||error<best.error)best={w:n,h:even(exact),error}
+ }
+ // Magnification of each axis at the largest size. A turned picture must be magnified evenly.
+ return {shrink:{w:best.w,h:best.h,x:W/best.w,y:turns?W/best.w:H/best.h}}
+}
+// Masks, vignette and corners are measured on the whole layer, also when only a window of it is drawn.
+const within=(expr,view)=>view?expr.replace(/\b[XYWH]\b/g,v=>({X:'(X+'+view.x+')',Y:'(Y+'+view.y+')',W:view.W,H:view.H})[v]):expr
+const shrunk=new WeakMap()
 // Keys a colour to transparency and keeps the transparency the picture already had.
 function chromaKey(src,i,key,graph){
  const spill=Look.despill(key.color)
@@ -28,7 +82,7 @@ function still(label,r,g,b,a,graph){
  graph.push('['+label+'in]trim=end_frame=1,geq=r=\''+r+'\':g=\''+g+'\':b=\''+b+'\':a=\''+a+'\'['+label+']')
 }
 // Blur, sharpen, vignette, mask, rounded corners, border and shadow, on planar RGB with alpha.
-function shape(src,i,s,width,graph){
+function shape(src,i,s,width,graph,view){
  const size=Look.sizes(s,width)
  let chain=src+',format=gbrap'
  if(size.blur>.05)chain+=',premultiply=inplace=1,gblur=sigma='+size.blur+':steps=2,unpremultiply=inplace=1'
@@ -38,16 +92,16 @@ function shape(src,i,s,width,graph){
  }
  // Multiplies colour by `light` and transparency by `cover`, both fixed in time.
  const multiply=(name,light,cover)=>{
-  const label=name+i,level='255*'+light
+  const label=name+i,level=within('255*'+light,view)
   graph.push(chain+',split['+label+'main]['+label+'in]')
-  still(label,level,level,level,'255*'+cover,graph)
+  still(label,level,level,level,within('255*'+cover,view),graph)
   chain='['+label+'main]['+label+']blend=all_mode=multiply'
  }
  const round=s.radius?Look.rounded(s.radius,0).expr():'1'
  const light=s.vignette?Look.vignette(s.vignette).expr():'1',cut=s.mask?Look.mask(s.mask).expr():'1'
  if(size.border){
   if(s.vignette||s.mask)multiply('shade',light,cut)
-  const [r,g,b]=[1,3,5].map(n=>parseInt(s.border.color.slice(n,n+2),16)),edge='255*(1-'+Look.rounded(s.radius,size.border).expr()+')'
+  const [r,g,b]=[1,3,5].map(n=>parseInt(s.border.color.slice(n,n+2),16)),edge=within('255*(1-'+Look.rounded(s.radius,size.border).expr()+')',view)
   graph.push(chain+',split=3[framed'+i+'][solid'+i+'in][edge'+i+'in]')
   still('solid'+i,r,g,b,255,graph)
   still('edge'+i,edge,edge,edge,edge,graph)
@@ -68,14 +122,18 @@ function shape(src,i,s,width,graph){
  return chain
 }
 // Scales and grades an image or video input. Pushes helper lines to graph and returns the open chain.
-function picture({l,i,index,image,speed,w,fps,dir,media,graph}){
+function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
+ const fit=size&&bound(l,size,w,h,d,fps),cut=fit?.cut,shrink=fit?.shrink
+ if(shrink)shrunk.set(l,shrink)
  const s=Look.spec(l),scale=baseScale(l),keepX=+(1-s.crop.l-s.crop.r).toFixed(6),keepY=+(1-s.crop.t-s.crop.b).toFixed(6)
  let src='['+index+':v]'+(l.reverse&&!image?'reverse,':'')+'setpts=(PTS-STARTPTS)/'+(image?1:speed)+',fps='+fps
  // Cut in source pixels before scaling, so that a narrow crop never enlarges the whole source first.
  if(Look.cropped(s))src+=',crop=w=\'max(1,round(iw*'+keepX+'))\':h=\'max(1,round(ih*'+keepY+'))\':x=\'round(iw*'+s.crop.l+')\':y=\'round(ih*'+s.crop.t+')\':exact=1'
- src+=',scale=w=\'max(2,round(('+scale.expr+')*'+w+'/2)*2)\':h=-2:eval=frame,setsar=1'
+ if(cut)src+=',crop=w=iw-'+2*cut.m+':h=ih-'+2*cut.n+':x='+cut.m+':y='+cut.n+':exact=1,scale=w='+cut.w+':h='+cut.h+',crop='+cut.kw+':'+cut.kh+',setsar=1'
+ else if(shrink)src+=',scale=w='+shrink.w+':h='+shrink.h+',setsar=1'
+ else src+=',scale=w=\'max(2,round(('+scale.expr+')*'+w+'/2)*2)\':h=-2:eval=frame,setsar=1'
  if(s.chroma)src=chromaKey(src,i,s.chroma,graph)
- const width=even(scale.value*w)
+ const width=shrink?shrink.w:even(scale.value*w)
  if(s.flipX)src+=',hflip'
  if(s.flipY)src+=',vflip'
  const brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)
@@ -99,7 +157,7 @@ function picture({l,i,index,image,speed,w,fps,dir,media,graph}){
    src='[graded'+i+'][alpha'+i+']alphamerge'
   }
  }
- return Look.shaped(s)?shape(src,i,s,width,graph):src
+ return Look.shaped(s)?shape(src,i,s,width,graph,cut):src
 }
 // Multiplies the alpha of the layer by an expression of time. Only four pixels per frame are
 // evaluated; they are then stretched to the size of the layer.
@@ -130,7 +188,15 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  // Changing the size must be the last step: FFmpeg would scale the frames back to the first size
  // wherever it has to convert the pixel format later on.
  let resize=''
- if(scale?.moving){
+ const shrink=shrunk.get(l)
+ if(shrink){
+  // perspective keeps the size of its input, so zooming inside a canvas of fixed size never makes a huge frame.
+  const size='('+Motion.expression(l,'scale',.01,2,.5,'(max(0,on-1)/'+fps+')')+')/'+scale.value
+  const half=(side,zoom)=>side+'/2/max(0.001,'+size+'*'+zoom+')'
+  const dx=half('W',shrink.x),dy=half('H',shrink.y)
+  const left="'W/2-"+dx+"'",right="'W/2+"+dx+"'",top="'H/2-"+dy+"'",bottom="'H/2+"+dy+"'"
+  resize=',pad=w='+2*even(w)+':h='+2*even(h)+':x=(ow-iw)/2:y=(oh-ih)/2:color=black@0,perspective=sense=source:eval=frame:x0='+left+':y0='+top+':x1='+right+':y1='+top+':x2='+left+':y2='+bottom+':x3='+right+':y3='+bottom
+ }else if(scale?.moving){
   const factor='('+(scale.size||sizeExpr(l))+')/'+scale.value
   resize=',scale=w=\'max(2,round(iw*'+factor+'/2)*2)\':h=\'max(2,round(ih*'+factor+'/2)*2)\':eval=frame'
  }
@@ -138,7 +204,8 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  const local='(t-'+at+')',x=Motion.expression(l,'x',0,1,.5,local),y=Motion.expression(l,'y',0,1,.5,local),output='[mix'+i+']'
  const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\'gte(t,'+at+')*lt(t,'+(at+d)+')\':eof_action=pass:repeatlast=1'
  if(!blend){
-  graph.push(src+(resize?',format=yuva420p'+resize:'')+delay+'[overlay'+i+']')
+  // Padding by odd amounts must stay exact before magnifying, so that path keeps full colour resolution.
+  graph.push(src+(resize?',format='+(shrink?'yuva444p':'yuva420p')+resize:'')+delay+'[overlay'+i+']')
   graph.push(video+'[overlay'+i+']overlay='+position+output)
   return output
  }
@@ -155,4 +222,4 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output
 }
-module.exports={picture,place}
+module.exports={picture,place,huge,limits}

@@ -1,6 +1,7 @@
 const http=require('node:http'),fs=require('node:fs'),p=require('node:path'),{randomUUID:uid}=require('node:crypto'),{pipeline}=require('node:stream/promises'),{spawn}=require('node:child_process')
 const {task,probe,media,root,out,ff,home}=require('./engine.cjs')
 const {opener}=require('./platform.cjs')
+const {friendly}=require('../shared/track.js')
 let key='/',last=Date.now(),job={},origin
 let projects
 const history=require('./history.cjs')({home}),channels=require('./channels.cjs')({home})
@@ -14,7 +15,7 @@ function log(row){
 // Jobs of several channels for one video look alike until they run, so name the channel up front.
 function named(status){
  const names=new Map(channels.list().channels.map(x=>[x.id,x.name]))
- return {...status,items:status.items.map(({channelId,...x})=>({...x,channel:channelId?names.get(channelId)||(channels.locked()?'Không rõ':'Kênh đã xóa'):null}))}
+ return {...status,items:status.items.map(({channelId,...x})=>({...x,...(x.state==='error'&&x.info&&{info:friendly(x.info,true)}),channel:channelId?names.get(channelId)||(channels.locked()?'Không rõ':'Kênh đã xóa'):null}))}
 }
 function automation(){
  const {folders,warning}=watch.status(),alive=new Set(channels.list().channels.map(x=>x.id))
@@ -153,7 +154,7 @@ const server=http.createServer(async(req,res)=>{
  if(spec.mode==='preview')fs.renameSync(p.join(home,'Preview.mp4'),projects.preview(pid))
  if(['batch','merge'].includes(spec.mode)||spec.mode==='studio'&&spec.action==='export')projects.exported(pid)
  job.result=result
- }).catch(e=>job.error=e.message).finally(()=>{
+ }).catch(e=>job.error=friendly(e)).finally(()=>{
  if(['batch','merge'].includes(spec.mode)){
  const done=current.result,names=Array.isArray(done)?done:done?.names
  log({runId:uid(),jobId:uid(),pid,state:done?'done':current.cancel?'cancelled':'error',created:started,started,ended:Date.now(),name:'Xuất thủ công',names,archive:done?.archive,gpu:current.gpu,error:current.error})
@@ -162,7 +163,11 @@ const server=http.createServer(async(req,res)=>{
  return json(true)
  }
  res.writeHead(404).end()
- }catch(e){if(!res.headersSent)res.writeHead(400);res.end(e.message)}
+ }catch(e){
+ // A download the page gave up on has nothing left to say.
+ if(res.headersSent)return res.end()
+ // A missing thumbnail or file is an ordinary answer and not worth a log line.
+ res.writeHead(400);res.end(friendly(e,req.method==='GET'&&e.code==='ENOENT'))}
 })
 const testing=process.argv.includes('--test')
 const launch=url=>{

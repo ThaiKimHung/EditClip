@@ -39,7 +39,7 @@ function chime(dir,plan,opts){
 function prepare(c,opt,i){
  const opts=c.auto||opt,plan=Auto.plan(c,opts,i)
  if(plan.refused)throw Error(plan.refused)
- return {opts,plan,captionClip:{...c,start:0,end:plan.length,lines:c.lines?.length?plan.clean:[]}}
+ return {opts,plan,smooth:Track.smooth(c),captionClip:{...c,start:0,end:plan.length,lines:c.lines?.length?plan.clean:[]}}
 }
 // Framing and colour of one clip. follow is the face tracking crop, which replaces manual framing.
 function picture(c,opt,m,w,h,follow){
@@ -86,7 +86,7 @@ function joints(plan){
 }
 // seconds: length on the output timeline. early: vf already applied the speed. into: transition from the
 // previous clip ({file,type,duration}). dipIn/dipOut: 10 ms sound ramps that hide the click at a transition.
-function graph({plan,opts},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut}={}){
+function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut}={}){
  const inputs=[],filters=[],a=m.a?'0:a:0':'1:a:0'
  let input=m.a?1:2
  const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
@@ -100,7 +100,16 @@ function graph({plan,opts},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30
  const fine=speed===1?'':',settb=AVTB'
  let cut=skip?",select='not("+vskip+")'"+fine+",setpts=N/("+30*speed+"*TB)":''
  if(!cut&&speed!==1&&!early)cut=fine+',setpts=(PTS-STARTPTS)/'+speed
- if(speed!==1&&!early)cut+=',fps='+(plan.zoom?30:fps)
+ const rate=plan.zoom?30:fps
+ // Motion interpolation builds new pictures between the slowed ones instead of repeating them.
+ const resample=smooth?'minterpolate=fps='+rate+':mi_mode=mci':'fps='+rate
+ if(speed!==1&&!early)cut+=','+resample
+ if(smooth){
+  // With the speed already applied, vf holds the frame rate conversion that has to be replaced.
+  if(early){vf=vf.replace(',fps='+rate+',',',');cut=','+resample}
+  // It needs frames after the one it is on, so the last source frame is held for it.
+  vf='tpad=stop_mode=clone:stop=3,'+vf
+ }
  const acut=skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":''
  const zoom=plan.zoom?','+zoomFilter(plan,w,h):''
  filters.push('[0:v:0]'+vf+cut+zoom+'[v0]')

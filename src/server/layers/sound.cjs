@@ -55,6 +55,13 @@ function layer({l,at,d,speed}){
  chain.push('adelay='+Math.round(at*48000)+'S:all=1')
  return chain.join(',')
 }
+// The music volume, lowered while layers that ask for it play. Empty when none does.
+function lowered(level,layers){
+ const {depth,down,up}=Sound.lowering,n=x=>x.toFixed(6)
+ const terms=Sound.dips(layers).map(([a,b])=>'clip(min((t-('+n(a-down)+'))/'+down+',('+n(b+up)+'-t)/'+up+'),0,1)')
+ // Timestamps are renumbered because the looped music file starts again from zero.
+ return terms.length?"aresample=48000,asetpts=N/SR/TB,asetnsamples=n=480:p=0,volume=eval=frame:volume='"+level+'*(1-'+depth+'*'+sum(terms)+")'":''
+}
 // Lowers a sound while the key has speech. `amount` blends between untouched (0) and fully ducked (1).
 const ducker=amount=>'sidechaincompress=threshold=0.012:ratio=20:attack=20:release=400:mix='+amount
 // sidechaincompress stops as soon as either input ends and drops what the other one still holds, so both are
@@ -68,9 +75,10 @@ function music(file,opt,total){
  const level=Math.max(0,Math.min(1,Number(opt.level)||0))
  const fade=num(Math.min(num(opt.musicFade,0,10,0),total/2),0,10,0),duck=num(opt.duck,0,1,0)
  const fades=fade?',afade=t=in:d='+fade+',afade=t=out:st='+num(total-fade,0,total)+':d='+fade:''
+ const volume=lowered(level,opt.layers)||'volume='+level
  const graph=duck
-  ?'[0:a]asplit=2[o][k];[k]'+speechBand+'[key];[1:a]volume='+level+fades+',aformat=sample_rates=48000:channel_layouts=stereo[m];[m][key]'+ducker(duck)+'[d];[o][d]amix=inputs=2:duration=first:normalize=0[a]'
-  :'[1:a]volume='+level+fades+'[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]'
+  ?'[0:a]asplit=2[o][k];[k]'+speechBand+'[key];[1:a]'+volume+fades+',aformat=sample_rates=48000:channel_layouts=stereo[m];[m][key]'+ducker(duck)+'[d];[o][d]amix=inputs=2:duration=first:normalize=0[a]'
+  :'[1:a]'+volume+fades+'[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]'
  const keyed=(Array.isArray(opt.layers)?opt.layers:[]).filter(l=>!l.hidden&&ducking(l)&&l.at<total&&l.duration>0)
  for(const l of keyed)separateKey.add(l)
  return ['-stream_loop','-1','-i',file,'-filter_complex',graph,'-map','0:v','-map','[a]',...(keyed.length?['-map','0:a']:[]),'-c:a','aac']

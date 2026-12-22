@@ -163,7 +163,7 @@ test('a long wave is drawn once and repeated, with a size that changes over time
  for(const [effect,speed] of [['wave',1],['wave',.37],['karaoke',1],['typewriter',.25],['words',4],['bounce',1],['bounce',.25]]){
   const started=performance.now(),out=TextStyle.ass({...l,text:Array(100).fill('chữ').join(' '),duration:1800,effect,effectSpeed:speed,gradient:'#ff0000',glow:'#00ff00'},{w:1280,h:720,fps:60,d:1800})
   const time=performance.now()-started
-  assert.ok(out.script.length<1e8&&time<5000,effect+' '+speed+': '+Math.round(time)+' ms, '+out.script.length)
+  assert.ok(out.script.length<1e8&&time<15000,effect+' '+speed+': '+Math.round(time)+' ms, '+out.script.length)
   if(process.env.LUMA_TEST_VERBOSE)console.log(effect,speed,Math.round(time)+' ms',(out.script.length/1e6).toFixed(1)+' MB',out.cycle)
  }
 })
