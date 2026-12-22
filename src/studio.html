@@ -1,0 +1,69 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>LumaCut • AI Clips</title><link rel="icon" href="data:,"><link rel="stylesheet" href="studio.css"><link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><link rel="stylesheet" href="review.css"></head>
+<body class="ws-studio"><nav><div class="row shell"><strong class="brand"><svg viewBox="0 0 32 32"><path fill="#69efd0" d="M0 4h14L6 17H0zM18 4h14L14 28H0zM26 15h6v13H18z"/></svg>LumaCut</strong><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><span class="spacer"></span></div></nav><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="aiJump">AI Clips</button><a href="editor" id="editor">Trình dựng</a><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button><button id="presetJump">Preset</button><button id="openQueue">Hàng đợi <span class="pill" id="qCount">0</span></button><button id="folder">Thư mục xuất ↗</button><span class="spacer"></span><small class="local">● &nbsp;Chạy trên máy</small><button id="shutdown" title="Dừng dịch vụ trên máy">Tắt web</button></div>
+<main class="shell">
+<div class="row head"><div><small class="label">AI CLIPS &nbsp; / &nbsp; STUDIO</small><h1>Chọn cảnh nổi bật</h1><p>Từ video dài đến loạt clip ngắn, có phụ đề và điểm đánh giá từng cảnh.</p></div><span class="spacer"></span><button class="outline" id="reset">＋ Dự án mới</button></div>
+<div id="notice" role="status" hidden><span id="msg"></span><button id="cancel" hidden>Hủy tác vụ</button></div>
+<section class="panel" id="queuePanel" hidden>
+<div class="row"><h2>Hàng đợi xuất tự động</h2><span class="spacer"></span><button id="pauseQueue" class="outline">Tạm dừng sau video này</button><button id="clearJobs">Dọn lịch sử</button><button id="closeQueue">✕</button></div>
+<p id="queueHelp">Mỗi nguồn là một tác vụ. Đóng tab vẫn tiếp tục xử lý khi máy còn hoạt động.</p>
+<div id="jobs"></div></section>
+<dialog id="renderModal"><div class="row"><b>Bản dựng thử</b><span class="spacer"></span><button id="closePreview">Đóng ✕</button></div><video id="rendered" controls playsinline></video></dialog>
+<div id="work">
+<div class="grid">
+<section class="panel"><div class="row"><h2>Video nguồn</h2><span id="total" class="pill">0 video</span><span class="spacer"></span><button class="link" id="add">＋ Thêm video</button></div>
+<input type="file" hidden multiple id="files" accept=".mp4,.mov,.webm,.mkv">
+<button id="drop">
+<svg viewBox="0 0 300 154" width="265" aria-hidden="true">
+<defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#5041a5"/><stop offset=".65" stop-color="#f89591"/><stop offset="1" stop-color="#ffd59e"/></linearGradient><linearGradient id="night" x2="0" y2="1"><stop stop-color="#135671"/><stop offset="1" stop-color="#57ebbf"/></linearGradient><clipPath id="round"><rect width="142" height="94" rx="10"/></clipPath></defs>
+<g transform="translate(48 39) rotate(-12 71 47)" clip-path="url(#round)"><path fill="url(#night)" d="M0 0h142v94H0z"/><circle cx="41" cy="39" r="16" fill="#f8f7c3"/><path d="M0 75L38 48l32 22 53-40 30 40v30H0Z" fill="#19405b"/><path d="M0 84l33-15 65 22v15H0Z" fill="#101d3e"/></g>
+<g transform="translate(114 21) rotate(9 71 47)" clip-path="url(#round)"><path fill="url(#sky)" d="M0 0h142v94H0z"/><circle cx="100" cy="43" r="19" fill="#ffdcad"/><path d="M0 60l36-31 40 37 46-18 26 12v40H0Z" fill="#6b4677"/><path d="M0 85l31-18 58 11 56-28v50H0Z" fill="#352e61"/><path d="M0 72l61 10 81-13v30H0Z" fill="#202348"/></g><circle cx="153" cy="79" r="25" fill="#0d1c2c" stroke="#ffffff88"/><path d="M147 68l17 11-17 11Z" fill="#65f1cf"/><path fill="#6cf4d1" d="M90 14l3 9 9 3-9 3-3 9-3-9-9-3 9-3zm169 87 3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/></svg>
+<strong>Kéo video vào đây</strong><p>hoặc bấm để chọn nhiều tệp từ máy</p><small>MP4 &nbsp; · &nbsp; MOV &nbsp; · &nbsp; MKV &nbsp; · &nbsp; WEBM</small></button>
+<div id="sources"></div>
+<div id="production">
+<details open><summary>01 &nbsp; Tinh gọn lời thoại</summary>
+<div class="pair"><label class="check"><input id="silence" type="checkbox" checked>Cắt khoảng lặng</label><label class="check"><input type="checkbox" id="fillers" checked>Bỏ từ đệm</label></div>
+<div class="pair"><label>Im lặng từ (giây)<input id="pauseSec" type="number" min=".25" max="4" value=".7" step=".05"></label><label>Từ đệm, cách bằng dấu phẩy<input id="fillerList" value="ừm, ờ, ờm, à ừ, um, uh, uhm, erm" maxlength="300"></label></div>
+</details>
+<details open><summary>02 &nbsp; B-roll, zoom và âm thanh</summary>
+<div class="pair"><label class="check"><input id="zoom" type="checkbox" checked>Zoom vào điểm nhấn</label><label class="check"><input id="sfx" type="checkbox">Hiệu ứng âm thanh</label></div>
+<div class="trio"><label>Zoom (%)<input id="zoomPct" type="number" min="4" max="30" value="12"></label><label>Kiểu âm<select id="tone"><option value="chime">Chuông</option><option value="pop">Pop</option></select></label><label>Âm lượng (%)<input id="sfxLevel" type="number" min="0" max="35" value="12"></label></div>
+<div class="row"><label class="check"><input type="checkbox" id="roll">Tự chèn B-roll</label><span class="spacer"></span><label>Giây / cảnh <input id="rollSec" type="number" min=".5" max="6" value="2" step=".5"></label><button class="link" id="addRoll">＋ Thêm B-roll</button></div>
+<input type="file" multiple hidden id="rollFiles" accept=".mp4,.mov,.mkv,.webm"><div id="rolls"></div>
+<small id="rollHelp">Dùng video minh họa của bạn. Phân tích hình khi chấm cảnh. Nếu chưa thấy hình phù hợp, dùng từ khóa hoặc luân phiên. Giữ tiếng nguồn.</small>
+</details></div><div class="hint">Video được xử lý tại máy bằng Whisper, E5, UltraFace và Qwen.</div></section>
+<section class="panel config"><div class="row"><h2>Thiết lập phân tích</h2><span class="spacer"></span><button class="link" id="savePreset">Lưu preset</button></div>
+<div class="row presets"><select id="preset"><option value="">Chọn preset…</option></select><button id="forget" title="Xóa preset">Xóa</button></div>
+<div class="pair"><label>Ngôn ngữ<select id="lang"><option value="vi">Tiếng Việt</option><option value="auto">Tự nhận diện</option><option value="en">English</option></select></label><label>Thời lượng mục tiêu<select id="seconds"><option value="10">10 giây</option><option value="15">15 giây</option><option value="30" selected>30 giây</option><option value="45">45 giây</option><option value="60">60 giây</option><option value="90">90 giây</option></select></label></div>
+<label>Chủ đề ưu tiên <small>· Tùy chọn</small><input id="focus" maxlength="200" placeholder="Ví dụ: mẹo bán hàng, phản biện…"></label>
+<div class="pair"><label>Tối đa mỗi video<input type="number" id="count" value="5" min="1" max="30"></label><label>Chọn từ điểm<input type="number" id="min" value="55" min="0" max="100"></label></div>
+<div class="pair"><label>Khung hình<select id="ratio"><option>9:16</option><option>16:9</option><option>1:1</option></select></label><label>Độ phân giải<select id="hd"><option value="">HD · 720p</option><option value="1">Full HD · 1080p</option></select></label></div>
+<label class="check"><input type="checkbox" id="fill" checked>Lấp đầy khung hình</label>
+<label class="check" id="faceRow"><input type="checkbox" id="face" checked>AI bám khuôn mặt khi cắt dọc 9:16</label>
+<label class="check"><input type="checkbox" id="speaker" checked>Ưu tiên người đang nói khi có nhiều mặt</label>
+<label class="check"><input type="checkbox" id="headline" checked>Hiện tiêu đề trong 3 giây đầu</label>
+<label class="check"><input type="checkbox" id="subs" checked>Chèn phụ đề tự động</label>
+<label id="colorRow">Kiểu phụ đề<select id="karaoke"><option value="gold">Karaoke · Vàng</option><option value="mint">Karaoke · Xanh ngọc</option><option value="pink">Karaoke · Hồng</option><option value="">Cả dòng · Trắng</option></select></label>
+<label class="check"><input type="checkbox" id="instant">Tự xuất các cảnh đủ điểm</label>
+<button class="primary" id="go">✦ &nbsp; Phân tích & chấm điểm</button><button class="outline" id="enqueue">＋ Xếp hàng & xuất theo điểm</button><small>Hàng đợi tự xuất các cảnh đạt ngưỡng, kể cả khi chưa bật Tự xuất.</small></section>
+</div>
+<section id="review" hidden>
+<div class="row"><h2>Cảnh đề xuất</h2><span class="pill" id="num"></span><span class="spacer"></span><button id="all">Chọn hết</button><button id="none">Bỏ chọn</button><button id="threshold">Theo ngưỡng</button></div>
+<p>Điểm xếp hạng dựa trên nội dung và nhịp phim. Điểm cao không đảm bảo nhiều lượt xem.</p>
+<div class="grid result"><div id="cards"></div><section class="panel detail">
+<div id="wsPlayer"><div id="screen"><video id="preview" playsinline></video><canvas id="splitPreview" width="540" height="960" hidden></canvas><div id="headlineText"></div><div id="subtitle"></div></div>
+<div class="row playback"><button id="play">▶</button><input type="range" min="0" step=".01" value="0" id="seek"><small id="clock"></small></div></div>
+<small id="tracking"></small><div class="row editInfo"><small id="runtime"></small><span class="spacer"></span><button id="tryRender" class="link">▶ Xem bản dựng</button></div>
+<div class="row reviewTools"><button id="makeCover">Ảnh bìa</button><button id="podcastSplit">Chia đôi</button><small id="splitHint"></small></div><div id="modes" class="row"><button id="storyTab">Điểm nhấn</button><button id="postTab">Bài đăng</button><button id="cutTab">Chỉnh sửa</button></div>
+<div id="storyPane"><div id="contextInfo"></div><div id="moments"></div><div id="score"></div><div id="sequence"></div></div>
+<div id="postPane" hidden>
+<label class="headlineLabel">Tiêu đề clip <small id="writer"></small><textarea id="clipTitle" rows="2" maxlength="100"></textarea></label>
+<div id="variants"></div>
+<label>Mô tả<textarea id="description" rows="3" maxlength="1200"></textarea></label>
+<label>Hashtag<textarea id="hashtags" rows="2" maxlength="350"></textarea></label>
+<button class="outline" id="copyPost">Sao chép bài đăng</button>
+</div><div id="cutPane" hidden><div class="pair"><label>Vào (giây)<input id="start" type="number" min="0" step=".01"></label><label>Ra (giây)<input id="end" type="number" step=".01"></label></div>
+<div id="proposals"></div><b>Sửa lời thoại</b><div id="lines"></div></div></section></div>
+<div class="row actions"><b id="picked"></b><span class="spacer"></span><button id="send">Thêm vào trình dựng</button><button class="primary" id="export">Xuất hàng loạt ↗</button></div></section>
+<section id="done" class="panel" hidden><div class="row"><h2 id="doneTitle"></h2><span class="spacer"></span><a id="posts" class="outline" hidden>Tải nội dung đăng ↓</a><a id="zip" class="primary">Tải cả bộ ZIP ↓</a></div><div id="downloads"></div></section>
+</div></main><script src="projects.js"></script><script src="words.js"></script><script src="auto.js"></script><script src="studio.js"></script><script src="review.js"></script><script src="batch.js"></script><script src="resources.js"></script><script src="workspace.js"></script></body></html>
+

@@ -1,0 +1,17 @@
+#resources>button{position:relative;font:12px/1.6 'Segoe UI',sans-serif;white-space:pre;color:#c8dfeb;background:#17232c;border:1px solid #2a404d;padding:5px 10px;border-radius:8px;cursor:pointer;font-variant-numeric:tabular-nums}
+#resources>button:hover{border-color:#66efd0}
+#resources progress{position:absolute;bottom:0;left:3%;width:94%;height:4px;accent-color:#66efd0}
+#resourcePanel{color:#eaf1fa;background:#151c27;border:1px solid #344358;border-radius:16px;width:min(92vw,600px);max-height:90vh;padding:24px;overflow:auto;font:14px/1.5 'Segoe UI',sans-serif}
+#resourcePanel::backdrop{background:#05080cbc}
+#resourcePanel h2{margin:0 0 12px;font-size:20px}
+#resourcePanel p{color:#b9c6d7;margin:6px 0}
+#resourcePanel div>div{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #30394a}
+#resourcePanel strong,#resourcePanel [role=status]{color:#80e4d1}
+#resourcePanel ul{max-height:22vh;overflow:auto;padding:10px 14px;background:#0e141e;list-style:none;overflow-wrap:anywhere;border-radius:8px;font-size:12px}
+#resourcePanel li{padding:5px 0}
+#resourcePanel button{font:600 13px 'Segoe UI',sans-serif;background:#29384a;color:#eef5fb;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
+#resourcePanel button:first-child{float:right}
+#resourcePanel button:last-child{margin:8px;color:#ffb8a5}
+#resourcePanel button:hover{background:#38516b}
+#resourcePanel button:disabled{opacity:.45;cursor:default}
+@media(max-width:1000px){#resources>button span{display:none}#resources>button:before{content:"Tài nguyên"}}

@@ -1,0 +1,17 @@
+node_modules/
+/Media/
+/Renders/
+/bin/*
+!/bin/voice/
+/bin/voice/*
+!/bin/voice/*.txt
+!/bin/voice/*.md
+/ai/**/*.onnx
+/ai/**/*.ort
+/ai/**/*.gguf
+/ai/**/*.bz2
+/ai/**/tokenizer.json
+/ai/voice/check.json
+.env
+.env.*
+*.log

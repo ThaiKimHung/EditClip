@@ -1,0 +1,57 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>LumaCut • Studio</title><link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><body class="ws-editor"><header><a href="./" class="ws-back">AI Clips</a><b class="brand"><i>◩</i> LumaCut</b><span class="sep"></span><input id="project" value="Dự án mới" maxlength="60"><small id="saved">Cục bộ</small><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><div class="space"></div><button id="open">Nhập JSON</button><button id="download">Lưu bản sao</button><button id="folder">Thư mục xuất</button><button class="primary" id="export">Xuất MP4 ↗</button></header><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="editJump">Trình dựng</button><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button></div>
+<main>
+<aside><h3>Kho tư liệu <small id="count"></small></h3>
+<button class="drop" id="add"><strong>＋ Nhập tư liệu</strong><small>Kéo video hoặc nhạc vào đây</small></button>
+<input hidden multiple type="file" accept=".mp4,.mov,.webm,.mkv,.mp3,.wav,.m4a,.ogg" id="files"><input hidden type="file" accept=".json" id="load">
+<div id="library"></div>
+</aside>
+<section class="viewer"><div class="bar"><b>Xem trước</b><div class="space"></div><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select><select id="fill"><option value="">Vừa khung</option><option value="1">Lấp đầy</option></select></div>
+<div id="screen"><div id="frame"><video id="v" playsinline></video><div id="headline"></div><div id="subtitle"></div><div id="empty"><i>◩</i><b>Bắt đầu câu chuyện của bạn</b><small>Nhập video để tạo timeline</small></div></div></div>
+<div class="bar"><button id="play">▶</button><span id="time">00:00.0</span><input type="range" id="seek" min="0" max="1" step=".01" value="0"><small id="duration">00:00.0</small></div></section>
+<aside class="right"><div class="tabs"><button id="editTab" class="active">Điều chỉnh</button><button id="aiTab">✦ Tự động</button></div>
+<div id="edit"><h3 id="clipname">Chưa chọn đoạn</h3>
+<fieldset id="params"><div class="pair"><label>Vào (giây)<input id="start" type="number" step=".01" min="0"></label><label>Ra (giây)<input id="end" type="number" step=".01" min="0"></label></div>
+<label>Tiêu đề trên video<input id="title" placeholder="Nhập tiêu đề…" maxlength="150"></label>
+<label>Màu sắc<select id="fx"><option value="">Nguyên bản</option><option value="warm">Nắng ấm</option><option value="bold">Rực rỡ</option><option value="mono">Đen trắng</option></select></label>
+<label>Âm lượng gốc <span id="vol"></span><input type="range" id="volume" min="0" max="1" step=".01"></label></fieldset>
+<h3>Nhạc nền</h3><select id="music"></select><label>Âm lượng nhạc<input type="range" id="level" min="0" max="1" step=".01"></label>
+</div>
+<div id="auto" hidden><h3>Whisper • ngoại tuyến</h3><label>Ngôn ngữ nói<select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="auto">Tự nhận diện</option></select></label><button id="speech" class="primary wide">Tạo phụ đề toàn bộ</button><p>Nhận diện một lần cho mỗi tệp nguồn. Bấm vào lời thoại để sửa.</p>
+<label>Từ khóa cần giữ<input id="keyword" placeholder="Ví dụ: kinh nghiệm"></label><button id="extract" class="wide">Cắt theo câu chứa từ khóa</button>
+<label>Độ dài mỗi đoạn (giây)<input id="seconds" type="number" value="30" min="1"></label><button id="best" class="wide">✦ Chọn đoạn nhiều lời mỗi clip</button><button id="divide" class="wide">Chia đều toàn bộ timeline</button><button id="srt" class="wide">Tải phụ đề .SRT</button><div id="lines"></div></div>
+</aside></main>
+<footer><div class="bar"><button id="undo" title="Hoàn tác">↶</button><button id="split">✂ Tách đoạn</button><button id="copy">Nhân đôi</button><button id="del">Xóa</button><div class="space"></div><button id="multi" class="primary">▤ Dựng nhiều lớp</button><button id="clear">Dự án mới</button></div>
+<div id="tracks"><div id="track"></div><div id="audio"></div></div><div class="bar bottom"><span id="status">Sẵn sàng</span><div class="space"></div><button id="cancel" hidden>Hủy tác vụ</button><small id="total"></small></div></footer>
+<dialog id="modal"><h2>Xuất video</h2><label>Độ phân giải<select id="hd"><option value="">HD • 720p</option><option value="1080">Full HD • 1080p</option><option value="2160">4K • 2160p</option></select></label><label><input type="checkbox" id="fade"> Mờ dần đầu và cuối mỗi đoạn</label><label>Tốc độ khung hình<select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label><p>MP4 • H.264 / AAC<br>Tệp được lưu trong thư mục Renders.</p><button id="merge" class="primary wide">Ghép thành một video</button><button id="batch" class="wide">Xuất từng đoạn hàng loạt</button><button id="close" class="wide">Quay lại</button></dialog>
+<script src="projects.js"></script><script src="words.js"></script><script src="auto.js"></script><script src="app.js"></script><script src="resources.js"></script><script src="workspace.js"></script><link rel="stylesheet" href="timeline.css"><link rel="stylesheet" href="inspector.css"><link rel="stylesheet" href="layers.css">
+<dialog id="layersWindow" aria-label="Trình dựng nhiều lớp">
+<div class="ml-top">
+<button id="mlClose">← Trở về</button><strong>Nhiều lớp</strong><button id="mlUndo">↶ Hoàn tác</button>
+<span id="mlStatus" role="status"></span><span class="space"></span>
+<button id="mlCancel" hidden>Hủy</button>
+<select id="mlResolution" aria-label="Độ phân giải"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="2160">4K UHD</option></select>
+<select id="mlFps" aria-label="Tốc độ khung hình"><option value="30">30 fps</option><option value="60">60 fps</option></select>
+<button id="mlPreview">Dựng thử MP4</button><button id="mlExport" class="primary">Xuất MP4 ↗</button>
+</div>
+<div class="ml-main">
+<div class="ml-left"><h3>Thêm lớp</h3>
+<button id="mlImport" class="primary">＋ Nhập hình, video, nhạc</button>
+<select id="mlAsset" aria-label="Tư liệu có sẵn"></select>
+<button id="mlAdd">＋ Dùng tư liệu đã chọn</button>
+<div><button id="mlText">＋ Chữ</button><button id="mlSub">＋ Phụ đề</button></div>
+<h3>Lớp đang chọn</h3>
+<button id="mlCut">✦ Xóa nền AI</button>
+<div><button id="mlRaise">↑ Lên</button><button id="mlLower">↓ Xuống</button></div>
+<div><button id="mlCopy">Nhân đôi</button><button id="mlDelete">Xóa lớp</button></div>
+<p>Các lớp phủ kết thúc cùng video gốc. Dựng thử để xem chính xác màu, lời thoại và âm thanh.</p>
+</div>
+<div class="ml-middle"><div id="mlView"><div id="mlFrame"><video playsinline id="mlBase"></video><div id="mlTitle"></div><div id="mlCaption"></div><div id="mlOverlay"></div></div></div>
+<div class="ml-controls"><button id="mlPlay">▶</button><span id="mlClock"></span><input type="range" min="0" step="0.01" id="mlSeek" aria-label="Tua"><button id="mlFull">⛶</button></div></div>
+<div id="mlInspector"></div></div>
+<div id="mlTimeline"></div>
+</dialog>
+<dialog id="mlResult"><video controls playsinline></video><button>Đóng bản dựng thử</button></dialog>
+<script src="timeline.js"></script><script src="inspector.js"></script><script src="layers.js"></script>
+</body></html>
+

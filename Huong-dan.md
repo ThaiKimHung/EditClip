@@ -1,0 +1,148 @@
+# LumaCut Web Local 0.8-preview
+
+## Mở web
+
+Mở [http://127.0.0.1:47831/](http://127.0.0.1:47831/) trong trình duyệt trên máy này. Hãy lưu địa chỉ vào dấu trang. Dịch vụ chỉ lắng nghe trên máy tính hiện tại. Không có máy chủ công cộng hoặc dịch vụ API trả phí.
+
+Sau khi khởi động lại Windows hoặc bấm **Tắt web**, chạy **Mo-Web.cmd** một lần để khởi động dịch vụ và mở trang. Đóng tab không làm dịch vụ dừng. Ứng dụng không thêm bất kỳ mục tự chạy nào khi đăng nhập. Dùng **Tắt web** để dừng hẳn sau khi hoàn tất công việc. Dùng một phiên biên tập tại một thời điểm.
+
+Khi chuyển máy, giải nén toàn bộ ZIP vào thư mục cho phép ghi trên Windows x64. Giữ nguyên các thư mục bin, ai, node_modules và src. Không cần cài Node.js. Ứng dụng cần CPU x64, .NET Framework và trình duyệt. Mô hình được đóng gói sẵn. Bản thử nghiệm chưa ký số.
+
+## Chọn cảnh và làm ảnh bìa 0.8
+
+1. Mở **AI Clips**, nhập video và chọn thời lượng mục tiêu. Với video ngắn, thử 10 hoặc 15 giây. Tắt **Tự xuất** nếu muốn duyệt trước. Nhấn **Phân tích & chấm điểm** để áp dụng bộ điểm mới. Dự án cũ giữ các kết quả cũ đến khi bạn phân tích lại.
+2. Mở **Điểm nhấn** để xem câu đại diện chủ đề, mốc nguồn, nhận xét về khả năng xem riêng và từng phần điểm. Nhấn **Mở đầu**, **Cao trào** hoặc **Kết thúc** để nghe từ mốc đó. Khi thiếu lời rõ, ứng dụng dùng dấu hiệu hình và tiếng. Cảm xúc, tranh luận và tiếng cười được ước lượng từ lời và chú thích Whisper, có thể bỏ sót.
+3. Khi có câu hỏi phù hợp ở giữa cảnh, mở **Gợi ý đổi thứ tự** để nghe từng đoạn theo thứ tự mới. **Duyệt và thêm vào trình dựng** nối các đoạn vào cuối timeline và giữ mốc tệp gốc. Hãy kiểm tra ngữ cảnh trước khi xuất. Bản xuất hàng loạt từ AI Clips luôn giữ thứ tự lời gốc.
+4. Với video có hai người, chọn 9:16, Lấp đầy và bám mặt trước khi phân tích. Khi có hai khuôn mặt ổn định, ứng dụng gợi ý **Chia đôi**. Bấm nút để bật riêng cho cảnh này, người bên trái ở trên và người bên phải ở dưới. Nếu chưa có dữ liệu mặt, nút dùng tâm hai nửa khung. Kiểm tra bằng **Xem bản dựng**.
+5. Bấm **Ảnh bìa**. Ứng dụng so độ rõ và sáng của các khung mẫu, ưu tiên vùng gần cao trào. Chọn ảnh hoặc kéo thanh thời gian, sửa chữ, thu phóng và dịch vùng hiển thị. **Lưu bố cục** giữ thiết lập cho cảnh. **Tải JPG** tạo ảnh riêng theo tỷ lệ đang chọn và lưu bố cục. Ảnh bìa dùng khung nguồn và được tải riêng với MP4.
+6. Để chọn B-roll theo hình ảnh, nhập kho và bật **Tự chèn B-roll** trước khi phân tích. Trong **Chỉnh sửa**, xem nhãn hình hoặc lý do chọn tệp. Khi đổi kho, hãy phân tích lại. Mô hình chỉ xem tối đa ba khung mỗi video nên có thể bỏ sót cảnh ngắn.
+
+Các bước này chạy trên máy, không cần tài khoản hoặc API bên ngoài.
+
+## Dựng nhiều lớp 0.7
+
+1. Mở **Trình dựng**, nhập video gốc hoặc đưa các cảnh từ AI Clips sang. Sắp xếp thứ tự, cắt video gốc và chọn tỷ lệ khung hình trước. Nhấn **Dựng nhiều lớp** cạnh nút Dự án mới.
+2. Đặt đầu phát rồi kéo tệp vào cửa sổ, chọn **Nhập hình, video, nhạc** hoặc thêm tư liệu có sẵn. Hỗ trợ ảnh PNG, JPEG, WebP. Nút **Chữ** và **Phụ đề** tạo lớp có nội dung sửa được bên phải. Lớp ở trên che lớp ở dưới. Cuộn xuống để thấy hàng video gốc.
+3. Kéo thân lớp để di chuyển, kéo hai cạnh để chỉnh độ dài. Giữ Alt để tạm bỏ căn mốc. **Tách** cắt lớp tại đầu phát. **Nối** ghép hai đoạn liền nhau, cùng nguồn, thuộc tính và hướng phát. Dùng các biểu tượng đầu hàng để khóa, ẩn hoặc tắt tiếng. Chọn **Vừa khung** để xem toàn bộ. Ctrl+Z hoàn tác, Space phát hoặc dừng.
+4. Muốn tạo chuyển động, chọn lớp, đặt đầu phát ở mốc đầu và nhấn **Thêm keyframe**. Tua đến mốc sau rồi đổi vị trí X/Y, độ rộng hoặc cỡ chữ, góc xoay hoặc độ mờ. Trình dựng tự thêm mốc mới và nội suy giữa hai mốc.
+5. Bảng bên phải có hiệu ứng màu, LUT 3D dạng .cube, chuyển cảnh mờ hoặc trượt, tốc độ 0,25–4× và đảo ngược. Thao tác tốc độ và đảo ngược áp dụng cho lớp video hoặc âm thanh đã thêm. Nên tách đoạn ngắn trước khi đảo ngược vì FFmpeg cần giữ đoạn trong RAM.
+6. Chọn lớp ảnh hoặc video và bấm **Xóa nền AI**. Mô hình U²-NetP chạy ngoại tuyến trên CPU, tạo bản PNG hoặc WebM trong suốt 30 fps trong Media và giữ tệp gốc. Video giữ âm thanh nếu có. Kiểm tra mép tóc, vật mảnh và cảnh chuyển động nhanh. Nên thử đoạn ngắn trước.
+7. **Dựng thử MP4** xử lý toàn bộ timeline theo thiết lập xuất, có thể mất thời gian. Xem nhanh trong trình duyệt chỉ mô phỏng màu và chuyển động, không áp LUT hoặc phát tiếng ngược. **Xuất MP4** lưu phim ghép vào Renders. Hỗ trợ 720p, 1080p và 2160p, 30 hoặc 60 fps. Đoạn có cắt khoảng lặng hoặc zoom tự động có thể dùng lại khung 30 fps khi xuất 60 fps.
+
+Thời lượng gốc giới hạn các lớp. Đổi độ dài hoặc thứ tự video gốc sau khi thêm lớp có thể làm lệch mốc vì lớp phủ giữ thời điểm tuyệt đối. Khi quay về trình dựng cơ bản, màn hình chỉ hiển thị phần gốc. Mở lại **Dựng nhiều lớp** để xem bố cục đầy đủ. Dự án có lớp phủ xuất thành một phim ghép.
+
+## Dự án và không gian làm việc 0.6
+
+- Nếu dịch vụ cũ đang chạy, chờ xuất xong, bấm **Tắt web**, rồi mở lại bằng **Mo-Web.cmd**. Lần đầu chạy, ứng dụng sao chép dữ liệu từ Project.json và Queue.json vào Projects. Hai tệp cũ được giữ nguyên. Khi sao lưu, giữ cả Projects, Media và Renders.
+- Mở **Dự án** ở thanh trái để tạo, đổi tên, nhân bản hoặc lưu trữ. Bản nhân đôi dùng chung tệp nguồn, sao chép preset và có hàng đợi trống. Muốn khôi phục, chọn **Xem kho lưu trữ**. Luôn giữ ít nhất một dự án hoạt động.
+- Chờ **Đã lưu** trước khi đóng. Trình duyệt ghi nhớ dự án vừa mở. Nếu hai tab cùng sửa, tab dùng dữ liệu cũ sẽ báo **Chưa lưu**. Trong trình dựng, dùng **Lưu bản sao** để giữ thay đổi trước khi tải lại. **Nhập JSON** tạo dự án riêng. Nếu thiếu nguồn, mở **Dự án**, chọn **Liên kết lại** và chọn đúng tệp gốc.
+- Dùng **Tổng quan** để xem thông tin dự án. Trong kho tư liệu, tìm theo tên hoặc lọc theo loại. Nhấn **F** để chuyển chế độ toàn màn hình, **Space** để phát hoặc dừng và **← / →** để tua 5 giây.
+- Bấm vùng **CPU / RAM / GPU** để xem VRAM và dung lượng trên toàn bộ dự án. GPU cần NVIDIA SMI. Kiểm tra danh sách trước khi dọn cache. Các dự án dùng chung video sẽ cần phân tích lại sau khi dọn.
+
+## Mới trong 0.5 • Dựng tự động và hàng đợi
+
+### Chạy thử một video trước
+
+1. Thêm video chính vào **Video nguồn**. Dùng **Thêm B-roll** cho các video minh họa riêng. Nhập từ khóa cho từng tệp, chẳng hạn “cà phê, quán, pha chế”.
+2. Ở **Tinh gọn lời thoại**, đặt thời lượng im lặng tối thiểu. Mặc định là 0,7 giây. Chỉnh danh sách từ đệm, ngăn cách bằng dấu phẩy. Nên bắt đầu bằng “ừm, ờ, ờm”. Đừng đưa từ có thể đổi nghĩa câu vào danh sách.
+3. Bật **Tự chèn B-roll**, nhập số giây mỗi cảnh. Chọn zoom, âm lượng hiệu ứng và kiểu chuông hoặc pop. Nếu muốn duyệt trước, bỏ chọn Tự xuất rồi chọn **Phân tích & chấm điểm**.
+4. Chọn cảnh, mở **Chỉnh sửa**. Dấu chọn nghĩa là phần đó sẽ bị bỏ. Bỏ dấu chọn để giữ đoạn, hoặc bấm mốc bên cạnh để nghe lại nguồn. Thời điểm phần định cắt tính từ đầu clip gốc. Mốc B-roll, zoom và âm thanh tính trên clip đã cắt.
+5. Màn hình phát nhanh dùng bản nguồn để chỉnh mốc. Bấm **Xem bản dựng** để tạo video thử có đủ cắt, lớp minh họa, chữ, zoom và tiếng. Lần xem tiếp theo thay thế Preview.mp4. Bấm **Xuất hàng loạt** để lưu MP4 và ZIP riêng.
+
+Bộ dò âm lượng dùng khung 20 mili giây, có chừa khoảng thở ở hai đầu. Video không tiếng không bị cắt trắng. Từ đệm chỉ bị bỏ khi khớp danh sách và có mốc từ trong lời nhận dạng. Độ chính xác phụ thuộc Whisper và độ ồn. Có thể lọt từ đệm hoặc cắt nhầm. Mốc hình, tiếng và phụ đề được tính lại cùng nhau. Bản JSON kèm ZIP ghi mốc cắt, tên B-roll, thời điểm hiệu ứng và lời sau biên tập. Tiêu đề và bài đăng vẫn dựa trên nội dung phân tích ban đầu.
+
+B-roll dùng kho video bạn chọn trên máy. MobileNetV2 và màu chủ đạo cung cấp nhãn để so với lời thoại. Ứng dụng cũng xét từ khóa và tên tệp, sau đó luân phiên khi không khớp. B-roll lấp đầy khung và không thay thế tiếng nguồn. Mỗi đoạn có tối đa 8 lần chèn. Zoom ưu tiên điểm nhấn hoặc chuyển về phần đầu nếu B-roll che điểm nhấn. Nếu thiếu điểm nhấn thì dùng vị trí khoảng hai phần ba đoạn. Hiệu ứng âm thanh được tổng hợp tại máy.
+
+### Lưu và sử dụng preset
+
+- Đặt tùy chọn rồi chọn **Lưu preset**. Đặt lại cùng tên để cập nhật sau khi xác nhận. Chọn trong danh sách để áp dụng, hoặc dùng **Xóa**.
+- Preset lưu ngôn ngữ, chủ đề, khung hình, ngưỡng, kiểu phụ đề và thiết lập tự động. Video nguồn cùng kho B-roll thuộc dự án, không đi theo preset. Khi chuyển dự án, thêm lại B-roll nếu cần.
+- Chọn **Xếp hàng & xuất theo điểm** để tạo một tác vụ cho mỗi video nguồn đã đánh dấu. Tác vụ dùng thiết lập tại thời điểm xếp hàng, phân tích và tự xuất các đoạn đủ điểm dù chưa bật Tự xuất. Không đi qua bước duyệt từng đoạn. Muốn kiểm tra thủ công, dùng Phân tích & chấm điểm.
+- Mở **Hàng đợi** để xem tiến độ, ưu tiên, hủy hoặc thử lại tác vụ. Tạm dừng có hiệu lực sau video đang chạy. Thử lại bắt đầu từ video đó, có dùng lại dữ liệu đã phân tích. Có thể mở danh sách và tải ZIP từng nguồn. Dọn lịch sử chỉ bỏ thông tin hoàn thành, đã hủy hoặc không đạt điểm, giữ các tệp đã xuất.
+- Chạy tuần tự để hạn chế chiếm RAM và GPU. Đóng tab được, nhưng máy cần đang thức và dịch vụ web còn chạy. Hàng đợi và preset được lưu theo từng dự án trong Projects. Nếu máy dừng giữa chừng, khởi động web và bấm Tiếp tục. Với video trên 10 phút, các phần nhận dạng 10 phút đã hoàn thành được lưu để dùng lại. Bước dựng dở phải chạy lại. Không chuyển hoặc xóa Media khi đang có tác vụ. Tệp đã xuất trước khi hủy có thể vẫn còn.
+- Để phân tích thủ công hoặc xem bản dựng thử khi đang có tác vụ nền, tạm dừng hàng đợi và chờ tác vụ hiện tại kết thúc.
+
+### Kiểm thử 0.5
+
+Video kiểm thử 10 giây có khoảng im lặng 2 giây và mốc từ đệm mẫu 0,5 giây xuất thành MP4 khoảng 7,79 giây. Đã kiểm tra màu hình B-roll và mốc phụ đề sau cắt. Đã thử khởi động lại máy chủ thử nghiệm khi hàng đợi tạm dừng, áp dụng preset và đóng tab trong khi xử lý. Hai tác vụ dùng hai bản sao cùng tệp 60 phút và bản nhận dạng cũ đã hoàn thành lần lượt, mỗi tác vụ xuất một phim dọc H.264/AAC. Bài thử dài dùng lại lời thoại lưu trước, không đo thời gian nhận dạng từ đầu hay độ chính xác lọc từ đệm ngoài thực tế.
+
+## Bốn tính năng trong bản 0.4
+
+1. **Điểm nhấn**. Chọn thẻ đề xuất rồi bấm Mở đầu hoặc Cao trào để phát từ mốc đó. Các nút và ô Vào, Ra đều dùng thời gian nguồn. E5 so sánh từng cụm câu với các mẫu câu hỏi, kết quả, xung đột và cảm xúc. Thuật toán kết hợp nghĩa, mức thay đổi chủ đề, cường độ tiếng và dấu hiệu ngôn ngữ. Nếu chưa đủ bằng chứng thì bỏ qua mốc cao trào. Không có dữ liệu mạng xã hội trong phép chấm điểm.
+2. **Người đang nói**. Chọn 9:16, Lấp đầy, AI bám khuôn mặt và Ưu tiên người đang nói trước khi bấm Phân tích. Trên cảnh có nhiều người, thuật toán dùng UltraFace, các điểm môi từ FaceMesh và âm lượng để ước tính người nói. Hệ thống giảm đổi khung đột ngột và ưu tiên giữ mặt cũ khi tín hiệu yếu. Người cười, nhai, hát, lồng tiếng hoặc nhiều người nói cùng lúc có thể làm lệch kết quả. Với đoạn đối đáp nhanh, khung có thể đổi trễ. Tắt ưu tiên người nói để chỉ bám mặt hoặc tắt lấp đầy để giữ cả nhóm.
+3. **Phụ đề karaoke**. Bật Chèn phụ đề và chọn vàng, xanh ngọc hoặc hồng. Mỗi cụm hiển thị tối đa năm từ, tô màu từ hiện tại. Có thể chọn Cả dòng để tắt hiệu ứng. Whisper cung cấp mốc âm tiết để ghép thành từ. Khi mốc không đủ hoặc bạn sửa số lượng từ, ứng dụng ước lượng theo độ dài chữ. Phụ đề được ghi trực tiếp lên phim. Chọn Chỉnh sửa để sửa nội dung trước khi xuất.
+4. **Bài đăng**. Chọn tiêu đề, chỉnh mô tả và hashtag rồi bấm Sao chép bài đăng. Qwen viết nháp từ lời thoại. Nếu kết quả không đạt bộ lọc, ứng dụng dùng trích đoạn hoặc gợi ý theo mốc. Hashtag lấy từ chủ đề và từ khóa trong nội dung. Xuất hàng loạt tạo MP4, JSON và tệp Bai-dang-….txt trong Renders. Có thể tải riêng nội dung hoặc ZIP. Không có thao tác tự đăng.
+
+Với dự án 0.3, hãy lưu bản sao trước khi phân tích lại. Muốn có đủ điểm nhấn, lời thoại theo từ và dữ liệu chuyển người, cần phân tích lại video gốc. Tệp đã xuất trước đó không thay đổi. Việc chỉnh phụ đề hoặc mốc cắt sau phân tích không tự viết lại bài đăng.
+
+Đã kiểm thử trên Edge với video tiếng Việt tổng hợp và [video hội thoại mẫu TalkNet](https://github.com/TaoRuijie/TalkNet-ASD/tree/main/demo). Đã thử chuyển người trên chuỗi tín hiệu mô phỏng trái → phải → trái, so khớp màu phụ đề trong MP4, chỉnh bài đăng, chuyển qua trình dựng và tải tệp. Mẫu ngắn không đủ để ước tính độ chính xác trên mọi podcast. Báo cáo 60 phút trước đó áp dụng cho bản 0.3.
+
+Mô hình bổ sung [FaceMesh ONNX](https://huggingface.co/astaileyyoung/FaceMeshONNX) được lưu trong ai/mesh.onnx. Bản web xử lý tại máy và không gửi video đến nhà cung cấp mô hình.
+
+## Cắt dọc theo khuôn mặt
+
+1. Kéo video vào AI Clips. Chọn **9:16**, bật **Lấp đầy khung hình** và **AI bám khuôn mặt**.
+2. Chọn ngôn ngữ, chủ đề và thời lượng. Bấm **Phân tích & chấm điểm**. Để có thể xem lại và sửa tiêu đề trước khi xuất, hãy để **Tự xuất** ở trạng thái tắt.
+3. Chọn từng thẻ. Nhấn phát để xem khung dọc di chuyển. Thông tin bên dưới cho biết số khung lấy mẫu phát hiện được mặt. Khi không phát hiện mặt, khung trở về giữa. Tắt lấp đầy nếu muốn giữ toàn bộ hai người đứng xa nhau.
+4. Chọn tiêu đề gợi ý hoặc gõ nội dung riêng. Tùy chọn **Hiện tiêu đề trong 3 giây đầu** áp dụng khi xem trước và xuất. Khi tắt, tiêu đề vẫn lưu trong JSON kèm ZIP. Kiểm tra số liệu, tên riêng và lời nhận dạng trước khi đăng.
+5. Chọn **Xuất hàng loạt** hoặc **Thêm vào trình dựng**. ZIP và từng MP4 được lưu trong Renders.
+
+UltraFace lấy mẫu 10 lần mỗi giây ở chế độ ưu tiên người nói có âm thanh, 5 lần ở chế độ cơ bản. Thuật toán ưu tiên mặt lớn, rõ, gần vị trí trước, làm mượt chuyển động và nội suy vị trí cho từng khung xuất 30 fps. Ứng dụng không nhận dạng danh tính. Có thể chuyển nhầm người, nhất là khi nhiều khuôn mặt giao nhau hoặc nhân vật quay nghiêng. Chức năng dịch khung theo chiều ngang cho nguồn rộng hơn 9:16. Nếu mở rộng mốc sau khi phân tích, bản xem trước ngoài vùng đã phân tích giữ vị trí biên. Lúc xuất, ứng dụng tính lại đường bám cho khoảng mới.
+
+Qwen 2.5 Instruct 1.5B tạo tiêu đề từ lời thoại ngay trên máy. Ứng dụng ưu tiên câu hỏi ngắn rõ nghĩa khi có và cung cấp các câu trích thay thế. Khi không có lời rõ, ứng dụng dùng mô tả đơn giản theo nhịp hình và thời gian. Tiêu đề gợi ý có thể chưa tự nhiên hoặc sai ý. Một đoạn dài chỉ dùng tối đa 1.000 ký tự đầu làm ngữ cảnh đặt tiêu đề.
+
+## Lưu ý khi thử video dài
+
+Whisper chia âm thanh thành từng phần 10 phút. E5 phân tích lời thoại, sau đó hệ thống tính điểm, theo dõi mặt và tạo tiêu đề cho các cảnh đã chọn. Trong lần chạy đầu, thời gian xử lý có thể kéo dài nhiều phút. Nhập tệp tạo bản sao trong Media. Giữ tab mở cho tới khi hoàn thành xuất tự động. Cần chỗ trống cho bản nguồn, tệp tạm, từng MP4 và ZIP. Dữ liệu phân tích được lưu cục bộ để dùng lại. Tạo dự án mới không xóa dữ liệu cũ. Không xóa Media nếu còn muốn dùng các dự án cũ.
+
+## Mô hình bổ sung
+
+- [UltraFace RFB-320](https://github.com/Linzaer/Ultra-Light-Fast-Generic-Face-Detector-1MB) và Face-LICENSE.txt.
+- [Qwen2.5 1.5B Instruct GGUF Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) và Qwen-LICENSE.txt.
+- [llama.cpp b6500](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) và llama-LICENSE.txt.
+
+
+## Đặt thông số và xuất phim
+
+1. Kéo một hoặc nhiều video vào trang **AI Clips**. Đánh dấu các nguồn cần phân tích. Ứng dụng đọc toàn bộ nguồn đã chọn, độc lập với các mốc cắt của trình dựng.
+2. Chọn ngôn ngữ, thời lượng và số cảnh tối đa cho từng video. Với video tiếng Việt, có thể bắt đầu với 30 giây, 5 cảnh và ngưỡng 55 điểm. Điền chủ đề nếu muốn ưu tiên nội dung cụ thể, chẳng hạn “sai lầm khi mới kinh doanh”.
+3. Chọn 9:16 cho video dọc. Tắt **Lấp đầy khung** nếu muốn giữ trọn cảnh. Khi đó hình được giữ nguyên với phần đệm đen.
+4. Bật **Tự xuất các cảnh đủ điểm** để phân tích, chấm điểm, cắt và xuất liên tiếp. Để duyệt trước, bỏ chọn mục này và bấm **Phân tích & chấm điểm**.
+5. Bấm từng thẻ để xem lại, thay đổi mốc vào và ra theo giây hoặc sửa phụ đề. Điểm và phạm vi phụ đề dựa trên đề xuất ban đầu. Khi kéo dài sang phần khác, đoạn mới thêm có thể chưa có phụ đề. Dùng **Theo ngưỡng**, **Chọn hết** hoặc dấu chọn từng thẻ rồi bấm **Xuất hàng loạt**.
+6. MP4 được ghi vào **Renders**. Tên tệp chứa thứ tự và điểm. ZIP gom các MP4, nội dung đăng bài và JSON ghi nguồn, tiêu đề, mốc, điểm, lý do và bản chép lời. Nếu máy thiếu tar.exe, có thể tải riêng từng MP4. Chỉ tải ZIP nếu cần thêm một bản vào Downloads.
+7. **Thêm vào trình dựng** nối các cảnh đã chọn vào cuối timeline hiện tại. Có thể sắp xếp, chia, chèn tiêu đề, chỉnh màu, nhạc và xuất phim ghép. Nhấn AI Clips để quay lại.
+
+## Hiểu điểm số
+
+Whisper Base nhận diện lời nói theo các khối tối đa 10 phút. Multilingual E5 Small mã hóa từng đoạn lời thoại và so sánh với nhóm chủ đề, câu hỏi, trải nghiệm, xung đột, cảm xúc, lời dẫn và yêu cầu người dùng. FFmpeg lấy mẫu hai khung hình mỗi giây để đo biến đổi độ sáng giữa các khung và đo mức âm thanh. Hệ thống tạo nhiều khoảng cắt, ưu tiên ranh giới câu, loại đoạn chồng nhau và lọc ý gần trùng cả trong từng nguồn và giữa các video phân tích cùng lượt. Hàng đợi xử lý từng nguồn riêng.
+
+| Yếu tố | Điểm tối đa |
+|---|---:|
+| Câu mở đầu trong 3 giây | 25 |
+| Khả năng giữ chân người xem | 20 |
+| Cảm xúc và cao trào | 15 |
+| Giá trị nội dung | 15 |
+| Tính hoàn chỉnh của câu chuyện | 10 |
+| Hình ảnh và âm thanh | 10 |
+| Khả năng tạo tương tác | 5 |
+
+Điểm dùng để xếp hạng tương đối giữa các cảnh. Khả năng giữ chân và tương tác là ước lượng, chưa đối chiếu với lượt xem thực tế. Với video ít lời, nên hạ ngưỡng hoặc duyệt thủ công.
+
+## Lưu trữ và kiểm tra
+
+- Whisper và E5 chạy CPU. Bộ mã hóa H.264 ưu tiên NVIDIA NVENC và chuyển sang CPU nếu lỗi. Bản xuất có âm thanh AAC. AI Clips dùng 30 fps. Tác vụ chạy tuần tự để hạn chế dùng bộ nhớ. Nếu hủy, MP4 đã ghi xong vẫn còn.
+- Các video được sao chép hoặc chuyển mã trong Media, cùng dữ liệu AI để phân tích lại nhanh hơn. Thư mục Projects lưu từng dự án. Dự án mới không xóa các bản sao Media hoặc Renders. Mở một phiên chỉnh sửa tại một thời điểm. Đóng trình duyệt khi đã lưu. Dùng nút Tắt web để dừng.
+- Kiểm tra lại tên riêng, số và ý nghĩa của tiêu đề, mô tả trước khi đăng.
+- Web dùng Node.js, FFmpeg và các chương trình AI trong thư mục bin. Giữ nguyên thư mục này. Để xem nhật ký, có thể chạy bin\node.exe src\server.cjs trong thư mục ứng dụng.
+
+## Thành phần
+
+Mã nguồn nằm trong src. Trình khởi động Mo-Web.cmd, giao diện studio.html, studio.css và studio.js, dịch vụ server.cjs, tính điểm rank.cjs và story.cjs, phụ đề words.js, bám mặt face.cjs và speaker.cjs, tạo tiêu đề highlights.cjs, dựng engine.cjs. Trình dựng phụ dùng index.html, app.css và app.js.
+
+- [Whisper.cpp 1.7.6](https://github.com/ggml-org/whisper.cpp/releases/tag/v1.7.6) và [Whisper Base](https://huggingface.co/ggerganov/whisper.cpp/blob/main/ggml-base.bin). Xem Whisper-LICENSE.txt và Model-LICENSE.txt.
+- [Multilingual E5 Small](https://huggingface.co/intfloat/multilingual-e5-small), [bản ONNX](https://huggingface.co/Xenova/multilingual-e5-small), ONNX Runtime 1.22.0 và Hugging Face Tokenizers 0.2.0. Xem ai/E5-model-card.md và ONNX-LICENSE.txt.
+- [FFmpeg 8.0.1 Essentials](https://github.com/GyanD/codexffmpeg/releases/tag/8.0.1), [mã nguồn](https://ffmpeg.org/releases/ffmpeg-8.0.1.tar.xz), xem LICENSE.
+- [Node.js 26.13.0](https://nodejs.org/dist/v26.13.0/), xem Node-LICENSE.txt.
+
+
+

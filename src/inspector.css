@@ -1,0 +1,23 @@
+.li-overlay{position:absolute;inset:0;overflow:hidden;isolation:isolate;pointer-events:none}
+.li-overlay>[hidden]{display:none!important}
+.li-overlay>*{position:absolute;margin:0;max-width:none;max-height:none;transform-origin:center}
+.li-overlay>video,.li-overlay>img{height:auto;object-fit:contain}
+.li-overlay>.li-text,.li-overlay>.li-subtitle{font:700 16px/1.15 Arial,sans-serif;white-space:pre;text-align:center;color:white;text-shadow:1px 1px 2px #000;letter-spacing:0;width:max-content}
+.li-overlay>.li-subtitle{background:#000a;padding:.12em .3em;border-radius:.1em}
+.li-inspector{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;background:#151922;color:#edf1fa;padding:0 14px 18px;scrollbar-gutter:stable;font:13px/1.4 'Segoe UI',sans-serif}
+.li-inspector h3{margin:15px 0 10px}
+.li-inspector h4{margin:14px 0 10px;border-top:1px solid #303744;padding-top:12px;font-size:13px}
+.li-inspector fieldset{margin:0;padding:0;min-width:0;border:none}
+.li-inspector fieldset:disabled{opacity:.6}
+.li-inspector p,.li-inspector small{color:#a8b3c6;overflow-wrap:anywhere}
+.li-inspector label{font-size:12px;color:#b8c2d3;display:block;margin:9px 0 0}
+.li-inspector label input:not([type=checkbox]),.li-inspector textarea{display:block;width:100%;margin-top:4px;font:13px 'Segoe UI',sans-serif;color:white}
+.li-inspector input[type=number],.li-inspector textarea{padding:6px 8px;border:1px solid #383f50;background:#202634;border-radius:6px;resize:vertical}
+.li-inspector .li-heading{position:sticky;top:0;background:#151922;z-index:1;display:flex;align-items:center;justify-content:space-between;font-size:15px;padding:13px 0}
+.li-inspector .li-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 8px;align-items:end}
+.li-grid small{padding-bottom:8px}
+.li-inspector output{float:right;color:#64efcc;font-variant-numeric:tabular-nums}
+.li-inspector .li-options{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+.li-inspector button{flex:1 1 auto;min-width:28px;padding:7px;font-size:12px;white-space:nowrap}
+.li-inspector button[aria-pressed=true]{background:#193934;color:#64efcc;border:1px solid #357362}
+.li-inspector .li-check{display:flex;align-items:center;gap:6px}
