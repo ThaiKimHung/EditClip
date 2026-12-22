@@ -21,6 +21,42 @@ Phần này chưa được thử với video thật trên Windows. Hãy chạy m
 - **Thống kê.** Xem số lượt, tỷ lệ lỗi, thời gian và dung lượng theo preset, theo kênh. Lượt bị ngắt do tắt dịch vụ không có trong lịch sử.
 - **Sao lưu.** Ngoài Projects, Media và Renders, hãy giữ thêm Channels.json, Watch.json và History.jsonl.
 
+## Dựng phim nâng cao 1.0 (đang thử nghiệm)
+
+Các chức năng dưới đây đã qua bài thử tự động trên macOS, chưa thử với video thật trên Windows. Dự án cũ mở lại vẫn giữ nguyên kết quả nếu bạn không dùng các mục mới.
+
+### Đoạn video gốc
+
+- **Tốc độ, khung hình, màu.** Chọn đoạn trong **Trình dựng**, chỉnh ở bảng **Điều chỉnh**: tốc độ 0,25 đến 4 lần, phóng to, vị trí, xoay, lật, độ sáng, tương phản, bão hòa, nhiệt độ màu. Phía trên khung xem có tám tỷ lệ và kiểu **Vừa khung**, **Lấp đầy** hoặc **Nền mờ**.
+- **Chuyển động mượt.** Chỉ có tác dụng với đoạn chậm hơn 1×. Khung xem trước chưa làm mượt, hãy xem ở tệp xuất. Cảnh chuyển động nhanh có thể bị méo.
+- **Chống rung.** Chọn mức rồi bấm **Chống rung đoạn này**. Ứng dụng xử lý cả tệp nguồn, tạo một bản mới trong Media và hơi phóng to để giấu viền. **Dùng lại bản gốc** đổi về tệp cũ. Đừng tải lại trang khi đang xử lý.
+- **Chuyển cảnh.** Có 16 kiểu. Khung xem trước chỉ mờ dần, bản xuất mới đúng kiểu đã chọn.
+
+### Cắt theo lời thoại
+
+Tạo phụ đề trước, sau đó mở thẻ **Lời thoại**. Bôi chọn các từ rồi xóa, phần video tương ứng được bỏ khỏi bản dựng và có thể khôi phục. Có thể cắt mọi từ đệm hoặc các khoảng lặng dài. Hình, tiếng, phụ đề và nhạc được tính lại cùng nhau. Mốc từ do Whisper ước lượng, nên hãy nghe lại chỗ cắt vì có thể còn sót một chút âm của từ đã xóa.
+
+### Phụ đề
+
+- Chọn mẫu ở **Tự động**, mục **Kiểu phụ đề**, rồi chỉnh phông, cỡ, màu, viền, nền, vị trí, số từ và hiệu ứng. Tiêu đề có thể dùng kiểu riêng. AI Clips cũng có ô **Kiểu phụ đề** và lưu theo preset.
+- **Nhập SRT / VTT** thay phụ đề hiện có hoặc thêm thành lớp, tối đa 200 dòng khi thêm thành lớp. Có thể tải về .SRT, .VTT và .TXT.
+- Trong từng dòng có thể sửa lời, tách, gộp và đổi mốc. **Thay tất cả** sửa một từ sai trên toàn bộ phụ đề.
+- **Tạo phụ đề toàn bộ** hỏi lại trước khi thay phụ đề đang có.
+
+### Dựng nhiều lớp
+
+- Chọn nhiều lớp bằng Shift hoặc Ctrl, sao chép, dán, dán thuộc tính, nhân đôi. Phím **Q** và **W** bỏ phần bên trái hoặc bên phải đầu phát, **M** đặt mốc. Bấm **?** để xem toàn bộ phím tắt.
+- Kéo, co giãn và xoay lớp ngay trên hình. Bật lưới hoặc **Vùng an toàn** của TikTok, Reels, Shorts để tránh nút che chữ. Vùng này chỉ gần đúng.
+- Lớp hình có hiệu ứng vào và ra, cắt, lật, mặt nạ, phông xanh, chế độ hòa trộn, viền, bóng và chỉnh màu. Lớp chữ có mẫu, hiệu ứng từng chữ và kiểu tự lưu.
+- Lớp tiếng có tăng giảm dần, điểm âm lượng, lọc ồn, làm rõ giọng, đổi giọng và tìm nhịp. **Thu âm** ghi lời đọc từ micro và tự hạ nhạc nền trong lúc lớp đó phát.
+- Lọc ồn, đổi giọng và cân bằng độ lớn chỉ nghe được sau khi bấm **Dựng thử MP4**.
+
+### Xuất
+
+Chọn MP4 (H.264 hoặc H.265), GIF, MP3 hoặc WAV, từ 480p đến 4K và 24 đến 60 fps. Các mẫu TikTok / Reels / Shorts, YouTube và **Nhẹ để gửi** đặt sẵn thông số.
+
+So sánh với CapCut nằm ở [docs/CAPCUT.md](docs/CAPCUT.md).
+
 ## AI Studio 0.9
 
 Mở **AI Studio** từ thanh trái của AI Clips. Chọn video trong dự án hoặc bấm **Nhập video**. Studio dùng toàn bộ video nguồn. Nếu chỉ cần lồng tiếng một cảnh đã dựng, hãy nhập MP4 của cảnh đó.

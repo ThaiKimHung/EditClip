@@ -163,6 +163,24 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Quản lý nhiều kênh và xuất các phiên bản riêng cho TikTok, Reels, Shorts.
 - [ ] Thống kê thời gian, tỷ lệ lỗi, dung lượng, lịch sử xử lý và kết quả theo preset.
 
+**Dựng phim, đã viết mã và chờ thử trên Windows**
+
+- [ ] Tốc độ, khung hình, màu, 16 chuyển cảnh, nền mờ và tám tỷ lệ cho đoạn video gốc.
+- [ ] Hoàn tác và làm lại, chọn nhiều lớp, sao chép thuộc tính, mốc, phím tắt và chỉnh trực tiếp trên hình.
+- [ ] Hiệu ứng vào và ra, mặt nạ, phông xanh, hòa trộn, kiểu chữ và hiệu ứng chữ.
+- [ ] Lọc ồn, đổi giọng, điểm âm lượng, tìm nhịp, thu âm và tự hạ nhạc khi có lời.
+- [ ] Kiểu phụ đề, nhập và xuất SRT hoặc VTT, cắt video theo lời thoại.
+- [ ] Chống rung, chuyển động chậm mượt, xuất H.265, GIF, MP3 và WAV.
+
+**Dự kiến tiếp theo**
+
+- [ ] Mẫu dự án: giữ kiểu và nhịp dựng, chỉ thay tư liệu.
+- [ ] Đường cong tốc độ cho đoạn video gốc.
+- [ ] Nhóm lớp và lớp điều chỉnh màu cho mọi lớp bên dưới.
+- [ ] Lịch sử phiên bản dự án, khôi phục thành bản sao.
+
+Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).
+
 **Điều kiện hoàn thành**
 
 - [ ] Thử một lô video dài gồm cả tệp hỏng, tệp trùng và tệp đang sao chép.
@@ -216,3 +234,4 @@ Mỗi lần kiểm thử, thêm một dòng và ghi rõ có dùng cache hay khô
 | v0.9-preview | Edge 8 giây, chặn mạng ngoài localhost | Dịch và đọc mới, dùng lại câu đã đọc khi xuất | Không đo VRAM | Qua dịch, sửa từng câu, tóm tắt, nghe, tách nền, xuất, mở lại và tải SRT. |
 | v0.9-preview | Bộ thử hồi quy, video 1–8 giây | Thư mục tạm mới, có kiểm tra dùng lại WAV và cache B-roll | 28 bài trong 12,21 giây, không đo VRAM | 28/28 đạt gồm nhận dạng lại bản lồng tiếng. Hai lượt Edge kiểm tra AI Studio và AI Clips đều đạt. |
 | v1.0, mã phát triển | Tệp giả lập trong thư mục tạm | macOS, FFmpeg và mô hình giả lập, không dựng video | Không đo | Qua bài thử hàng đợi, chạy tiếp sau khi ngắt, theo dõi thư mục, kênh, lịch sử, bản nháp và giao diện. 10 ca cần FFmpeg cho Windows hoặc ONNX Runtime không chạy được trên máy này. Cần thử lại toàn bộ trên Windows. |
+| v1.0, dựng phim | Video tạo bằng FFmpeg, 1 giây đến 5 phút | macOS, FFmpeg 7.1.1, bộ mã hóa CPU | Lớp chữ gợn sóng dài 5 phút xuất trong 53 giây, không đo VRAM | 257 bài tự động đạt, 7 bài không chạy được vì máy thiếu mô hình AI. 10 bài thử giao diện trên Chrome đạt. Chưa thử FFmpeg 8.0.1, Edge, NVENC, micro thật và mô hình AI trên Windows. |

@@ -1,0 +1,41 @@
+# LumaCut và CapCut
+
+Bảng này đối chiếu với các chức năng phổ biến của CapCut trên máy tính. CapCut thay đổi thường xuyên và một số mục cần tài khoản trả phí, nên hãy xem đây là danh sách tham khảo. "Có" nghĩa là mã đã có và qua bài thử tự động trên macOS. Phần mới của v1.0 còn chờ thử trên Windows.
+
+## Đã có
+
+| Nhóm | LumaCut |
+|---|---|
+| Timeline | Nhiều lớp, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
+| Hình | Tốc độ, đảo ngược, giữ khung hình, xoay, cắt, lật, keyframe có nhịp chuyển động, chống rung, chuyển động chậm mượt |
+| Màu và ghép | Chỉnh màu, LUT, mặt nạ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
+| Chữ | Mẫu, hiệu ứng từng chữ, kiểu tự lưu, phụ đề karaoke, nhập và xuất SRT hoặc VTT |
+| Tiếng | Thu âm, lọc ồn, làm rõ giọng, đổi giọng, tìm nhịp, điểm âm lượng, tự hạ nhạc, tách giọng và nhạc |
+| AI | Phụ đề tự động, cắt theo lời thoại, bỏ khoảng lặng và từ đệm, chọn cảnh hay, bám mặt, dịch, lồng tiếng Việt |
+| Xuất | MP4 H.264 hoặc H.265, GIF, MP3, WAV, đến 4K 60 fps |
+
+## Có ở mức đơn giản hơn
+
+| Chức năng | Khác biệt |
+|---|---|
+| Xem trước | Một số hiệu ứng chỉ thấy hoặc nghe được trong **Dựng thử MP4** |
+| Chuyển cảnh và hiệu ứng | 16 chuyển cảnh và một số hiệu ứng, ít hơn nhiều so với thư viện của CapCut |
+| Giọng đọc | Một giọng tiếng Việt chạy trên máy |
+| Tốc độ | Một tốc độ cho mỗi đoạn, chưa có đường cong |
+
+## Chưa có
+
+| Chức năng | Hướng xử lý |
+|---|---|
+| Mẫu dự án, đường cong tốc độ, nhóm lớp, lớp điều chỉnh, lịch sử phiên bản | Dự kiến làm tiếp |
+| Chữ hoặc nhãn dán bám theo vật thể | Làm sau các mục trên |
+| Kho nhạc, nhãn dán, hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |
+| Làm đẹp khuôn mặt, chỉnh dáng, người ảo | Cần thêm mô hình AI |
+| Ứng dụng điện thoại, đồng bộ đám mây, làm việc nhóm | Ngoài phạm vi vì ứng dụng chạy trên một máy |
+| Đăng thẳng lên mạng xã hội | Không làm nếu chưa có yêu cầu riêng |
+
+## LumaCut có lợi thế
+
+- Chạy trên máy, không cần tài khoản, không gửi video ra ngoài và không chèn logo.
+- Từ một video dài tự tìm, chấm điểm, cắt dọc và xuất nhiều clip.
+- Theo dõi thư mục, hàng đợi có lịch, preset riêng cho từng kênh và tiếp tục khi bị ngắt.
