@@ -145,11 +145,12 @@
   lines.push(line)
   return lines
  }
+ const shapes=Object.values((typeof module!=='undefined'?require('./track.js'):window.Track).ratios).map(([w,h])=>w/h)
  // All positions in units of the font size (em), from the centre of the text block. ratio is frame width / height.
  function layout(l,ratio){
   const s=style(l),font=used(l,s),bold=s.bold&&metrics[font].faces.length>1,f=face(font,bold)
   // Every output is one of these shapes; the preview box is rounded to whole pixels, so snap it.
-  ratio=[16/9,1,9/16].reduce((a,b)=>Math.abs(b-ratio)<Math.abs(a-ratio)?b:a)
+  ratio=shapes.reduce((a,b)=>Math.abs(b-ratio)<Math.abs(a-ratio)?b:a)
   const max=s.wrap?s.wrap*ratio/largest(l):Infinity
   const texts=content(l,s).flatMap(x=>wrap(f,x,s.spacing,max))
   const widths=texts.map(x=>measure(f,x,s.spacing)),width=Math.max(0,...widths),height=texts.length*s.leading

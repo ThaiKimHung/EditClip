@@ -37,7 +37,7 @@ $('renderModal').onclose=()=>{$('rendered').pause();$('rendered').removeAttribut
 function applyPreset(){
  const preset=backend.presets.find(x=>x.id===$('preset').value)
  if(!preset)return
- for(const k of controls)if(k in preset.options)$(k)[$(k).type==='checkbox'?'checked':'value']=preset.options[k]
+ setControls(preset.options)
  settings();fit();save();notice('Đã áp dụng '+preset.name+'. B-roll dùng kho video của dự án hiện tại.')
 }
 $('preset').onchange=applyPreset

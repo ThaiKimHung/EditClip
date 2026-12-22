@@ -19,3 +19,4 @@
 #poster label{margin:12px 0;display:block}
 #coverStamp{color:var(--mint)}
 @media(max-width:710px){.coverGrid{grid-template-columns:1fr}#coverCanvas{max-height:35vh}}
+#blurBack{position:absolute;inset:0;width:100%;height:100%}#blurBack:not([hidden])~#preview{position:relative;background:none}

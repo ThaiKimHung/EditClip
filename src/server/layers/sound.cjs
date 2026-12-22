@@ -54,7 +54,9 @@ function layer({l,at,d,speed}){
 }
 // Lowers a sound while the key has speech. `amount` blends between untouched (0) and fully ducked (1).
 const ducker=amount=>'sidechaincompress=threshold=0.012:ratio=20:attack=20:release=400:mix='+amount
-const speechBand='highpass=f=150,lowpass=f=4000,aformat=sample_rates=48000:channel_layouts=stereo'
+// sidechaincompress stops as soon as either input ends and drops what the other one still holds, so both are
+// padded with silence. The mix that follows ends with the main track.
+const speechBand='highpass=f=150,lowpass=f=4000,aformat=sample_rates=48000:channel_layouts=stereo,apad'
 const ducking=l=>l.kind==='audio'?num(l.duck,0,1,0):0
 // Layers whose base video carries the original sound, without music, as its second audio stream.
 const separateKey=new WeakSet()
@@ -80,7 +82,7 @@ function mix(tracks){
   lines.push(key+speechBand+',asplit='+ducked.length+ducked.map((x,i)=>'[key'+i+']').join(''))
   ducked.forEach((x,i)=>{
    const at=tracks.indexOf(x)
-   lines.push(x.label+'[key'+i+']'+ducker(ducking(x.l))+'[duck'+i+']')
+   lines.push(x.label+'apad[padded'+i+']','[padded'+i+'][key'+i+']'+ducker(ducking(x.l))+'[duck'+i+']')
    labels[at]='[duck'+i+']'
   })
  }

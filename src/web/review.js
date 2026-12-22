@@ -63,7 +63,7 @@ const Review=(()=>{
     return clip
    })
    project.clips.push(...parts)
-   Object.assign(project.opt,{ratio:state.opt.ratio,fill:state.opt.fill?'1':'',face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang})
+   Object.assign(project.opt,{ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang})
    if(await save())Projects.navigate(Projects.route('editor'))
    else{project.clips.splice(-parts.length);approve.disabled=false}
   }

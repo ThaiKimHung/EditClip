@@ -89,6 +89,11 @@ async function test(){
   // Play-head at 1 s, then compare the preview with the same moment of the export.
   await page.locator('#mlSeek').evaluate(x=>{x.value=1;x.dispatchEvent(new Event('input'))})
   await page.waitForTimeout(300)
+  // The selection box hugs the cropped picture. It is not part of the picture, so the screenshots leave it out.
+  const seen=await page.evaluate(()=>{const size=s=>{const b=document.querySelector(s).getBoundingClientRect();return [b.width,b.height]};return {box:size('.st-box'),canvas:size('#mlOverlay canvas.li-fx')}})
+  console.log('selection box',seen.box.map(Math.round).join('x'),'drawn picture',seen.canvas.map(Math.round).join('x'))
+  assert.ok(Math.abs(seen.box[0]/seen.box[1]-(await page.evaluate(()=>{const n=document.querySelector('#mlOverlay img'),c=n.fx.args.s.crop;return n.naturalWidth*(1-c.l-c.r)/(n.naturalHeight*(1-c.t-c.b))})))<.02)
+  await page.addStyleTag({content:'.st-layer{visibility:hidden}'})
   const frame=await page.locator('#mlFrame').screenshot()
   if(shots)fs.writeFileSync(path.join(shots,'preview.png'),frame)
   fs.writeFileSync(path.join(home,'preview.png'),frame)
@@ -110,7 +115,8 @@ async function test(){
   }
   const mean=sum/(shown.length/3),share=far/(shown.length/3)
   console.log('preview against export: mean difference',mean.toFixed(2),'pixels far off',(share*100).toFixed(2)+'%')
-  assert.ok(mean<8&&share<.02)
+  // Drafts are 480 lines high: rounding to whole pixels moves every edge by up to one of them.
+  assert.ok(mean<5&&share<.04)
   // Reset one section only, then a blend mode, which is shown by CSS.
   const reset=name=>panel.getByRole('button',{name:'Đặt lại '+name}).click()
   await reset('cắt và lật')

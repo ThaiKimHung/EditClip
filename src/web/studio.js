@@ -19,6 +19,10 @@ function lock(value,cancel=false){
  $('notice').classList.toggle('run',value);if(value)v.pause()
 }
 function save(){return Projects.save(project)}
+// Older projects and presets keep fill as true or false.
+function setControls(opt){
+ for(const k of controls)if(k in opt)$(k)[$(k).type==='checkbox'?'checked':'value']=k==='fill'?Track.fill(opt[k]):opt[k]
+}
 function settings(){
  for(let k of controls)state.opt[k]=$(k).type==='checkbox'?$(k).checked:$(k).value
  state.opt.count=num('count',1,30);state.opt.min=num('min',0,100)
@@ -27,7 +31,7 @@ function settings(){
  }
  state.opt.rolls=project.assets.filter(m=>m.roll).map(({id,name,len,tags})=>({id,name,len,tags}))
  $('count').value=state.opt.count;$('min').value=state.opt.min
- $('face').disabled=!state.opt.fill||state.opt.ratio!=='9:16'
+ $('face').disabled=!Track.covers(state.opt.fill)||state.opt.ratio!=='9:16'
  $('speaker').disabled=$('face').disabled||!state.opt.face
  $('karaoke').disabled=!state.opt.subs
  $('go').textContent=state.opt.instant?'✦  Phân tích và tự xuất':'✦  Phân tích & chấm điểm'
@@ -86,7 +90,7 @@ function cards(){
  card.classList.toggle('current',i===current);list.append(card)
  });count()
 }
-function tracking(){return state.opt.face&&state.opt.fill&&state.opt.ratio==='9:16'}
+function tracking(){return state.opt.face&&Track.covers(state.opt.fill)&&state.opt.ratio==='9:16'}
 for(const mode of ['story','post','cut'])on(mode+'Tab',()=>{
  for(const x of ['story','post','cut']){
  $(x+'Pane').hidden=x!==mode
@@ -134,7 +138,7 @@ $('clipTitle').onchange=()=>{updateTitle();save()}
 function fit(){
  let [a,b]=state.opt.ratio.split(':').map(Number),s=$('screen')
  s.style.aspectRatio=a+'/'+b;s.style.width='min(100%, '+(36*a/b)+'vh)'
- v.style.objectFit=state.opt.fill?'cover':'contain'
+ v.style.objectFit=Track.covers(state.opt.fill)?'cover':'contain'
  const track=active()?.track
  $('tracking').textContent=tracking()?(track?.hits?'● Bám mặt · '+track.hits+' / '+track.offsets.length+' mẫu có mặt':track?'Không thấy mặt rõ · Căn giữa':'Căn giữa · Phân tích lại để xem đường bám mặt'):'Khung hình cố định'
  if(tracking()&&state.opt.speaker&&track?.rate===5)$('tracking').textContent+=' · Phân tích lại để bám người nói'
@@ -172,7 +176,7 @@ function tick(){
  const pts=!state.opt.speaker&&track.neutral?track.neutral:track.offsets,u=Math.min(pts.length-1,Math.max(0,(t-track.start)*track.rate)),k=Math.floor(u)
  pos=pts[k]+((pts[k+1]??pts[k])-pts[k])*(u-k)
  }
- Review.split(c);v.style.objectPosition=pos*100+'% 50%'
+ Track.behind($('blurBack'),v,state.opt);Review.split(c);v.style.objectPosition=pos*100+'% 50%'
  $('headlineText').textContent=state.opt.headline&&t<c.start+3?c.title:''
  Words.preview($('subtitle'),state.opt.subs?c.lines:[],t,state.opt.karaoke)
 }
@@ -246,7 +250,7 @@ on('shutdown',async()=>{
  clearInterval(heartbeat);lock(true);notice('Đã dừng web. Mở Mo-Web.cmd để khởi động lại.')
 })
 on('send',async()=>{
- project.clips.push(...cuts());Object.assign(project.opt,{ratio:state.opt.ratio,fill:state.opt.fill?'1':'',face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang})
+ project.clips.push(...cuts());Object.assign(project.opt,{ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang})
  if(await save())Projects.navigate(Projects.route('editor'))
 })
 on('reset',()=>Projects.show(true))
@@ -255,7 +259,7 @@ async function start(){
  lock(true)
  try{
  project=await Projects.load()||blank();state=project.studio??=blank().studio
- for(let k of controls)if(k in state.opt)$(k)[$(k).type==='checkbox'?'checked':'value']=state.opt[k]
+ setControls(state.opt)
  settings();sources();cards();show(0);results()
  const job=await api('status')
  lock(false)

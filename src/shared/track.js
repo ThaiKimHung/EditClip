@@ -132,6 +132,11 @@ function backdrop(canvas,video,f){
  ctx.filter='blur(3px)'
  paintPicture(ctx,video,f,{x:at.x+(at.w-w)/2,y:at.y+(at.h-h)/2,w,h},-6,-6,canvas.width+12,canvas.height+12)
 }
+// The blurred copy behind an unedited clip in AI Clips.
+function behind(canvas,video,opt){
+ canvas.hidden=fill(opt.fill)!=='blur'||video.readyState<2
+ if(!canvas.hidden)backdrop(canvas,video,framed(video,{},opt,null,0))
+}
 // Positions a preview <video> the way the export frames the clip. Percentages keep it right on resize.
 function show(video,c,opt,m,t,id){
  let shot=video.parentElement
@@ -169,5 +174,5 @@ function still(video,c,opt,m,t,resolution,id){
  paintPicture(ctx,video,f,at,at.dx*k,at.dy*k,at.dw*k,at.dh*k)
  return canvas
 }
-window.Track={...api,css,show,still}
+window.Track={...api,css,show,still,behind}
 })()

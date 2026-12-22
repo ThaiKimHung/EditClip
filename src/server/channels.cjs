@@ -24,7 +24,7 @@ const bool=oneOf(true,false),check=oneOf(true,false,'','1')
 // Only options that rank.cjs, engine.cjs, highlights.cjs, auto.js, effects.cjs or queue.cjs read. ratio is fixed by variant().
 const RULES={
  lang:oneOf('auto','vi','en','zh','ja','ko'),seconds:numberIn(5,180),focus:textUpTo(200),count:numberIn(1,30,true),min:numberIn(0,100),
- hd:check,resolution:v=>oneOf(720,1080,2160)(Number(v)),fps:v=>oneOf(30,60)(Number(v)),fill:check,fade:bool,face:bool,speaker:bool,
+ hd:check,resolution:v=>oneOf(720,1080,2160)(Number(v)),fps:v=>oneOf(30,60)(Number(v)),fill:oneOf(true,false,'','1','blur'),fade:bool,face:bool,speaker:bool,
  headline:bool,subs:bool,karaoke:oneOf('gold','mint','pink',''),silence:bool,pauseSec:numberIn(.25,4),fillers:bool,fillerList:textUpTo(300),
  zoom:bool,zoomPct:numberIn(4,30),roll:bool,rollSec:numberIn(.5,6),sfx:bool,sfxLevel:numberIn(0,35),tone:oneOf('chime','pop')
 }

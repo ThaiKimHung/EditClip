@@ -1,7 +1,7 @@
 'use strict'
 const $=id=>document.getElementById(id),v=$('v'),on=(id,fn)=>$(id).onclick=fn
 const blank=()=>({name:'Dự án mới',assets:[],clips:[],opt:{ratio:'16:9',fill:'',lang:'vi',music:'',level:.18}})
-let d=blank(),idx=0,historyStack=[],busy=false,drag=null,loaded=false,plan=null
+let d=blank(),idx=0,historyStack=EditHistory(),busy=false,drag=null,loaded=false,plan=null
 const cur=()=>d.clips[idx],asset=id=>d.assets.find(x=>x.id===id),len=c=>c.end-c.start
 // len is the length in the source; planOf gives the output timing, after speed and removed gaps.
 const planOf=c=>Auto.plan(c,c.auto||d.opt,d.clips.indexOf(c)),outlen=c=>planOf(c).length
@@ -13,7 +13,9 @@ async function api(path,data){
  return r.json()
 }
 function save(){return Projects.save(d)}
-function remember(){historyStack.push([structuredClone(d),idx]);if(historyStack.length>25)historyStack.shift()}
+function remember(tag){return historyStack.push(d,idx,tag)}
+function historyButtons(){$('undo').disabled=!historyStack.length;$('redo').disabled=!historyStack.redoLength}
+historyStack.listen(historyButtons)
 function refresh(){draw();save()}
 function btn(text,cls,fn){let b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;b.title=text;return b}
 function addClip(m){d.clips.push({id:m.id,start:0,end:m.len,title:'',volume:1,fx:'',lines:[]});idx=d.clips.length-1}
@@ -52,7 +54,7 @@ function draw(){
  $('track').append(b)
  })
  $('total').textContent=d.clips.length+' đoạn   •   '+fmt(d.clips.reduce((s,c)=>s+outlen(c),0))
- $('undo').disabled=!historyStack.length
+ historyButtons()
  select(idx);resize()
 }
 function select(i,play=false){
@@ -72,7 +74,7 @@ function select(i,play=false){
  for(let line of c.lines.filter(x=>x.e>c.start&&x.s<c.end)){
  let input=document.createElement('input');input.value=line.t;input.title=fmt(line.s)+' – '+fmt(line.e)
  input.onfocus=()=>{v.currentTime=Math.max(c.start,line.s)}
- input.onchange=()=>{remember();line.t=input.value;save();timing();tick();$('undo').disabled=false}
+ input.onchange=()=>{remember();line.t=input.value;save();timing();tick()}
  $('lines').append(input)
  }
  stylePreview();tick();if(play)v.play().catch(e=>status(e.message))
@@ -128,13 +130,13 @@ for(let k of ['title','fx','volume','start','end'])$(k).onchange=()=>{
  let c=cur(),val=['start','end','volume'].includes(k)?+$(k).value:$(k).value
  let a={...c,[k]:val}
  if(a.start<0||a.end>asset(c.id).len+.001||len(a)<.05){status('Kiểm tra lại mốc vào và ra');return select(idx)}
- remember();c[k]=val;if(['title','volume','fx'].includes(k)){stylePreview();tick();save();$('undo').disabled=false}else refresh()
+ remember();c[k]=val;if(['title','volume','fx'].includes(k)){stylePreview();tick();save()}else refresh()
 }
 // Sliders show the change while moving and record one undo step for the whole drag.
 function slider(id,set){
  let moving=false
  const apply=()=>{
-  if(!moving){remember();moving=true;$('undo').disabled=false}
+  if(!moving){remember();moving=true}
   set(cur(),+$(id).value);clipControls();stylePreview()
  }
  $(id).oninput=apply
@@ -166,7 +168,7 @@ on('still',()=>{
 for(let k of ['ratio','fill','bg','level','music','lang'])$(k).onchange=()=>{remember();d.opt[k]=$(k).value;refresh()}
 for(const k of ['keyword','seconds'])$(k).onchange=()=>{d.opt[k]=k==='seconds'?+$(k).value:$(k).value;save()}
 $('project').onchange=()=>{d.name=$('project').value;save()}
-on('undo',()=>{if(historyStack.length){[d,idx]=historyStack.pop();refresh()}})
+for(const way of ['undo','redo'])on(way,()=>{const step=!busy&&historyStack[way](d,idx);if(step){[d,idx]=step;refresh()}})
 on('del',()=>{remember();d.clips.splice(idx,1);refresh()})
 on('copy',()=>{remember();d.clips.splice(idx+1,0,structuredClone(cur()));idx++;refresh()})
 on('split',()=>{let t=v.currentTime,c=cur();if(t-c.start<.05||c.end-t<.05)return status('Đặt đầu phát bên trong đoạn cần tách')

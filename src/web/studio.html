@@ -97,7 +97,7 @@
 <label>Chủ đề ưu tiên <small>· Tùy chọn</small><input id="focus" maxlength="200" placeholder="Ví dụ: mẹo bán hàng, phản biện…"></label>
 <div class="pair"><label>Tối đa mỗi video<input type="number" id="count" value="5" min="1" max="30"></label><label>Chọn từ điểm<input type="number" id="min" value="55" min="0" max="100"></label></div>
 <div class="pair"><label>Khung hình<select id="ratio"><option>9:16</option><option>16:9</option><option>1:1</option></select></label><label>Độ phân giải<select id="hd"><option value="">HD · 720p</option><option value="1">Full HD · 1080p</option></select></label></div>
-<label class="check"><input type="checkbox" id="fill" checked>Lấp đầy khung hình</label>
+<label>Đặt hình vào khung<select id="fill"><option value="1">Lấp đầy khung hình</option><option value="blur">Giữ nguyên hình, nền mờ</option><option value="">Giữ nguyên hình, viền đen</option></select></label>
 <label class="check" id="faceRow"><input type="checkbox" id="face" checked>AI bám khuôn mặt khi cắt dọc 9:16</label>
 <label class="check"><input type="checkbox" id="speaker" checked>Ưu tiên người đang nói khi có nhiều mặt</label>
 <label class="check"><input type="checkbox" id="headline" checked>Hiện tiêu đề trong 3 giây đầu</label>
@@ -112,7 +112,7 @@
 <div class="row"><h2>Cảnh đề xuất</h2><span class="pill" id="num"></span><span class="spacer"></span><button id="all">Chọn hết</button><button id="none">Bỏ chọn</button><button id="threshold">Theo ngưỡng</button></div>
 <p>Điểm xếp hạng dựa trên nội dung và nhịp phim. Điểm cao không đảm bảo nhiều lượt xem.</p>
 <div class="grid result"><div id="cards"></div><section class="panel detail">
-<div id="wsPlayer"><div id="screen"><video id="preview" playsinline></video><canvas id="splitPreview" width="540" height="960" hidden></canvas><div id="headlineText"></div><div id="subtitle"></div></div>
+<div id="wsPlayer"><div id="screen"><canvas id="blurBack" aria-hidden="true" hidden></canvas><video id="preview" playsinline></video><canvas id="splitPreview" width="540" height="960" hidden></canvas><div id="headlineText"></div><div id="subtitle"></div></div>
 <div class="row playback"><button id="play">▶</button><input type="range" min="0" step=".01" value="0" id="seek"><small id="clock"></small></div></div>
 <small id="tracking"></small><div class="row editInfo"><small id="runtime"></small><span class="spacer"></span><button id="tryRender" class="link">▶ Xem bản dựng</button></div>
 <div class="row reviewTools"><button id="makeCover">Ảnh bìa</button><button id="podcastSplit">Chia đôi</button><small id="splitHint"></small></div><div id="modes" class="row"><button id="storyTab">Điểm nhấn</button><button id="postTab">Bài đăng</button><button id="cutTab">Chỉnh sửa</button></div>
@@ -127,5 +127,5 @@
 <div id="proposals"></div><b>Sửa lời thoại</b><div id="lines"></div></div></section></div>
 <div class="row actions"><b id="picked"></b><span class="spacer"></span><button id="send">Thêm vào trình dựng</button><button class="primary" id="export">Xuất hàng loạt ↗</button></div></section>
 <section id="done" class="panel" hidden><div class="row"><h2 id="doneTitle"></h2><span class="spacer"></span><a id="posts" class="outline" hidden>Tải nội dung đăng ↓</a><a id="zip" class="primary">Tải cả bộ ZIP ↓</a></div><div id="downloads"></div></section>
-</div></main><link rel="stylesheet" href="dubbing.css"><script src="projects.js"></script><script src="words.js"></script><script src="auto.js"></script><script src="studio.js"></script><script src="review.js"></script><script src="subtitles.js"></script><script src="dubbing.js"></script><script src="automation.js"></script><script src="batch.js"></script><script src="resources.js"></script><script src="workspace.js"></script></body></html>
+</div></main><link rel="stylesheet" href="dubbing.css"><script src="projects.js"></script><script src="words.js"></script><script src="track.js"></script><script src="auto.js"></script><script src="studio.js"></script><script src="review.js"></script><script src="subtitles.js"></script><script src="dubbing.js"></script><script src="automation.js"></script><script src="batch.js"></script><script src="resources.js"></script><script src="workspace.js"></script></body></html>
 
