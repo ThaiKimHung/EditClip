@@ -117,7 +117,15 @@
   if(!part)return
   const c=d.clips[part.index]
   const local=clamp(time-part.at,0,part.plan.length),t=Math.min(c.end-.001,Track.sourceAt(c,part.plan,local))
-  sync(base,c.id,t,c.volume,part.plan.speed)
+  // A removed part can be shorter than the drift that sync allows, so playback jumps over it here. A picture
+  // that is slightly ahead after the jump is not pulled back across the cut.
+  let at=t
+  if(playing&&part.plan.gaps.length&&!base.seeking&&base.getAttribute('src')==='file/'+c.id){
+   const skip=Track.gapEnd(c,part.plan,base.currentTime),shown=skip??base.currentTime
+   if(skip)base.currentTime=skip
+   if(Math.abs(part.plan.map(shown)-local)<=.14*Math.max(1,rate))at=shown
+  }
+  sync(base,c.id,at,c.volume,part.plan.speed)
   Track.show(base,c,d.opt,asset(c.id),t,'layerTone')
   const before=part.index>0&&Track.trans(d.clips[part.index-1])
   base.parentElement.style.opacity=before?Math.min(1,local/before.duration):1

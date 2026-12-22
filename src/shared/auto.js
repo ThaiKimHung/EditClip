@@ -3,6 +3,35 @@
 const words=typeof module!=='undefined'?require('./words.js'):window.Words
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,+x||0))
 const norm=t=>String(t||'').toLowerCase().normalize('NFC').replace(/[^\p{L}\d]+/gu,' ').trim()
+// How many cuts of its own a clip can hold.
+const MAX=500
+// The parts the user removed (c.removed), in source seconds: sorted, merged and limited. Project data is not trusted.
+function ranges(list,max=MAX){
+ const out=[]
+ if(!Array.isArray(list))return out
+ const valid=list.filter(r=>Array.isArray(r)&&Number.isFinite(r[0])&&Number.isFinite(r[1])&&r[1]>Math.max(0,r[0]))
+ for(const [a,b] of valid.map(r=>[Math.max(0,r[0]),r[1]]).sort((x,y)=>x[0]-y[0])){
+  const last=out.at(-1)
+  if(last&&a<=last[1]+.001)last[1]=Math.max(last[1],b)
+  else out.push([a,b])
+ }
+ return out.slice(0,max)
+}
+// Whether a word lasting from s to e is inside sorted ranges. Its start decides: a word's time runs on into the
+// pause after it, which may be cut without the word.
+function gone(list,s,e){
+ const t=s+Math.min(.12,(e-s)/2)
+ let lo=0,hi=list.length
+ while(lo<hi){const m=(lo+hi)>>1;if(list[m][0]<=t)lo=m+1;else hi=m}
+ return lo>0&&t<list[lo-1][1]
+}
+// A part of a clip keeps only the cuts inside it.
+function within(c){
+ if(!c.removed)return c
+ const {removed,...rest}=c
+ const own=ranges(removed).map(([a,b])=>[Math.max(a,c.start),Math.min(b,c.end)]).filter(([a,b])=>b-a>.001)
+ return own.length?{...rest,removed:own}:rest
+}
 function plan(c,opt,index=0){
  const start=Number(c.start),duration=c.end-start,n=Math.max(1,Math.round(duration*30))
  // Gaps are source frames. Every time returned below is output time, after the clip speed.
@@ -34,24 +63,46 @@ function plan(c,opt,index=0){
  i+=size-1;break
  }
  }}
- const gaps=[]
- for(const p of proposals.filter(x=>!x.skip).sort((x,y)=>x.a-y.a)){
- const prev=gaps.at(-1)
- if(prev&&p.a<=prev.b)prev.b=Math.max(p.b,prev.b)
- else gaps.push({a:p.a,b:p.b})
+ // The user's own cuts apply whatever the options say, may be as short as two frames and may reach either end.
+ const cuts=[],own=[]
+ for(const [s,e] of ranges(c.removed)){
+ // A cut that reaches an end of the clip takes the last frame with it, however the length was rounded.
+ const a=s<=start+.001?0:clamp(Math.ceil((s-start)*30-1e-6),0,n),b=e>=c.end-.001?n:clamp(Math.floor((e-start)*30+1e-6),0,n)
+ if(b-a>=2){cuts.push({a,b});own.push([s,e])}
  }
- if(n-gaps.reduce((s,g)=>s+g.b-g.a,0)<Math.min(n,8)){gaps.length=0;omit.clear();proposals.forEach(x=>x.skip=true)}
+ const merge=list=>{
+ const out=[]
+ for(const p of list.sort((x,y)=>x.a-y.a)){
+ const prev=out.at(-1)
+ if(prev&&p.a<=prev.b)prev.b=Math.max(p.b,prev.b)
+ else out.push({a:p.a,b:p.b})
+ }
+ return out
+ }
+ const nothing=list=>n-list.reduce((s,g)=>s+g.b-g.a,0)<Math.min(n,8)
+ let gaps=merge([...proposals.filter(x=>!x.skip),...cuts]),refused
+ // Automatic cuts give way. The user's cuts are never dropped silently: the plan says that it cannot be used.
+ if(nothing(gaps)){
+ omit.clear();proposals.forEach(x=>x.skip=true);gaps=merge(cuts)
+ if(cuts.length&&nothing(gaps))refused='Một đoạn đã bị cắt hết. Khôi phục bớt trong mục Lời thoại hoặc xóa đoạn đó.'
+ }
  // Seconds of kept source before time t.
+ const before=[0]
+ for(const g of gaps)before.push(before.at(-1)+g.b-g.a)
  const kept=t=>{
  const u=clamp((t-start)*30,0,n)
- return (u-gaps.reduce((s,g)=>s+clamp(u-g.a,0,g.b-g.a),0))/30
+ let lo=0,hi=gaps.length
+ while(lo<hi){const m=(lo+hi)>>1;if(gaps[m].a<u)lo=m+1;else hi=m}
+ if(!lo)return u/30
+ const g=gaps[lo-1]
+ return (u-(before[lo-1]+Math.min(u-g.a,g.b-g.a)))/30
  }
  const whole=kept(c.end)
  const length=speed===1?whole:Math.max(1,Math.round(whole*30/speed))/30
  const map=t=>Math.min(length,kept(t)/speed)
  const clean=[]
  for(const line of lines){
- const tokens=words.split(line).filter(w=>!omit.has(w.s)&&kept(w.e)-kept(w.s)>.01)
+ const tokens=words.split(line).filter(w=>!omit.has(w.s)&&kept(w.e)-kept(w.s)>.01&&!(own.length&&gone(own,w.s,w.e)))
  if(!tokens.length)continue
  clean.push({s:map(tokens[0].s),e:map(tokens.at(-1).e),times:tokens.map(w=>map(w.s)),t:tokens.map(w=>w.word).join(' ')})
  }
@@ -98,11 +149,11 @@ function plan(c,opt,index=0){
  if(opt.sfx&&length>1){
  for(const at of [peak,...rolls.map(r=>r.s)].sort((a,b)=>a-b))if(!sounds.length||at-sounds.at(-1)>.55)sounds.push(at)
  }
- return {proposals,gaps,speed,length,clean,rolls,zoom,zoomAt,sounds,map}
+ return {proposals,gaps,speed,length,clean,rolls,zoom,zoomAt,sounds,map,...(cuts.length&&{manual:true,frames:n}),...(refused&&{refused})}
 }
 function clip(c,opt,name){
  return {...c,source:name,caption:c.title,transcript:c.lines,volume:1,fx:'',title:opt.headline?c.title:'',headlineSeconds:3,karaoke:opt.karaoke,lines:opt.subs?c.lines:[],auto:{...opt,rolls:opt.rolls||[]}}
 }
-const api={plan,clip}
+const api={plan,clip,ranges,gone,within,MAX}
 if(typeof module!=='undefined')module.exports=api;else window.Auto=api
 })()

@@ -101,7 +101,7 @@
 
  // ---- List ----
  // Shows the change at once. The lines of the selected clip also decide which words are cut away.
- function changed(){save();timing();tick()}
+ function changed(){save();timing();tick();window.Transcript?.draw()}
  function list(focus){
   const c=cur(),box=$('lines')
   box.replaceChildren()

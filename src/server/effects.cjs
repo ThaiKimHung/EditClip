@@ -38,6 +38,7 @@ function chime(dir,plan,opts){
 }
 function prepare(c,opt,i){
  const opts=c.auto||opt,plan=Auto.plan(c,opts,i)
+ if(plan.refused)throw Error(plan.refused)
  return {opts,plan,captionClip:{...c,start:0,end:plan.length,lines:c.lines?.length?plan.clean:[]}}
 }
 // Framing and colour of one clip. follow is the face tracking crop, which replaces manual framing.
@@ -72,19 +73,35 @@ function picture(c,opt,m,w,h,follow){
 function zoomFilter(plan,w,h,from=0){
  return "zoompan=z='1+"+plan.zoom+"*max(0,1-abs(on/30"+(from?'+'+from:'')+"-"+plan.zoomAt+")/0.85)':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s="+w+'x'+h+':fps=30'
 }
+// Balanced, so that hundreds of cuts do not nest deeply in the expression parser.
+const sum=terms=>terms.length>1?'('+sum(terms.slice(0,terms.length>>1))+'+'+sum(terms.slice(terms.length>>1))+')':terms[0]
+// A 5 ms ramp on each side of every joint of the user's cuts hides the click. Sound is still in source time here,
+// one 1600 sample chunk per source frame, so no length changes.
+function joints(plan){
+ const ramp=(chunks,gain)=>chunks.length?",aeval=exprs='val(0)*"+gain+"|val(1)*"+gain+"':c=same:enable='"+sum(chunks.map(k=>'eq(n,'+k+')'))+"'":''
+ return ramp(plan.gaps.filter(g=>g.a>0).map(g=>g.a-1),'min(1,(1599-mod(n,1600))/240)')+
+  ramp(plan.gaps.filter(g=>g.b<plan.frames).map(g=>g.b),'min(1,mod(n,1600)/240)')+
+  // After a cut that ends the clip, what the source holds past the planned frames is silenced.
+  (plan.gaps.at(-1).b===plan.frames?",volume=0:enable='gte(n,"+plan.frames+")'":'')
+}
 // seconds: length on the output timeline. early: vf already applied the speed. into: transition from the
 // previous clip ({file,type,duration}). dipIn/dipOut: 10 ms sound ramps that hide the click at a transition.
 function graph({plan,opts},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut}={}){
  const inputs=[],filters=[],a=m.a?'0:a:0':'1:a:0'
  let input=m.a?1:2
- const skip=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')').join('+')
+ const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
+ const skip=plan.manual?sum(terms):terms.join('+')
+ // A cut of the user's that ends the clip also takes the picture the source holds past the planned frames. Sound
+ // must keep coming there (muted above): it is padded without end, and FFmpeg stops on output past -t only.
+ const end=plan.gaps.at(-1)
+ const vskip=plan.manual&&end.b===plan.frames?skip+'+gte(n,'+plan.frames+')':skip
  const speed=plan.speed
  // A 1/30 time base would truncate retimed stamps, so it is refined first.
  const fine=speed===1?'':',settb=AVTB'
- let cut=skip?",select='not("+skip+")'"+fine+",setpts=N/("+30*speed+"*TB)":''
+ let cut=skip?",select='not("+vskip+")'"+fine+",setpts=N/("+30*speed+"*TB)":''
  if(!cut&&speed!==1&&!early)cut=fine+',setpts=(PTS-STARTPTS)/'+speed
  if(speed!==1&&!early)cut+=',fps='+(plan.zoom?30:fps)
- const acut=skip?",asetnsamples=n=1600:p=1,aselect='not("+skip+")',asetpts=N/SR/TB":''
+ const acut=skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":''
  const zoom=plan.zoom?','+zoomFilter(plan,w,h):''
  filters.push('[0:v:0]'+vf+cut+zoom+'[v0]')
  filters.push('['+a+']aresample=48000,aformat=channel_layouts=stereo,volume='+volume+',apad'+acut+(speed===1?'':',rubberband=tempo='+speed+':transients=smooth:window=short')+'[voice]')

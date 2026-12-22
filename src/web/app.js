@@ -56,6 +56,7 @@ function draw(){
  $('total').textContent=d.clips.length+' đoạn   •   '+fmt(d.clips.reduce((s,c)=>s+outlen(c),0))
  historyButtons()
  select(idx);resize()
+ window.Transcript?.draw()
 }
 function select(i,play=false){
  v.pause();idx=i;const c=cur()
@@ -71,6 +72,7 @@ function select(i,play=false){
  for(let k of ['start','end','title','volume','fx'])$(k).value=typeof c[k]==='number'?+c[k].toFixed(3):c[k]
  if(v.getAttribute('src')!=='file/'+c.id)v.src='file/'+c.id
  v.currentTime=c.start;timing();clipControls()
+ if(c.removed)v.currentTime=Track.sourceAt(c,plan,0)
  stylePreview();tick();if(play)v.play().catch(e=>status(e.message))
 }
 function timing(){
@@ -101,6 +103,7 @@ function stylePreview(){
 function tick(){
  const c=cur();if(!c||!plan)return
  let t=v.currentTime
+ window.Transcript?.tick(idx,t)
  // Playback jumps over removed gaps, as the export does.
  const skip=!v.paused&&Track.gapEnd(c,plan,t)
  if(skip){if(skip>=c.end-.012)next();else v.currentTime=skip;return}
@@ -117,11 +120,12 @@ v.onended=next;v.onloadeddata=()=>tick();v.onseeked=()=>{tick();syncMusic()};v.o
 v.onerror=()=>{if(cur())status('Không xem trước được định dạng này. Hãy thử MP4 H.264.')}
 function loop(){if(!v.paused)tick();requestAnimationFrame(loop)}loop()
 $('seek').oninput=()=>{if(cur())v.currentTime=Track.sourceAt(cur(),plan,+$('seek').value)}
-on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=cur().end-.03)v.currentTime=cur().start;v.play().catch(e=>status(e.message))})
+on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=cur().end-.03||cur().removed&&plan.map(v.currentTime)>=plan.length-.02)v.currentTime=Track.sourceAt(cur(),plan,0);v.play().catch(e=>status(e.message))})
 for(let k of ['title','fx','volume','start','end'])$(k).onchange=()=>{
  let c=cur(),val=['start','end','volume'].includes(k)?+$(k).value:$(k).value
  let a={...c,[k]:val}
  if(a.start<0||a.end>asset(c.id).len+.001||len(a)<.05){status('Kiểm tra lại mốc vào và ra');return select(idx)}
+ if(a.removed&&Auto.plan(a,a.auto||d.opt).refused){status('Giữa hai mốc này chỉ còn phần đã cắt. Khôi phục trong mục Lời thoại trước.');return select(idx)}
  remember();c[k]=val;if(['title','volume','fx'].includes(k)){stylePreview();tick();save()}else refresh()
 }
 // Sliders show the change while moving and record one undo step for the whole drag.
@@ -164,8 +168,13 @@ for(const way of ['undo','redo'])on(way,()=>{const step=!busy&&historyStack[way]
 on('del',()=>{remember();d.clips.splice(idx,1);refresh()})
 on('copy',()=>{remember();d.clips.splice(idx+1,0,structuredClone(cur()));idx++;refresh()})
 on('split',()=>{let t=v.currentTime,c=cur();if(t-c.start<.05||c.end-t<.05)return status('Đặt đầu phát bên trong đoạn cần tách')
+ const [first,second]=[{...c,end:t},{...c,start:t}].map(Auto.within)
+ if(c.removed&&[first,second].some(x=>Auto.plan(x,x.auto||d.opt).refused))return status('Một nửa chỉ còn phần đã cắt. Chọn chỗ tách khác.')
  // The transition stays with the half that still ends at the old cut.
- remember();d.clips.splice(idx+1,0,{...structuredClone(c),start:t});c.end=t;delete c.trans;idx++;refresh()})
+ remember();d.clips.splice(idx+1,0,structuredClone(second));c.end=t;delete c.trans
+ if(first.removed)c.removed=first.removed
+ else delete c.removed
+ idx++;refresh()})
 on('clear',()=>Projects.show(true))
 on('add',()=>$('files').click())
 $('files').onchange=e=>{ingest([...e.target.files]);e.target.value=''}
@@ -254,9 +263,9 @@ async function run(mode){
  }
  }catch(e){status(e.message)}finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false)}
 }
-function replaceCuts(cuts){if(!cuts.length)return status('Không tìm thấy câu phù hợp. Kiểm tra phụ đề và từ khóa.');remember();d.clips=cuts;idx=0;refresh();status('Đã tạo '+cuts.length+' đoạn • Có thể hoàn tác bằng ↶')}
+function replaceCuts(cuts){cuts=cuts.filter(c=>!c.removed||!Auto.plan(c,c.auto||d.opt).refused);if(!cuts.length)return status('Không tìm thấy câu phù hợp. Kiểm tra phụ đề và từ khóa.');remember();d.clips=cuts;idx=0;refresh();status('Đã tạo '+cuts.length+' đoạn • Có thể hoàn tác bằng ↶')}
 // Only the part that still ends at the old cut keeps its transition.
-function portion(c,start,end){const {trans,...rest}=c;return {...rest,...(trans&&end>c.end-.05?{trans}:{}),start,end,lines:structuredClone(c.lines.filter(x=>x.s<end&&x.e>start))}}
+function portion(c,start,end){const {trans,...rest}=c;return Auto.within({...rest,...(trans&&end>c.end-.05?{trans}:{}),start,end,lines:structuredClone(c.lines.filter(x=>x.s<end&&x.e>start))})}
 on('extract',()=>{let q=$('keyword').value.trim().toLocaleLowerCase();if(!q)return status('Nhập từ khóa trước')
  replaceCuts(d.clips.flatMap(c=>c.lines.filter(x=>x.t.toLocaleLowerCase().includes(q)).map(x=>portion(c,Math.max(c.start,x.s-.15),Math.min(c.end,x.e+.15))).filter(x=>len(x)>.05)))})
 on('divide',()=>{let n=+$('seconds').value;if(n<1||!isFinite(n))return status('Thời lượng tối thiểu là 1 giây')
