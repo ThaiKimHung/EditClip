@@ -1,10 +1,12 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path')
 const {num}=require('../shared/motion.js')
+const exporter=require('./export.cjs')
 const text=require('./layers/text.cjs'),visual=require('./layers/visual.cjs'),sound=require('./layers/sound.cjs')
 // Draws the layers over base.mp4. Each kind of layer is built by its own module in layers/.
-module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,probe}){
- const args=['-i','base.mp4'],graph=[],tracks=[]
+// With audio layers only, base.mp4 already has the final picture and it is copied.
+module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,probe,choice=exporter.profile()}){
+ const args=['-i','base.mp4'],graph=[],tracks=[],picture=layers.some(l=>l.kind!=='audio')
  let input=1,video='[0:v]'
  j.status='Ghép các lớp hình, chữ và âm thanh'
  for(const [i,l] of layers.entries()){
@@ -29,13 +31,10 @@ module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,pro
   }
   video=visual.place({l,i,src,video,at,d,w,h,fps,graph})
  }
- graph.push(video+'fps='+fps+'[outv]')
+ if(picture)graph.push(video+'fps='+fps+'[outv]')
  graph.push(...sound.mix(tracks))
  fs.writeFileSync(path.join(dir,'layers.txt'),graph.join(';\n'))
- const encode=codec=>ff([...args,'-/filter_complex','layers.txt','-map','[outv]','-map','[outa]','-t',String(total),...codec,'-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-movflags','+faststart','done.mp4'],dir,j)
- if(j.gpu!==false){
-  try{return await encode(['-c:v','h264_nvenc','-preset','p4','-cq','19','-b:v','0'])}
-  catch(error){if(j.cancel)throw error;j.gpu=false}
- }
- await encode(['-c:v','libx264','-preset','veryfast','-crf','19'])
+ const encode=codec=>ff([...args,'-/filter_complex','layers.txt','-map',picture?'[outv]':'0:v','-map','[outa]','-t',String(total),...codec,...(picture?['-pix_fmt','yuv420p']:[]),'-c:a','aac','-b:a','160k','-movflags','+faststart','done.mp4'],dir,j)
+ if(!picture)return encode(['-c:v','copy',...choice.tag])
+ await exporter.encode({ff,dir,j,w,h},choice,encode)
 }

@@ -58,11 +58,11 @@
   $('mlAdd').disabled=!list.value
   inspector.draw();timeline.draw();paint()
  }
- function sync(node,id,t,volume){
+ function sync(node,id,t,volume,rate=1){
   const src='file/'+id
   if(node.getAttribute('src')!==src)node.src=src
   node.volume=clamp(volume??1,0,1)
-  if(Math.abs(node.currentTime-t)>(playing?.14:.005)&&(!playing||!node.seeking))node.currentTime=t
+  if(Math.abs(node.currentTime-t)>(playing?.14*Math.max(1,rate):.005)&&(!playing||!node.seeking))node.currentTime=t
   if(playing&&node.paused)node.play().catch(()=>{})
   if(!playing&&!node.paused)node.pause()
  }
@@ -70,14 +70,14 @@
   const part=clips.find(c=>time<c.at+len(c))||clips.at(-1)
   if(!part)return
   const c=d.clips[part.index]
-  let local=time-part.at
-  for(const gap of part.gaps)if(local>=gap.a/30)local+=(gap.b-gap.a)/30
-  const t=Math.min(c.end-.001,c.start+local)
-  sync(base,c.id,t,c.volume)
-  base.style.objectFit=d.opt.fill?'cover':'contain'
-  base.style.filter=({mono:'grayscale(1)',warm:'sepia(.22)',bold:'saturate(1.35) contrast(1.1)'})[c.fx]||'none'
+  const local=clamp(time-part.at,0,part.plan.length),t=Math.min(c.end-.001,Track.sourceAt(c,part.plan,local))
+  base.defaultPlaybackRate=base.playbackRate=part.plan.speed
+  sync(base,c.id,t,c.volume,part.plan.speed)
+  Track.show(base,c,d.opt,asset(c.id),t,'layerTone')
+  const before=part.index>0&&Track.trans(d.clips[part.index-1])
+  base.parentElement.style.opacity=before?Math.min(1,local/before.duration):1
   $('mlTitle').textContent=local<(c.headlineSeconds||Infinity)?c.title||'':''
-  Words.preview($('mlCaption'),c.lines||[],t,c.karaoke)
+  Words.preview($('mlCaption'),c.lines?.length?part.plan.clean:[],local,c.karaoke)
   if(asset(d.opt.music))sync(music,d.opt.music,time%asset(d.opt.music).len,d.opt.level)
   else music.pause()
   $('mlSeek').value=time
@@ -104,13 +104,15 @@
  function setup(){
   duration=0
   clips=d.clips.map((c,index)=>{
-   const plan=Auto.plan(c,c.auto||{}),at=duration
+   const plan=Auto.plan(c,c.auto||d.opt,index),at=duration
    duration+=plan.length
-   return {id:c.id,at,index,start:c.start,end:c.start+plan.length,gaps:plan.gaps}
+   // start and end span the clip's output length, which is what the timeline measures.
+   return {id:c.id,at,index,start:c.start,end:c.start+plan.length,plan}
   })
   $('mlSeek').max=duration
   time=Math.min(time,duration)
   if(!active())selected=layers().at(-1)?.uid||null
+  base.onloadeddata=base.onseeked=()=>{if(win.open)paint()}
   redraw();resizeStage()
  }
  on('multi',()=>{
@@ -185,7 +187,7 @@
  win.ondragover=e=>{e.preventDefault();e.stopPropagation()}
  win.ondrop=e=>{e.preventDefault();e.stopPropagation();importFiles([...e.dataTransfer.files])}
  for(const id of ['mlResolution','mlFps'])$(id).onchange=()=>{
-  d.output={resolution:+$('mlResolution').value,fps:+$('mlFps').value};save()
+  d.output={...Track.output(d.output),resolution:+$('mlResolution').value,fps:+$('mlFps').value};save()
  }
  async function runLayers(mode){
   if(busy)return
@@ -195,7 +197,8 @@
   lockLayer(true,true)
   try{
    if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
-   const opt={...d.opt,layers:layers(),multitrack:true,resolution:+$('mlResolution').value,fps:+$('mlFps').value}
+   // Batch export renders each clip alone. A draft preview stays small whatever the export size is.
+   const opt={...d.opt,...Track.output(d.output),...(mode==='batch'?{}:{layers:layers(),multitrack:true}),draft:mode==='preview'}
    await api('run',mode==='cutout'?{mode,id:l.id,offset:l.offset,length:l.duration*l.speed}:{mode,clips:d.clips,opt})
    while(true){
     const r=await api('status')
@@ -207,7 +210,7 @@
      }else if(mode==='cutout'){
       const m={...r.result,enabled:false,name:'Tách nền · '+asset(l.id).name}
       change(()=>{d.assets.push(m);l.id=m.id;l.offset=0;l.alpha=true})
-     }else message('Đã xuất vào Renders • '+r.result[0])
+     }else message('Đã xuất '+r.result.length+' tệp vào Renders • '+r.result[0])
      break
     }
     message(r.status||'Đang xử lý…')
@@ -216,7 +219,7 @@
   }catch(e){message(e.message)}finally{lockLayer(false);window.resourceProgress?.()}
  }
  on('mlCancel',()=>api('cancel',{}))
- on('mlPreview',()=>runLayers('preview'));on('mlExport',()=>runLayers('merge'));on('mlCut',()=>runLayers('cutout'))
+ on('mlPreview',()=>runLayers('preview'));on('mlExport',()=>{play(false);openExport(runLayers)});on('mlCut',()=>runLayers('cutout'))
  result.querySelector('button').onclick=()=>result.close()
  result.onclose=()=>{player.pause();player.removeAttribute('src');player.load()}
 })()

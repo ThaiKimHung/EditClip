@@ -5,6 +5,8 @@ const clamp=(x,min,max)=>Math.min(max,Math.max(min,+x||0))
 const norm=t=>String(t||'').toLowerCase().normalize('NFC').replace(/[^\p{L}\d]+/gu,' ').trim()
 function plan(c,opt,index=0){
  const start=Number(c.start),duration=c.end-start,n=Math.max(1,Math.round(duration*30))
+ // Gaps are source frames. Every time returned below is output time, after the clip speed.
+ const speed=clamp(Number(c.speed)||1,.25,4)
  const lines=c.lines?.length?c.lines:c.transcript||[],proposals=[]
  function add(s,e,label){
  const a=clamp(Math.ceil((s-start)*30),0,n),b=clamp(Math.floor((e-start)*30),0,n)
@@ -39,17 +41,20 @@ function plan(c,opt,index=0){
  else gaps.push({a:p.a,b:p.b})
  }
  if(n-gaps.reduce((s,g)=>s+g.b-g.a,0)<Math.min(n,8)){gaps.length=0;omit.clear();proposals.forEach(x=>x.skip=true)}
- const map=t=>{
+ // Seconds of kept source before time t.
+ const kept=t=>{
  const u=clamp((t-start)*30,0,n)
  return (u-gaps.reduce((s,g)=>s+clamp(u-g.a,0,g.b-g.a),0))/30
  }
+ const whole=kept(c.end)
+ const length=speed===1?whole:Math.max(1,Math.round(whole*30/speed))/30
+ const map=t=>Math.min(length,kept(t)/speed)
  const clean=[]
  for(const line of lines){
- const tokens=words.split(line).filter(w=>!omit.has(w.s)&&map(w.e)-map(w.s)>.01)
+ const tokens=words.split(line).filter(w=>!omit.has(w.s)&&kept(w.e)-kept(w.s)>.01)
  if(!tokens.length)continue
  clean.push({s:map(tokens[0].s),e:map(tokens.at(-1).e),times:tokens.map(w=>map(w.s)),t:tokens.map(w=>w.word).join(' ')})
  }
- const length=map(c.end)
  const peak=clamp(map(c.story?.peak?.s>=start&&c.story?.peak?.s<c.end?c.story.peak.s:start+duration*.65),.1,Math.max(.1,length-.18))
  const rolls=[]
  const pool=(opt.rolls||[]).filter(m=>m.id!==c.id&&m.len>.3)
@@ -93,7 +98,7 @@ function plan(c,opt,index=0){
  if(opt.sfx&&length>1){
  for(const at of [peak,...rolls.map(r=>r.s)].sort((a,b)=>a-b))if(!sounds.length||at-sounds.at(-1)>.55)sounds.push(at)
  }
- return {proposals,gaps,length,clean,rolls,zoom,zoomAt,sounds,map}
+ return {proposals,gaps,speed,length,clean,rolls,zoom,zoomAt,sounds,map}
 }
 function clip(c,opt,name){
  return {...c,source:name,caption:c.title,transcript:c.lines,volume:1,fx:'',title:opt.headline?c.title:'',headlineSeconds:3,karaoke:opt.karaoke,lines:opt.subs?c.lines:[],auto:{...opt,rolls:opt.rolls||[]}}
