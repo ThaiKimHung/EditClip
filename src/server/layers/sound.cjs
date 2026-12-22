@@ -1,15 +1,91 @@
 'use strict'
 const {num}=require('../../shared/motion.js')
+const Sound=require('../../shared/sound.js')
 function tempo(speed){
  return speed<.5?'atempo=0.5,atempo='+speed*2:speed>2?'atempo=2,atempo='+speed/2:'atempo='+speed
 }
+const voices={
+ deep:'rubberband=pitch=0.78',
+ high:'rubberband=pitch=1.35',
+ robot:"afftfilt=real='hypot(re,im)*sin(0)':imag='hypot(re,im)*cos(0)':win_size=512:overlap=0.75,volume=5",
+ phone:'highpass=f=300,highpass=f=300,lowpass=f=3400,lowpass=f=3400,volume=1.8',
+ echo:'aecho=0.8:0.8:250:0.35,volume=1.4',
+ hall:'aecho=0.8:0.7:43|71|113|167:0.45|0.35|0.28|0.2,volume=1.4'
+}
+// afftdn delays its output by this many samples at 48 kHz.
+const lag=1200
+function denoise(amount){
+ return 'highpass=f=80,apad=pad_len='+lag+',afftdn=nr='+num(6+30*amount,6,36)+':nf='+num(-40+15*amount,-40,-25)+',atrim=start_sample='+lag+',asetpts=PTS-STARTPTS'
+}
+const enhance='highpass=f=80,equalizer=f=250:t=q:w=1:g=-2,equalizer=f=3000:t=q:w=1:g=3,acompressor=threshold=0.1:ratio=3:attack=10:release=150:makeup=1.3,speechnorm=e=2:r=0.0005:p=0.7'
+// Balanced so that many points do not nest deeply in the expression parser.
+const sum=terms=>terms.length>1?'('+sum(terms.slice(0,terms.length>>1))+'+'+sum(terms.slice(terms.length>>1))+')':terms[0]
+function curve(points){
+ const n=x=>x.toFixed(6)
+ return sum(points.map((p,i)=>{
+  if(!i)return n(p.v)
+  const a=points[i-1],length=p.t-a.t
+  return '('+n(p.v-a.v)+')*'+(length>1e-6?'clip((t-('+n(a.t)+'))/'+n(length)+',0,1)':'gte(t,('+n(a.t)+'))')
+ }))
+}
 // Filters for the sound of one layer, placed at its position on the 48 kHz output timeline.
 function layer({l,at,d,speed}){
- return 'asetpts=PTS-STARTPTS,'+(l.reverse?'areverse,':'')+tempo(speed)+',aresample=48000,atrim=duration='+d+',volume='+num(l.volume,0,2,1)+',adelay='+Math.round(at*48000)+'S:all=1'
+ const points=Sound.points({...l,speed,offset:num(l.offset,0,1e7,0)},d),[fadeIn,fadeOut]=Sound.fades(l,d).map(x=>num(x,0,10,0))
+ const noise=num(l.denoise,0,1,0),clear=l.enhance===true,pan=num(l.pan,-1,1,0)
+ const voice=Object.hasOwn(voices,l.voice)?voices[l.voice]:''
+ const pitched=l.keepPitch===false&&speed!==1
+ const effects=[noise&&denoise(noise),clear&&enhance,voice].filter(Boolean)
+ const changed=effects.length||points.length||fadeIn||fadeOut||pan||pitched
+ const chain=['asetpts=PTS-STARTPTS']
+ if(l.reverse)chain.push('areverse')
+ chain.push(pitched?'aresample=48000,asetrate='+Math.round(48000*speed):tempo(speed),'aresample=48000')
+ // Float samples, so that nothing clips before the limiter of the mix.
+ if(changed)chain.push('aformat=sample_fmts=fltp:channel_layouts=stereo')
+ chain.push('atrim=duration='+d)
+ // Echo tails and filter latency must not change the length of the layer.
+ if(effects.length)chain.push(...effects,'apad=whole_dur='+d,'atrim=duration='+d,'asetpts=N/SR/TB')
+ if(points.length)chain.push('asetpts=N/SR/TB','asetnsamples=n=480:p=0',"volume=eval=frame:volume='"+curve(points)+"'")
+ else chain.push('volume='+num(l.volume,0,2,1))
+ if(fadeIn)chain.push('afade=t=in:st=0:d='+fadeIn)
+ if(fadeOut)chain.push('afade=t=out:st='+num(d-fadeOut,0,d)+':d='+fadeOut)
+ if(pan)chain.push('pan=stereo|c0='+num(Math.min(1,1-pan),0,1)+'*c0|c1='+num(Math.min(1,1+pan),0,1)+'*c1')
+ chain.push('adelay='+Math.round(at*48000)+'S:all=1')
+ return chain.join(',')
+}
+// Lowers a sound while the key has speech. `amount` blends between untouched (0) and fully ducked (1).
+const ducker=amount=>'sidechaincompress=threshold=0.012:ratio=20:attack=20:release=400:mix='+amount
+const speechBand='highpass=f=150,lowpass=f=4000,aformat=sample_rates=48000:channel_layouts=stereo'
+const ducking=l=>l.kind==='audio'?num(l.duck,0,1,0):0
+// Layers whose base video carries the original sound, without music, as its second audio stream.
+const separateKey=new WeakSet()
+// FFmpeg arguments that add the background music (input 1) to the joined main track (input 0).
+function music(file,opt,total){
+ const level=Math.max(0,Math.min(1,Number(opt.level)||0))
+ const fade=num(Math.min(num(opt.musicFade,0,10,0),total/2),0,10,0),duck=num(opt.duck,0,1,0)
+ const fades=fade?',afade=t=in:d='+fade+',afade=t=out:st='+num(total-fade,0,total)+':d='+fade:''
+ const graph=duck
+  ?'[0:a]asplit=2[o][k];[k]'+speechBand+'[key];[1:a]volume='+level+fades+',aformat=sample_rates=48000:channel_layouts=stereo[m];[m][key]'+ducker(duck)+'[d];[o][d]amix=inputs=2:duration=first:normalize=0[a]'
+  :'[1:a]volume='+level+fades+'[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]'
+ const keyed=(Array.isArray(opt.layers)?opt.layers:[]).filter(l=>!l.hidden&&ducking(l)&&l.at<total&&l.duration>0)
+ for(const l of keyed)separateKey.add(l)
+ return ['-stream_loop','-1','-i',file,'-filter_complex',graph,'-map','0:v','-map','[a]',...(keyed.length?['-map','0:a']:[]),'-c:a','aac']
 }
 // Joins the original sound '[0:a]' with the layers ([{l,label}]) into [outa]. Returns graph lines.
 function mix(tracks){
- const labels=['[0:a]',...tracks.map(x=>x.label)]
- return [labels.join('')+(tracks.length?'amix=inputs='+labels.length+':duration=first:normalize=0,alimiter=limit=.97:latency=1':'anull')+'[outa]']
+ const lines=[],ducked=tracks.filter(x=>ducking(x.l))
+ let main='[0:a]',labels=tracks.map(x=>x.label)
+ if(ducked.length){
+  let key='[0:a:1]'
+  if(!ducked.some(x=>separateKey.has(x.l))){lines.push('[0:a]asplit=2[main][original]');main='[main]';key='[original]'}
+  lines.push(key+speechBand+',asplit='+ducked.length+ducked.map((x,i)=>'[key'+i+']').join(''))
+  ducked.forEach((x,i)=>{
+   const at=tracks.indexOf(x)
+   lines.push(x.label+'[key'+i+']'+ducker(ducking(x.l))+'[duck'+i+']')
+   labels[at]='[duck'+i+']'
+  })
+ }
+ const inputs=[main,...labels]
+ lines.push(inputs.join('')+(tracks.length?'amix=inputs='+inputs.length+':duration=first:normalize=0,alimiter=limit=.97:latency=1':'anull')+'[outa]')
+ return lines
 }
-module.exports={layer,mix,tempo}
+module.exports={layer,mix,music,tempo}

@@ -174,11 +174,19 @@ const bg=new Audio()
 bg.loop=true
 v.addEventListener('pause',()=>bg.pause())
 function syncMusic(){
+ cancelAnimationFrame(bg.frame)
  if(!d.opt.music||v.paused||!cur()){bg.pause();return}
  let m=asset(d.opt.music);if(!m)return
  if(bg.getAttribute('src')!=='file/'+m.id)bg.src='file/'+m.id
- bg.volume=+d.opt.level
- bg.currentTime=(d.clips.slice(0,idx).reduce((s,c)=>s+len(c),0)+Math.max(0,v.currentTime-cur().start))%m.len
+ const sum=list=>list.reduce((s,c)=>s+len(c),0),before=sum(d.clips.slice(0,idx)),total=sum(d.clips)
+ const time=()=>before+Math.max(0,v.currentTime-cur().start)
+ bg.currentTime=time()%m.len
+ // A fading music needs its volume updated while it plays.
+ const volume=()=>{
+  bg.volume=window.Sound?Sound.musicGain(d.opt,time(),total):+d.opt.level
+  if(d.opt.musicFade&&!v.paused&&cur())bg.frame=requestAnimationFrame(volume)
+ }
+ volume()
  bg.play().catch(()=>{})
 }
 on('best',()=>{
