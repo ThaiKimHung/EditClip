@@ -1,6 +1,6 @@
 const effects=require('./effects.cjs')
 const platform=require('./platform.cjs')
-const Words=require('../shared/words.js'),Track=require('../shared/track.js')
+const Words=require('../shared/words.js'),Track=require('../shared/track.js'),CaptionStyle=require('../shared/captionstyle.js')
 const exporter=require('./export.cjs')
 const fs=require('node:fs'),os=require('node:os'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID:uid}=require('node:crypto')
 const root=p.resolve(__dirname,'../..'), bin=p.join(root,'bin'), home=process.env.LUMACUT_TEST_HOME||root,data=p.join(home,'Media'),out=p.join(home,'Renders')
@@ -52,19 +52,35 @@ async function speech(id,lang,dir,j){
  fs.writeFileSync(cache+'.new',JSON.stringify(lines));fs.renameSync(cache+'.new',cache);return lines
 }
 function stamp(x){let n=Math.round(x*100);return Math.floor(n/360000)+':'+String(Math.floor(n/6000)%60).padStart(2,'0')+':'+String(Math.floor(n/100)%60).padStart(2,'0')+'.'+String(n%100).padStart(2,'0')}
-function captions(c,w,h){
+// opt.captions and opt.titles replace the original look of the captions and headline. fonts collects the font
+// files those need.
+function captions(c,w,h,opt={},fonts=[]){
+ const look=CaptionStyle.from(opt),title=CaptionStyle.titles(opt.titles)
  let size=Math.round(Math.min(w,h)*.052)
  let ass='[Script Info]\nScriptType: v4.00+\nPlayResX: '+w+'\nPlayResY: '+h+'\nWrapStyle: 0\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
  for(let [name,align] of [['Sub',2],['Title',8]])ass+='Style: '+name+',Arial,'+(align===8?Math.round(size*1.3):size)+',&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,2,1,'+align+',28,28,'+Math.round(.08*h)+',1\n'
+ const own=look||title?CaptionStyle.ass(c,w,h,look,title):null
+ if(own){
+ ass=ass.replace('WrapStyle: 0\n','WrapStyle: 0\nScaledBorderAndShadow: yes\n')+own.styles
+ // The original parts are bold Arial, which has to sit next to the chosen faces.
+ fonts.push(...own.faces,...(look&&title?[]:[{font:'arial',bold:true}]))
+ }
  ass+='[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
  function line(a,b,t,style,styled=false){if(b>a&&t)ass+='Dialogue: 0,'+stamp(a)+','+stamp(b)+','+style+',,0,0,0,,'+(styled?t:String(t).replace(/[{}\\\r\n]/g,' '))+'\n'}
- line(0,Math.min(c.end-c.start,c.headlineSeconds||Infinity),c.title,'Title')
- for(const x of c.lines||[]){
+ if(!title)line(0,Math.min(c.end-c.start,c.headlineSeconds||Infinity),c.title,'Title')
+ for(const x of look?[]:c.lines||[]){
  if(Words.palette[c.karaoke]){
  for(const cue of Words.cues(x))line(Math.max(0,cue.s-c.start),Math.min(c.end,cue.e)-c.start,Words.ass(cue,c.karaoke),'Sub',true)
  }else line(Math.max(0,x.s-c.start),Math.min(c.end,x.e)-c.start,x.t,'Sub')
  }
- return ass
+ return own?ass+own.events:ass
+}
+// Copies the faces next to the script, so that libass draws with exactly the files the preview measured.
+function useFonts(dir,fonts){
+ fs.mkdirSync(p.join(dir,'capfonts'),{recursive:true})
+ for(const {font,bold} of fonts)fs.copyFileSync(platform.font(font,bold),p.join(dir,'capfonts',font+(bold?'-bold':'')+'.ttf'))
+ const graph=p.join(dir,'graph.txt')
+ fs.writeFileSync(graph,fs.readFileSync(graph,'utf8').replace('ass=sub.ass','ass=sub.ass:fontsdir=capfonts'))
 }
 // The outgoing picture of a transition: the source carries on past the cut when it can, else the last frame stays.
 async function tail({c,file,m,end,plan,seconds,out},clip,{opt,dir,j,w,h,fps,follow,track,faces}){
@@ -126,7 +142,8 @@ async function render(clips,opt,dir,j,reserve){
  for(let i=0;i<items.length;i++){
  const {c,file,m,start,end,d,prepared,plan,seconds,out}=items[i],into=items[i-1]?.out,speed=plan.speed
  j.status='Dựng đoạn '+(i+1)+' / '+clips.length
- fs.writeFileSync(p.join(dir,'sub.ass'),captions(prepared.captionClip,w,h))
+ const fonts=[]
+ fs.writeFileSync(p.join(dir,'sub.ass'),captions(prepared.captionClip,w,h,opt,fonts))
  let follow='',track,faces
  if(Track.follows(c,opt)&&m.w/m.h>9/16){
  faces=require('./face.cjs')
@@ -146,6 +163,7 @@ async function render(clips,opt,dir,j,reserve){
  }
  let name='c'+i+(joined?'.mov':'.mp4')
  const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:speed!==1||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out})
+ if(fonts.length)useFonts(dir,fonts)
  const encode=codec=>ff([...(m.image?['-loop','1','-framerate',String(fps)]:['-ss',String(start)]),'-t',String(d),'-i',file,...(m.a?[]:['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']),...filters,'-ac','2','-r',String(fps),...codec,'-pix_fmt','yuv420p',...(joined?['-c:a','pcm_s16le']:aac),name],dir,j)
  const fallback=()=>{
  j.status='Chuyển sang CPU • Dựng đoạn '+(i+1)
@@ -215,4 +233,4 @@ async function task(req,j){
  return names
  }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})}
 }
-module.exports={task,probe,media,root,out,ff,run,home}
+module.exports={task,probe,media,root,out,ff,run,home,captions}

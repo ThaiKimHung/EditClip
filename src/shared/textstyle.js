@@ -381,6 +381,6 @@
   preset('Điện ảnh',{font:'georgia',bold:false,color:'#f6e7c1',upper:true,spacing:.14,box:none,shade:.7}),
   preset('Kẹo ngọt',{font:'verdana',color:'#ff4f9a',stroke:outline(.85,'#ffffff'),box:none,shade:.5,effect:'bounce'})
  ]
- const api={paint,show,ass,layout,frame,style,styled,clean,apply,used,hasEmoji,largest,presets,effects,families,keys}
+ const api={paint,show,ass,layout,frame,style,styled,clean,apply,used,hasEmoji,largest,presets,effects,families,keys,events,picture,content,partial,vietnamese}
  if(typeof module!=='undefined')module.exports=api;else window.TextStyle=api
 })()
