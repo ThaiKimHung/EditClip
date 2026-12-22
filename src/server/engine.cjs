@@ -1,6 +1,7 @@
 const effects=require('./effects.cjs')
 const platform=require('./platform.cjs')
-const Words=require('../shared/words.js')
+const Words=require('../shared/words.js'),Track=require('../shared/track.js')
+const exporter=require('./export.cjs')
 const fs=require('node:fs'),os=require('node:os'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID:uid}=require('node:crypto')
 const root=p.resolve(__dirname,'../..'), bin=p.join(root,'bin'), home=process.env.LUMACUT_TEST_HOME||root,data=p.join(home,'Media'),out=p.join(home,'Renders')
 for(const dir of [data,out])fs.mkdirSync(dir,{recursive:true})
@@ -65,15 +66,38 @@ function captions(c,w,h){
  }
  return ass
 }
+// The outgoing picture of a transition: the source carries on past the cut when it can, else the last frame stays.
+async function tail({c,file,m,end,plan,seconds,out},clip,{opt,dir,j,w,h,fps,follow,track,faces}){
+ // tpad only repeats frames of a stream with a known rate, so fps has to come before it.
+ const T=out.duration,speed=plan.speed,hold='tpad=stop_mode=clone:stop_duration='+T+',fps='+fps
+ const save=['-an','-r',String(fps),'-t',String(T),'-c:v','libx264','-preset','ultrafast','-qp','0','-pix_fmt','yuv420p',out.file]
+ if(!m.image&&!plan.gaps.length&&m.len-end>.1){
+ if(follow)follow=faces.crop(track,end,T*speed,dir,w,h)
+ const zoom=plan.zoom?effects.zoomFilter(plan,w,h,seconds)+',':''
+ fs.writeFileSync(p.join(dir,'tail.txt'),'[0:v:0]settb=AVTB,setpts=(PTS-STARTPTS)/'+speed+',fps=30,'+effects.picture(c,opt,m,w,h,follow)+','+zoom+hold+'[v]')
+ await ff(['-ss',String(end),'-t',String(T*speed+.2),'-i',file,'-/filter_complex','tail.txt','-map','[v]',...save],dir,j)
+ // The file can be longer than its picture, which leaves nothing to show.
+ if((await probe(p.join(dir,out.file),j).catch(()=>null))?.video)return
+ }
+ await ff(['-sseof','-0.5','-i',clip,'-vf','reverse,trim=end_frame=1,setpts=PTS-STARTPTS,fps='+fps+','+hold,...save],dir,j)
+}
 async function render(clips,opt,dir,j,reserve){
- let [w,h]=({'9:16':[720,1280],'1:1':[720,720],'16:9':[1280,720]})[opt.ratio]||[1280,720]
- const resolution=[720,1080,2160].includes(+opt.resolution)?+opt.resolution:opt.hd?1080:720
- const fps=+opt.fps===60?60:30
- w*=resolution/720;h*=resolution/720
+ const set=Track.output(opt),format=opt.preview||opt.viral?'mp4':set.format,fps=opt.preview||format==='gif'?30:set.fps
+ const given=Array.isArray(opt.layers)?opt.layers:[]
+ let resolution=Track.resolutions.includes(+opt.resolution)?+opt.resolution:opt.hd?1080:720
+ // A draft only has to be watchable; sound and pictures of other formats are cut down anyway.
+ if(opt.preview)resolution=Math.min(resolution,opt.draft?480:720)
+ else if(format!=='mp4')resolution=480
+ let [w,h]=Track.size(opt.ratio,resolution)
+ // Tall drafts are also held to 720 lines.
+ if(opt.preview&&opt.draft&&h>720)[w,h]=[w,h].map(x=>2*Math.round(x*360/h))
  let list=[],total=0,reserved
- const title=()=>(opt.viral?"Clip-"+String(j.batch.split("/")[0]).padStart(2,"0")+"-"+Math.round(clips[0].score||0)+"pt-":"Luma-")+new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+uid().slice(0,6)+(opt.viral&&/^[A-Za-z0-9-]{1,80}$/.test(opt.label||'')?'-'+opt.label:'')+'.mp4'
+ const title=()=>(opt.viral?"Clip-"+String(j.batch.split("/")[0]).padStart(2,"0")+"-"+Math.round(clips[0].score||0)+"pt-":"Luma-")+new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+uid().slice(0,6)+(opt.viral&&/^[A-Za-z0-9-]{1,80}$/.test(opt.label||'')?'-'+opt.label:'')+'.'+format
+ // Every clip is planned first: a transition needs the next clip, and lengths are rounded to whole frames
+ // against the running total, so rounding never builds up.
+ const items=[]
+ let planned=0
  for(const [i,c] of clips.entries()){
- j.status='Dựng đoạn '+(i+1)+' / '+clips.length
  let file=media(c.id),m=await probe(file),start=clamp(c.start,0,m.len),end=clamp(c.end,0,m.len),d=end-start
  if(!m.video||d<.04)throw Error('Đoạn video không hợp lệ')
  const prepared=effects.prepare({...c,start,end},opt,opt.preview?Math.max(0,Number(opt.previewIndex)||0):opt.viral?Number(j.batch.split('/')[0])-1:i)
@@ -81,43 +105,68 @@ async function render(clips,opt,dir,j,reserve){
  if(plan.length<.04)throw Error('Đoạn quá ngắn sau khi cắt')
  c.edits={length:plan.length,removed:plan.gaps.map(g=>[start+g.a/30,start+g.b/30]),rolls:plan.rolls,zoom:plan.zoom,zoomAt:plan.zoomAt,sounds:plan.sounds}
  c.clean=plan.clean
+ const from=Math.round(planned*fps)
+ planned+=plan.length
+ items.push({c,file,m,start,end,d,prepared,plan,seconds:(Math.round(planned*fps)-from)/fps})
+ }
  // The caller records the output name before any rendering starts.
- if(reserve&&!reserved){reserved=title();reserve(reserved,c)}
+ if(reserve){reserved=title();reserve(reserved,clips[0])}
+ for(const [i,x] of items.entries()){
+ const next=items[i+1],t=next&&Track.trans(x.c)
+ x.out=t?{type:t.type,duration:Math.round(Math.min(t.duration,x.seconds,next.seconds)*fps)/fps,file:'tail'+i+'.mp4'}:null
+ }
+ const layers=given.filter(x=>!x.hidden&&x.at<planned&&x.duration>0)
+ const redrawn=layers.some(x=>x.kind!=='audio')
+ const stage=opt.preview?'preview':redrawn||format!=='mp4'?'intermediate':'final'
+ const choice=exporter.profile(opt,stage),where={ff,dir,j,w,h}
+ // Each AAC file carries padding that stream copy would add up, clip after clip. Joined clips therefore keep
+ // PCM sound, which is encoded once when they are joined; the picture is still copied.
+ const joined=items.length>1,aac=['-c:a','aac','-b:a',choice.audio]
+ let hardware
+ for(let i=0;i<items.length;i++){
+ const {c,file,m,start,end,d,prepared,plan,seconds,out}=items[i],into=items[i-1]?.out,speed=plan.speed
+ j.status='Dựng đoạn '+(i+1)+' / '+clips.length
  fs.writeFileSync(p.join(dir,'sub.ass'),captions(prepared.captionClip,w,h))
- let follow=''
- const podcast=c.splitScreen===true&&opt.ratio==='9:16'
- if(!podcast&&opt.fill&&opt.ratio==='9:16'&&opt.face&&m.w/m.h>9/16){
- const faces=require('./face.cjs')
- const track=await faces.track(file,m,{start,end},dir,j,ff,opt.speaker!==false)
+ let follow='',track,faces
+ if(Track.follows(c,opt)&&m.w/m.h>9/16){
+ faces=require('./face.cjs')
+ track=await faces.track(file,m,{start,end},dir,j,ff,opt.speaker!==false)
  if(opt.speaker===false&&c.track?.neutral&&Math.abs(start-c.track.start)<.01&&Math.abs(d-c.track.neutral.length/c.track.rate)<.2){track.offsets=c.track.neutral;track.rate=c.track.rate}
  follow=faces.crop(track,start,d,dir,w,h)
  }
- const geom=follow||(opt.fill?'increase,crop='+w+':'+h:'decrease,pad='+w+':'+h+':(ow-iw)/2:(oh-ih)/2')
- const fx=({mono:',hue=s=0',warm:',colorbalance=rs=.12:bs=-.1',bold:',eq=saturation=1.35:contrast=1.1'})[c.fx]||''
+ // Without cuts or time-based cropping the speed is applied first, which keeps every source frame for slow motion.
+ const early=speed!==1&&!plan.gaps.length&&!follow
  const inputFps=plan.gaps.length||plan.zoom?30:fps
- const framing=podcast?require('./face.cjs').podcastFilter(c.track?.split,m,w,h):'scale='+w+':'+h+':force_original_aspect_ratio='+geom+',setsar=1'
- let vf='fps='+inputFps+','+framing+fx
- if(opt.fade)vf+=',fade=in:d='+Math.min(.35,d/2)+',fade=out:st='+Math.max(0,d-.35)+':d='+Math.min(.35,d/2)
- let name='c'+i+'.mp4'
- const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2))
- const encode=encoder=>ff([...(m.image?['-loop','1','-framerate',String(fps)]:['-ss',String(start)]),'-t',String(d),'-i',file,...(m.a?[]:['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']),...filters,'-ac','2','-r',String(fps),...encoder,'-pix_fmt','yuv420p','-c:a','aac','-b:a','160k',name],dir,j)
- const cpu=['-c:v','libx264','-preset','veryfast','-crf','19']
- if(j.gpu!==false){
- try{await encode(['-c:v','h264_nvenc','-preset','p4','-cq','19','-b:v','0']);j.gpu=true}
- catch(e){if(j.cancel)throw e;j.gpu=false;j.status='Chuyển sang CPU • Dựng đoạn '+(i+1);await encode(cpu)}
- }else await encode(cpu)
- list.push('file '+name);total+=plan.length
+ let vf=(early?'settb=AVTB,setpts=(PTS-STARTPTS)/'+speed+',':'')+'fps='+inputFps+','+effects.picture(c,opt,m,w,h,follow)
+ if(opt.fade){
+ // Fades run before cuts and speed unless those came first, so their times are scaled to match.
+ const span=early?seconds:d,k=early?1:speed,len=Math.min(.35*k,span/2)
+ if(!into)vf+=',fade=in:d='+len
+ if(!out)vf+=',fade=out:st='+Math.max(0,span-.35*k)+':d='+len
+ }
+ let name='c'+i+(joined?'.mov':'.mp4')
+ const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:speed!==1||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out})
+ const encode=codec=>ff([...(m.image?['-loop','1','-framerate',String(fps)]:['-ss',String(start)]),'-t',String(d),'-i',file,...(m.a?[]:['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']),...filters,'-ac','2','-r',String(fps),...codec,'-pix_fmt','yuv420p',...(joined?['-c:a','pcm_s16le']:aac),name],dir,j)
+ const fallback=()=>{
+ j.status='Chuyển sang CPU • Dựng đoạn '+(i+1)
+ }
+ const used=await exporter.encode(where,choice,encode,fallback)
+ // Stream copy cannot join two encoders: once one clip falls back, all of them are made on the CPU.
+ if(hardware&&!used){list=[];total=0;hardware=false;i=-1;continue}
+ hardware=used
+ if(out)await tail(items[i],name,{opt,dir,j,w,h,fps,follow,track,faces})
+ list.push('file '+name);total+=seconds
  }
  fs.writeFileSync(p.join(dir,'join.txt'),list.join('\n'))
  j.status='Ghép âm thanh và đóng gói MP4'
- let music=opt.music?require('./layers/sound.cjs').music(media(opt.music),opt,total):['-c:a','copy']
- const layers=Array.isArray(opt.layers)?opt.layers.filter(x=>!x.hidden&&x.at<total&&x.duration>0):[]
- await ff(['-f','concat','-safe','1','-i','join.txt',...music,'-c:v','copy','-movflags','+faststart',layers.length?'base.mp4':'done.mp4'],dir,j)
- if(layers.length)await require('./composite.cjs')({layers,w,h,fps,total,dir,j,ff,media,probe})
+ let music=opt.music?require('./layers/sound.cjs').music(media(opt.music),{...opt,layers},total):['-c:a','copy']
+ await ff(['-f','concat','-safe','1','-i','join.txt',...music,'-c:v','copy',...(joined?aac:[]),...choice.tag,'-movflags','+faststart',layers.length?'base.mp4':'done.mp4'],dir,j)
+ if(layers.length)await require('./composite.cjs')({layers,w,h,fps,total,dir,j,ff,media,probe,choice:exporter.profile(opt,opt.preview?'preview':format==='mp4'?'final':'intermediate')})
  await require('./loudness.cjs')({opt,dir,j,ff,probe})
  if(opt.preview){fs.renameSync(p.join(dir,'done.mp4'),p.join(home,'Preview.mp4'));return 'Preview.mp4'}
  let name=reserved||title()
- fs.renameSync(p.join(dir,'done.mp4'),p.join(out,name));return name
+ const made=format==='mp4'?'done.mp4':await exporter.convert(ff,dir,j,format)
+ fs.renameSync(p.join(dir,made),p.join(out,name));return name
 }
 async function task(req,j){
  const dir=fs.mkdtempSync(p.join(home,'tmp-'))

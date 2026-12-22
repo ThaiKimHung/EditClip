@@ -1,8 +1,10 @@
 'use strict'
 const $=id=>document.getElementById(id),v=$('v'),on=(id,fn)=>$(id).onclick=fn
 const blank=()=>({name:'Dự án mới',assets:[],clips:[],opt:{ratio:'16:9',fill:'',lang:'vi',music:'',level:.18}})
-let d=blank(),idx=0,historyStack=[],busy=false,drag=null
+let d=blank(),idx=0,historyStack=[],busy=false,drag=null,loaded=false,plan=null
 const cur=()=>d.clips[idx],asset=id=>d.assets.find(x=>x.id===id),len=c=>c.end-c.start
+// len is the length in the source; planOf gives the output timing, after speed and removed gaps.
+const planOf=c=>Auto.plan(c,c.auto||d.opt,d.clips.indexOf(c)),outlen=c=>planOf(c).length
 const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+(s%60).toFixed(1).padStart(4,'0')
 function status(t){$('status').textContent=t;$('status').title=t}
 async function api(path,data){
@@ -15,6 +17,8 @@ function remember(){historyStack.push([structuredClone(d),idx]);if(historyStack.
 function refresh(){draw();save()}
 function btn(text,cls,fn){let b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;b.title=text;return b}
 function addClip(m){d.clips.push({id:m.id,start:0,end:m.len,title:'',volume:1,fx:'',lines:[]});idx=d.clips.length-1}
+for(const ratio of Object.keys(Track.ratios))$('ratio').add(new Option(ratio,ratio))
+for(const [id,name] of Object.entries(Track.transitions))$('trans').add(new Option(name,id))
 function resize(){
  let [a,b]=d.opt.ratio.split(':').map(Number),s=$('screen'),w=Math.min(s.clientWidth,s.clientHeight*a/b)
  Object.assign($('frame').style,{width:w+'px',height:w*b/a+'px'})
@@ -32,19 +36,22 @@ function draw(){
  else{$('music').add(new Option(m.name,m.id));b.prepend('♫ ')}
  $('library').append(b)
  }
- for(let k of ['ratio','fill','level','music','lang'])$(k).value=d.opt[k]
+ for(let k of ['ratio','level','music','lang'])$(k).value=d.opt[k]
+ $('fill').value=Track.fill(d.opt.fill);$('bg').value=Track.bg(d.opt.bg);$('bg').disabled=!!Track.fill(d.opt.fill)
+ $('keyword').value=d.opt.keyword??'';$('seconds').value=d.opt.seconds??30
  $('audio').textContent='♫   '+(asset(d.opt.music)?.name||'Chưa chọn nhạc nền')
  $('track').replaceChildren()
  d.clips.forEach((c,i)=>{
  let m=asset(c.id),b=btn((i+1)+'  '+m.name,'clip',()=>select(i))
- b.style.width=Math.max(120,Math.min(360,len(c)*12))+'px'
+ const length=outlen(c)
+ b.style.width=Math.max(120,Math.min(360,length*12))+'px'
  b.style.backgroundImage='linear-gradient(#10152955,#0a1826db),url("thumb/'+c.id+'")'
- let tag=document.createElement('small');tag.textContent=fmt(len(c));b.append(tag)
+ let tag=document.createElement('small');tag.textContent=fmt(length)+(Track.speed(c)===1?'':' · '+Track.speed(c)+'×')+(i<d.clips.length-1&&Track.trans(c)?' · ⇄':'');b.append(tag)
  b.draggable=true;b.ondragstart=()=>drag=i;b.ondragend=()=>drag=null
  b.ondragover=e=>e.preventDefault();b.ondrop=e=>{if(drag===null)return;e.preventDefault();remember();d.clips.splice(i,0,d.clips.splice(drag,1)[0]);idx=i;drag=null;refresh()}
  $('track').append(b)
  })
- $('total').textContent=d.clips.length+' đoạn   •   '+fmt(d.clips.reduce((s,c)=>s+len(c),0))
+ $('total').textContent=d.clips.length+' đoạn   •   '+fmt(d.clips.reduce((s,c)=>s+outlen(c),0))
  $('undo').disabled=!historyStack.length
  select(idx);resize()
 }
@@ -54,70 +61,124 @@ function select(i,play=false){
  $('lines').replaceChildren()
  for(const id of ['split','copy','del','play','seek','export','speech','extract','divide','best','srt'])$(id).disabled=!c
  $('clipname').textContent=c?asset(c.id).name:'Chưa chọn đoạn'
- if(!c){v.removeAttribute('src');v.load();$('subtitle').textContent=$('headline').textContent='';$('time').textContent=$('duration').textContent='00:00.0';$('seek').value=0;return}
+ if(!c){plan=null;v.removeAttribute('src');v.load();const back=$('frame').querySelector('.backdrop');if(back)back.hidden=true;$('subtitle').textContent=$('headline').textContent='';$('time').textContent=$('duration').textContent='00:00.0';$('seek').value=0;return}
  Array.from($('track').children).forEach((b,n)=>b.classList.toggle('selected',i===n))
  $('track').querySelector('.needle')?.remove()
  let bar=document.createElement('span');bar.className='needle';$('track').children[i].append(bar)
  $('track').children[i].scrollIntoView({block:'nearest',inline:'nearest'})
  for(let k of ['start','end','title','volume','fx'])$(k).value=typeof c[k]==='number'?+c[k].toFixed(3):c[k]
  if(v.getAttribute('src')!=='file/'+c.id)v.src='file/'+c.id
- v.currentTime=c.start;$('seek').max=len(c);$('duration').textContent=fmt(len(c))
+ v.currentTime=c.start;timing();clipControls()
  for(let line of c.lines.filter(x=>x.e>c.start&&x.s<c.end)){
  let input=document.createElement('input');input.value=line.t;input.title=fmt(line.s)+' – '+fmt(line.e)
  input.onfocus=()=>{v.currentTime=Math.max(c.start,line.s)}
- input.onchange=()=>{remember();line.t=input.value;save();tick();$('undo').disabled=false}
+ input.onchange=()=>{remember();line.t=input.value;save();timing();tick();$('undo').disabled=false}
  $('lines').append(input)
  }
  stylePreview();tick();if(play)v.play().catch(e=>status(e.message))
 }
+function timing(){
+ const c=cur();plan=planOf(c)
+ $('seek').max=plan.length;$('duration').textContent=fmt(plan.length)
+ $('outlen').textContent='Đoạn này dài '+fmt(plan.length)+' khi xuất'
+}
+const framing=()=>Track.show(v,cur(),d.opt,asset(cur().id),v.currentTime,'trackTone')
+// The sliders and switches of the selected clip.
+function clipControls(){
+ const c=cur(),a=c.adj||{},m=asset(c.id)
+ $('speed').value=Track.speed(c)
+ $('zoom').value=Track.zoom(c);$('zoomText').textContent=Track.zoom(c).toFixed(2)+'×';$('cx').value=Track.cx(c);$('cy').value=Track.cy(c)
+ $('rotate').value=Track.rotate(c);$('flip').setAttribute('aria-pressed',String(!!c.flip))
+ for(const [k,def] of [['brightness',0],['contrast',1],['saturation',1],['temperature',0]])$(k).value=a[k]??def
+ const last=idx===d.clips.length-1,t=Track.trans(c)
+ $('trans').value=t?.type||'';$('transTime').value=t?.duration??.5
+ $('trans').disabled=last;$('transTime').disabled=last||!t
+ // The renderer only follows faces in pictures wider than the frame.
+ $('faceNote').hidden=!(Track.follows(c,d.opt)&&m.w/m.h>9/16)
+}
 function stylePreview(){
  let c=cur();if(!c)return
- v.volume=c.volume;$('vol').textContent=Math.round(100*c.volume)+'%'
+ v.volume=Math.min(1,c.volume);$('vol').textContent=Math.round(100*c.volume)+'%'
  $('headline').textContent=c.title
- v.style.objectFit=d.opt.fill?'cover':'contain'
- v.style.filter=({mono:'grayscale(1)',warm:'sepia(.22)',bold:'saturate(1.35) contrast(1.1)'})[c.fx]||'none'
+ v.defaultPlaybackRate=v.playbackRate=Track.speed(c)
+ framing()
 }
 function tick(){
- const c=cur();if(!c)return
+ const c=cur();if(!c||!plan)return
  let t=v.currentTime
- $('headline').textContent=t<c.start+(c.headlineSeconds||Infinity)?c.title:''
- let pos=.5
- if(d.opt.face&&d.opt.ratio==='9:16'&&d.opt.fill&&c.track?.offsets.length){
- let pts=c.track.offsets,u=Math.min(pts.length-1,Math.max(0,(t-c.track.start)*c.track.rate)),k=Math.floor(u)
- pos=pts[k]+((pts[k+1]??pts[k])-pts[k])*(u-k)
- }
- v.style.objectPosition=100*pos+'% 50%'
- $('seek').value=t-c.start;$('time').textContent=fmt(Math.max(0,t-c.start))
- Words.preview($('subtitle'),c.lines,t,c.karaoke)
- let bar=$('track').querySelector('.needle');if(bar)bar.style.left=100*Math.min(1,Math.max(0,(t-c.start)/len(c)))+'%'
+ // Playback jumps over removed gaps, as the export does.
+ const skip=!v.paused&&Track.gapEnd(c,plan,t)
+ if(skip){if(skip>=c.end-.012)next();else v.currentTime=skip;return}
+ const out=plan.map(t),before=d.clips[idx-1]&&Track.trans(d.clips[idx-1])
+ $('headline').textContent=out<(c.headlineSeconds||Infinity)?c.title:''
+ framing()
+ v.parentElement.style.opacity=before&&!v.paused?Math.min(1,out/before.duration):1
+ $('seek').value=out;$('time').textContent=fmt(out)
+ Words.preview($('subtitle'),c.lines?.length?plan.clean:[],out,c.karaoke)
+ let bar=$('track').querySelector('.needle');if(bar)bar.style.left=100*Math.min(1,out/plan.length)+'%'
  if(!v.paused&&t>=c.end-.012)next()
 }
 function next(){if(idx+1<d.clips.length)select(idx+1,true);else v.pause()}
-v.onended=next;v.onseeked=()=>{tick();syncMusic()};v.onplay=()=>{syncMusic();$('play').textContent='Ⅱ'};v.onpause=()=>$('play').textContent='▶'
+v.onended=next;v.onloadeddata=()=>tick();v.onseeked=()=>{tick();syncMusic()};v.onplay=()=>{syncMusic();$('play').textContent='Ⅱ'};v.onpause=()=>{$('play').textContent='▶';tick()}
 v.onerror=()=>{if(cur())status('Không xem trước được định dạng này. Hãy thử MP4 H.264.')}
 function loop(){if(!v.paused)tick();requestAnimationFrame(loop)}loop()
-$('seek').oninput=()=>{if(cur())v.currentTime=cur().start+ +$('seek').value}
+$('seek').oninput=()=>{if(cur())v.currentTime=Track.sourceAt(cur(),plan,+$('seek').value)}
 on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=cur().end-.03)v.currentTime=cur().start;v.play().catch(e=>status(e.message))})
 for(let k of ['title','fx','volume','start','end'])$(k).onchange=()=>{
  let c=cur(),val=['start','end','volume'].includes(k)?+$(k).value:$(k).value
  let a={...c,[k]:val}
  if(a.start<0||a.end>asset(c.id).len+.001||len(a)<.05){status('Kiểm tra lại mốc vào và ra');return select(idx)}
- remember();c[k]=val;if(['title','volume','fx'].includes(k)){stylePreview();save();$('undo').disabled=false}else refresh()
+ remember();c[k]=val;if(['title','volume','fx'].includes(k)){stylePreview();tick();save();$('undo').disabled=false}else refresh()
 }
-for(let k of ['ratio','fill','level','music','lang'])$(k).onchange=()=>{remember();d.opt[k]=$(k).value;refresh()}
+// Sliders show the change while moving and record one undo step for the whole drag.
+function slider(id,set){
+ let moving=false
+ const apply=()=>{
+  if(!moving){remember();moving=true;$('undo').disabled=false}
+  set(cur(),+$(id).value);clipControls();stylePreview()
+ }
+ $(id).oninput=apply
+ $(id).onchange=()=>{if(!moving)apply();moving=false;save()}
+}
+for(const k of ['zoom','cx','cy'])slider(k,(c,n)=>c[k]=n)
+for(const k of ['brightness','contrast','saturation','temperature'])slider(k,(c,n)=>c.adj={...c.adj,[k]:n})
+function edit(fn){remember();fn(cur());refresh()}
+$('speed').onchange=()=>edit(c=>c.speed=Track.speed({speed:+$('speed').value}))
+$('rotate').onchange=()=>edit(c=>c.rotate=+$('rotate').value)
+on('flip',()=>edit(c=>c.flip=!c.flip))
+on('frameReset',()=>edit(c=>{for(const k of ['zoom','cx','cy','rotate','flip'])delete c[k]}))
+on('colorReset',()=>edit(c=>delete c.adj))
+on('faceOff',()=>edit(()=>d.opt.face=false))
+for(const id of ['trans','transTime'])$(id).onchange=()=>edit(c=>{
+ const type=$('trans').value
+ if(type)c.trans=Track.trans({trans:{type,duration:$('transTime').value}})
+ else delete c.trans
+})
+function saveFile(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+on('still',()=>{
+ const c=cur()
+ if(v.readyState<2)return status('Chờ video tải xong rồi lưu ảnh.')
+ Track.still(v,c,d.opt,asset(c.id),v.currentTime,Track.output(d.output).resolution,'trackTone').toBlob(blob=>{
+  if(!blob)return status('Không lưu được ảnh khung hình.')
+  saveFile(blob,d.name+'-khung.jpg');status('Đã lưu ảnh khung hình. Chữ và lớp phủ không nằm trong ảnh.')
+ },'image/jpeg',.92)
+})
+for(let k of ['ratio','fill','bg','level','music','lang'])$(k).onchange=()=>{remember();d.opt[k]=$(k).value;refresh()}
+for(const k of ['keyword','seconds'])$(k).onchange=()=>{d.opt[k]=k==='seconds'?+$(k).value:$(k).value;save()}
 $('project').onchange=()=>{d.name=$('project').value;save()}
 on('undo',()=>{if(historyStack.length){[d,idx]=historyStack.pop();refresh()}})
 on('del',()=>{remember();d.clips.splice(idx,1);refresh()})
 on('copy',()=>{remember();d.clips.splice(idx+1,0,structuredClone(cur()));idx++;refresh()})
 on('split',()=>{let t=v.currentTime,c=cur();if(t-c.start<.05||c.end-t<.05)return status('Đặt đầu phát bên trong đoạn cần tách')
- remember();d.clips.splice(idx+1,0,{...structuredClone(c),start:t});c.end=t;idx++;refresh()})
+ // The transition stays with the half that still ends at the old cut.
+ remember();d.clips.splice(idx+1,0,{...structuredClone(c),start:t});c.end=t;delete c.trans;idx++;refresh()})
 on('clear',()=>Projects.show(true))
 on('add',()=>$('files').click())
 $('files').onchange=e=>{ingest([...e.target.files]);e.target.value=''}
 window.ondragover=e=>e.preventDefault()
 window.ondrop=e=>{e.preventDefault();if(e.dataTransfer.files.length)ingest([...e.dataTransfer.files])}
 async function ingest(files){
- if(!files.length||busy)return
+ if(!files.length||busy||!loaded)return
  busy=true;remember();let errors=[]
  for(let f of files){
  if(!/\.(mp4|webm|mov|mkv|mp3|wav|m4a|ogg)$/i.test(f.name)){errors.push(f.name+' • Thêm ảnh hoặc LUT trong Dựng nhiều lớp.');continue}
@@ -131,14 +192,52 @@ on('download',()=>{let a=document.createElement('a');a.href=URL.createObjectURL(
 on('open',()=>$('load').click())
 $('load').onchange=async e=>{
  try{let obj=JSON.parse(await e.target.files[0].text())
- if(!obj.assets.every(m=>/^[a-f0-9-]{36}\.[a-z0-9]+$/.test(m.id))||!obj.clips.every(c=>obj.assets.some(m=>m.id===c.id)&&len(c)>0&&Array.isArray(c.lines))||!['16:9','9:16','1:1'].includes(obj.opt.ratio))throw Error('Tệp dự án sai định dạng')
+ if(!obj.assets.every(m=>/^[a-f0-9-]{36}\.[a-z0-9]+$/.test(m.id))||!obj.clips.every(c=>obj.assets.some(m=>m.id===c.id)&&len(c)>0&&Array.isArray(c.lines))||!Object.hasOwn(Track.ratios,obj.opt.ratio))throw Error('Tệp dự án sai định dạng')
  await Projects.importCopy(obj)
  }catch(err){status(err.message)}e.target.value=''
 }
 on('folder',()=>api('folder',{}))
 for(let k of ['aiTab','editTab'])on(k,()=>{let ai=k==='aiTab';$('edit').hidden=ai;$('auto').hidden=!ai;$('aiTab').classList.toggle('active',ai);$('editTab').classList.toggle('active',!ai)})
-on('export',()=>d.layers?.length?$('multi').click():$('modal').showModal());on('close',()=>$('modal').close())
-for(let mode of ['speech','merge','batch'])on(mode,()=>run(mode))
+// One dialog for the editor and the layer window; exportRun belongs to whichever opened it.
+let exportRun
+const exportFields={resolution:'hd',fps:'fps',codec:'codec',quality:'quality',format:'format'}
+function exportInfo(){
+ const o=Track.output(d.output),video=o.format==='mp4',layers=!!d.layers?.length
+ const seconds=d.clips.reduce((s,c)=>s+outlen(c),0),size=Track.estimate(o,d.opt.ratio,seconds)/1048576
+ for(const id of ['codec','quality','hd','fps'])$(id).disabled=!video
+ $('fade').disabled=o.format==='mp3'||o.format==='wav'
+ $('exInfo').textContent='Dài '+fmt(seconds)+' • khoảng '+(size<10?size.toFixed(1):Math.round(size))+' MB (ước tính, tùy nội dung)'
+ const notes=[{mp4:'Video '+o.resolution+'p, '+(o.codec==='hevc'?'H.265':'H.264')+' và âm thanh AAC.',gif:'Ảnh động rộng 480 px, 12 khung/giây, không tiếng.',mp3:'Âm thanh MP3 192 kbps.',wav:'Âm thanh WAV không nén.'}[o.format]]
+ if(o.format==='gif')notes.push(seconds>Track.gifSeconds?'Chỉ lấy '+Track.gifSeconds+' giây đầu.':'Dài tối đa '+Track.gifSeconds+' giây.')
+ if(layers)notes.push('“Ghép” gồm các lớp phủ; “Xuất từng đoạn” không gồm lớp phủ.')
+ notes.push('Tệp được lưu trong thư mục Renders.')
+ $('exNote').textContent=notes.join(' ')
+ $('merge').textContent=(video?'Ghép thành một video':'Ghép thành một tệp')+(layers?' (gồm các lớp)':'')
+}
+function showOutput(){
+ const o=Track.output(d.output)
+ for(const [k,id] of Object.entries(exportFields))$(id).value=o[k]
+ $('fade').checked=o.fade
+}
+function openExport(by){
+ exportRun=by
+ showOutput();exportInfo();$('modal').showModal()
+}
+function setOutput(patch){
+ d.output={...Track.output(d.output),...patch}
+ showOutput();exportInfo()
+ $('mlResolution').value=d.output.resolution;$('mlFps').value=d.output.fps
+ save()
+}
+for(const [k,id] of Object.entries(exportFields))$(id).onchange=()=>setOutput({[k]:['resolution','fps'].includes(k)?+$(id).value:$(id).value})
+$('fade').onchange=()=>setOutput({fade:$('fade').checked})
+for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{
+ setOutput(Track.presets[b.dataset.preset])
+ if(b.dataset.preset==='social'&&d.opt.ratio!=='9:16')$('exNote').textContent+=' Khung hình đang là '+d.opt.ratio+'; chọn 9:16 ở phần xem trước nếu đăng dọc.'
+}
+on('export',()=>openExport(run));on('close',()=>$('modal').close())
+on('speech',()=>run('speech'))
+for(let mode of ['merge','batch'])on(mode,()=>{$('modal').close();exportRun(mode)})
 on('cancel',()=>api('cancel',{}))
 async function run(mode){
  if(busy)return status('Đang xử lý tác vụ trước')
@@ -146,14 +245,15 @@ async function run(mode){
  for(let el of document.querySelectorAll('header,main,footer>.bar:first-child,#tracks'))el.inert=true
  try{
  if(!await Projects.flush())return
- await api('run',{mode,clips:d.clips,opt:{...d.opt,resolution:+$('hd').value||720,fps:+$('fps').value,fade:$('fade').checked}})
+ const layers=mode==='merge'&&d.layers?.length?{layers:d.layers,multitrack:true}:{}
+ await api('run',{mode,clips:d.clips,opt:{...d.opt,...Track.output(d.output),...layers}})
  for(;;){
  let r=await api('status')
  window.resourceProgress?.(r)
  if(r.error)throw Error(r.error)
  if(!r.busy){
  if(mode==='speech'){remember();for(let c of d.clips)c.lines=structuredClone(r.result[c.id].filter(x=>x.e>c.start&&x.s<c.end));refresh();status('Đã nhận diện '+d.clips.reduce((n,c)=>n+c.lines.length,0)+' câu. Kiểm tra lời trước khi xuất.')}
- else status('Đã xuất '+r.result.length+' video vào Renders • '+r.result[0])
+ else status('Đã xuất '+r.result.length+' tệp vào Renders • '+r.result[0])
  break
  }
  status((r.batch||'')+'   '+r.status);await new Promise(resolve=>setTimeout(resolve,400))
@@ -161,13 +261,17 @@ async function run(mode){
  }catch(e){status(e.message)}finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false)}
 }
 function replaceCuts(cuts){if(!cuts.length)return status('Không tìm thấy câu phù hợp. Kiểm tra phụ đề và từ khóa.');remember();d.clips=cuts;idx=0;refresh();status('Đã tạo '+cuts.length+' đoạn • Có thể hoàn tác bằng ↶')}
-function portion(c,start,end){return {...c,start,end,lines:structuredClone(c.lines.filter(x=>x.s<end&&x.e>start))}}
+// Only the part that still ends at the old cut keeps its transition.
+function portion(c,start,end){const {trans,...rest}=c;return {...rest,...(trans&&end>c.end-.05?{trans}:{}),start,end,lines:structuredClone(c.lines.filter(x=>x.s<end&&x.e>start))}}
 on('extract',()=>{let q=$('keyword').value.trim().toLocaleLowerCase();if(!q)return status('Nhập từ khóa trước')
  replaceCuts(d.clips.flatMap(c=>c.lines.filter(x=>x.t.toLocaleLowerCase().includes(q)).map(x=>portion(c,Math.max(c.start,x.s-.15),Math.min(c.end,x.e+.15))).filter(x=>len(x)>.05)))})
 on('divide',()=>{let n=+$('seconds').value;if(n<1||!isFinite(n))return status('Thời lượng tối thiểu là 1 giây')
  let cuts=[];for(let c of d.clips)for(let t=c.start;t<c.end-.04;t+=n){let end=Math.min(c.end,t+n);cuts.push(portion(c,t,c.end-end<.05?c.end:end));if(c.end-end<.05)break}replaceCuts(cuts)})
 setInterval(()=>api('ping').catch(()=>status('Mất kết nối. Mở lại Mo-Web.cmd.')),30000)
-Projects.load().then(x=>{if(x)d=x;draw()}).catch(e=>status(e.message))
+// Nothing can be edited until the project has arrived, or what was typed would be lost.
+const editor=document.querySelectorAll('header,main,footer')
+for(const el of editor)el.inert=true
+Projects.load().then(x=>{if(x)d=x;draw();loaded=true;for(const el of editor)el.inert=false}).catch(e=>status(e.message))
 
 
 const bg=new Audio()
@@ -178,8 +282,8 @@ function syncMusic(){
  if(!d.opt.music||v.paused||!cur()){bg.pause();return}
  let m=asset(d.opt.music);if(!m)return
  if(bg.getAttribute('src')!=='file/'+m.id)bg.src='file/'+m.id
- const sum=list=>list.reduce((s,c)=>s+len(c),0),before=sum(d.clips.slice(0,idx)),total=sum(d.clips)
- const time=()=>before+Math.max(0,v.currentTime-cur().start)
+ const sum=list=>list.reduce((s,c)=>s+outlen(c),0),before=sum(d.clips.slice(0,idx)),total=sum(d.clips)
+ const time=()=>before+(plan?.map(v.currentTime)||0)
  bg.currentTime=time()%m.len
  // A fading music needs its volume updated while it plays.
  const volume=()=>{
@@ -215,7 +319,7 @@ on('srt',()=>{
  let offset=0,lines=[]
  const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',')
  for(let c of d.clips){
- const plan=Auto.plan(c,c.auto||{})
+ const plan=planOf(c)
  for(let x of plan.clean){
  if(x.s<x.e&&x.t)lines.push((lines.length+1)+'\r\n'+stamp(offset+x.s)+' --> '+stamp(offset+x.e)+'\r\n'+x.t+'\r\n')
  }

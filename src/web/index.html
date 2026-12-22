@@ -1,12 +1,12 @@
 <!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>LumaCut • Studio</title><link rel="stylesheet" href="app.css">
-<link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><body class="ws-editor"><header><a href="./" class="ws-back">AI Clips</a><b class="brand"><i>◩</i> LumaCut</b><span class="sep"></span><input id="project" value="Dự án mới" maxlength="60"><small id="saved">Cục bộ</small><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><div class="space"></div><button id="open">Nhập JSON</button><button id="download">Lưu bản sao</button><button id="folder">Thư mục xuất</button><button class="primary" id="export">Xuất MP4 ↗</button></header><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="editJump">Trình dựng</button><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button></div>
+<link rel="stylesheet" href="projects.css"><link rel="stylesheet" href="resources.css"><link rel="stylesheet" href="workspace.css"><body class="ws-editor"><header><a href="./" class="ws-back">AI Clips</a><b class="brand"><i>◩</i> LumaCut</b><span class="sep"></span><input id="project" value="Dự án mới" maxlength="60"><small id="saved">Cục bộ</small><span id="projectName"></span><span id="projectSaved"></span><div id="resources"></div><div class="space"></div><button id="open">Nhập JSON</button><button id="download">Lưu bản sao</button><button id="folder">Thư mục xuất</button><button class="primary" id="export">Xuất video ↗</button></header><div class="ws-side"><button id="overview">Tổng quan</button><button id="openProjects">Dự án</button><button aria-current="page" id="editJump">Trình dựng</button><button id="mediaJump">Kho tư liệu</button><button id="subtitleJump">Phụ đề</button></div>
 <main>
 <aside><h3>Kho tư liệu <small id="count"></small></h3>
 <button class="drop" id="add"><strong>＋ Nhập tư liệu</strong><small>Kéo video hoặc nhạc vào đây</small></button>
 <input hidden multiple type="file" accept=".mp4,.mov,.webm,.mkv,.mp3,.wav,.m4a,.ogg" id="files"><input hidden type="file" accept=".json" id="load">
 <div id="library"></div>
 </aside>
-<section class="viewer"><div class="bar"><b>Xem trước</b><div class="space"></div><select id="ratio"><option>16:9</option><option>9:16</option><option>1:1</option></select><select id="fill"><option value="">Vừa khung</option><option value="1">Lấp đầy</option></select></div>
+<section class="viewer"><div class="bar"><b>Xem trước</b><div class="space"></div><select id="ratio" aria-label="Khung hình"></select><select id="fill" aria-label="Cách đặt hình vào khung"><option value="">Vừa khung</option><option value="1">Lấp đầy</option><option value="blur">Nền mờ</option></select><input type="color" id="bg" value="#000000" aria-label="Màu viền" title="Màu viền"></div>
 <div id="screen"><div id="frame"><video id="v" playsinline></video><div id="headline"></div><div id="subtitle"></div><div id="empty"><i>◩</i><b>Bắt đầu câu chuyện của bạn</b><small>Nhập video để tạo timeline</small></div></div></div>
 <div class="bar"><button id="play">▶</button><span id="time">00:00.0</span><input type="range" id="seek" min="0" max="1" step=".01" value="0"><small id="duration">00:00.0</small></div></section>
 <aside class="right"><div class="tabs"><button id="editTab" class="active">Điều chỉnh</button><button id="aiTab">✦ Tự động</button></div>
@@ -14,7 +14,27 @@
 <fieldset id="params"><div class="pair"><label>Vào (giây)<input id="start" type="number" step=".01" min="0"></label><label>Ra (giây)<input id="end" type="number" step=".01" min="0"></label></div>
 <label>Tiêu đề trên video<input id="title" placeholder="Nhập tiêu đề…" maxlength="150"></label>
 <label>Màu sắc<select id="fx"><option value="">Nguyên bản</option><option value="warm">Nắng ấm</option><option value="bold">Rực rỡ</option><option value="mono">Đen trắng</option></select></label>
-<label>Âm lượng gốc <span id="vol"></span><input type="range" id="volume" min="0" max="1" step=".01"></label></fieldset>
+<label>Âm lượng gốc <span id="vol"></span><input type="range" id="volume" min="0" max="2" step=".01"><small>Trên 100% chỉ nghe được ở tệp xuất.</small></label>
+<label>Tốc độ (0,25 – 4 lần)<input id="speed" type="number" min=".25" max="4" step=".05"><small id="outlen"></small></label>
+<details class="group"><summary>Khung hình và xoay</summary>
+<p id="faceNote" hidden>Bám mặt đang bật. Khi thấy mặt, khung đi theo mặt và các thanh chỉnh khung không có tác dụng. <button type="button" id="faceOff">Tắt bám mặt</button></p>
+<label>Phóng to <output id="zoomText"></output><input type="range" id="zoom" min="1" max="4" step=".01"></label>
+<label>Vị trí ngang<input type="range" id="cx" min="0" max="1" step=".01"></label>
+<label>Vị trí dọc<input type="range" id="cy" min="0" max="1" step=".01"></label>
+<label>Xoay<select id="rotate"><option value="0">Không xoay</option><option value="90">90° theo chiều kim đồng hồ</option><option value="180">180°</option><option value="270">90° ngược chiều</option></select></label>
+<div class="pair"><button type="button" id="flip" aria-pressed="false">Lật ngang</button><button type="button" id="frameReset">Đặt lại khung</button></div></details>
+<details class="group"><summary>Chỉnh màu</summary>
+<label>Độ sáng<input type="range" id="brightness" min="-1" max="1" step=".01"></label>
+<label>Tương phản<input type="range" id="contrast" min="0" max="2" step=".01"></label>
+<label>Bão hòa<input type="range" id="saturation" min="0" max="2" step=".01"></label>
+<label>Nhiệt độ màu (lạnh – ấm)<input type="range" id="temperature" min="-1" max="1" step=".01"></label>
+<p>Màu xem trước có thể lệch nhẹ so với tệp xuất.</p>
+<button type="button" id="colorReset">Đặt lại màu</button></details>
+<details class="group"><summary>Chuyển cảnh sang đoạn sau</summary>
+<label>Kiểu<select id="trans"><option value="">Không chuyển cảnh</option></select></label>
+<label>Thời lượng (giây)<input type="number" id="transTime" min=".1" max="2" step=".1"></label>
+<p>Xem trước chỉ là mờ dần; bản xuất mới đúng kiểu đã chọn.</p></details>
+<button type="button" id="still" class="wide">Lưu ảnh khung hình</button></fieldset>
 <h3>Nhạc nền</h3><select id="music"></select><label>Âm lượng nhạc<input type="range" id="level" min="0" max="1" step=".01"></label><div id="musicOptions"></div>
 </div>
 <div id="auto" hidden><h3>Whisper • ngoại tuyến</h3><label>Ngôn ngữ nói<select id="lang"><option value="vi">Tiếng Việt</option><option value="en">English</option><option value="auto">Tự nhận diện</option></select></label><button id="speech" class="primary wide">Tạo phụ đề toàn bộ</button><p>Nhận diện một lần cho mỗi tệp nguồn. Bấm vào lời thoại để sửa.</p>
@@ -23,16 +43,23 @@
 </aside></main>
 <footer><div class="bar"><button id="undo" title="Hoàn tác">↶</button><button id="split">✂ Tách đoạn</button><button id="copy">Nhân đôi</button><button id="del">Xóa</button><div class="space"></div><button id="multi" class="primary">▤ Dựng nhiều lớp</button><button id="clear">Dự án mới</button></div>
 <div id="tracks"><div id="track"></div><div id="audio"></div></div><div class="bar bottom"><span id="status">Sẵn sàng</span><div class="space"></div><button id="cancel" hidden>Hủy tác vụ</button><small id="total"></small></div></footer>
-<dialog id="modal"><h2>Xuất video</h2><label>Độ phân giải<select id="hd"><option value="">HD • 720p</option><option value="1080">Full HD • 1080p</option><option value="2160">4K • 2160p</option></select></label><label><input type="checkbox" id="fade"> Mờ dần đầu và cuối mỗi đoạn</label><label>Tốc độ khung hình<select id="fps"><option value="30">30 fps</option><option value="60">60 fps</option></select></label><p>MP4 • H.264 / AAC<br>Tệp được lưu trong thư mục Renders.</p><button id="merge" class="primary wide">Ghép thành một video</button><button id="batch" class="wide">Xuất từng đoạn hàng loạt</button><button id="close" class="wide">Quay lại</button></dialog>
-<script src="projects.js"></script><script src="words.js"></script><script src="auto.js"></script><script src="app.js"></script><script src="resources.js"></script><script src="workspace.js"></script><link rel="stylesheet" href="timeline.css"><link rel="stylesheet" href="inspector.css"><link rel="stylesheet" href="layers.css">
+<dialog id="modal" aria-labelledby="exTitle"><h2 id="exTitle">Xuất video</h2>
+<div class="presets" role="group" aria-label="Mẫu có sẵn"><button type="button" data-preset="social">TikTok / Reels / Shorts</button><button type="button" data-preset="youtube">YouTube</button><button type="button" data-preset="light">Nhẹ để gửi</button></div>
+<label>Định dạng<select id="format"><option value="mp4">Video MP4</option><option value="gif">Ảnh động GIF</option><option value="mp3">Chỉ âm thanh MP3</option><option value="wav">Chỉ âm thanh WAV</option></select></label>
+<div class="pair"><label>Độ phân giải<select id="hd"><option value="480">480p</option><option value="720">HD • 720p</option><option value="1080">Full HD • 1080p</option><option value="1440">2K • 1440p</option><option value="2160">4K • 2160p</option></select></label><label>Tốc độ khung hình<select id="fps"><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="50">50 fps</option><option value="60">60 fps</option></select></label></div>
+<div class="pair"><label>Chuẩn nén<select id="codec"><option value="h264">H.264 • mọi máy</option><option value="hevc">H.265 • nhẹ hơn</option></select></label><label>Chất lượng<select id="quality"><option value="small">Nhỏ gọn</option><option value="standard">Tiêu chuẩn</option><option value="high">Cao</option></select></label></div>
+<label><input type="checkbox" id="fade"> Mờ dần đầu và cuối mỗi đoạn</label>
+<p id="exInfo" role="status"></p><p id="exNote"></p>
+<button id="merge" class="primary wide">Ghép thành một video</button><button id="batch" class="wide">Xuất từng đoạn hàng loạt</button><button id="close" class="wide">Quay lại</button></dialog>
+<script src="projects.js"></script><script src="words.js"></script><script src="track.js"></script><script src="auto.js"></script><script src="app.js"></script><script src="resources.js"></script><script src="workspace.js"></script><link rel="stylesheet" href="timeline.css"><link rel="stylesheet" href="inspector.css"><link rel="stylesheet" href="layers.css">
 <dialog id="layersWindow" aria-label="Trình dựng nhiều lớp">
 <div class="ml-top">
 <button id="mlClose">← Trở về</button><strong>Nhiều lớp</strong><button id="mlUndo">↶ Hoàn tác</button>
 <span id="mlStatus" role="status"></span><span class="space"></span>
 <button id="mlCancel" hidden>Hủy</button>
-<select id="mlResolution" aria-label="Độ phân giải"><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="2160">4K UHD</option></select>
-<select id="mlFps" aria-label="Tốc độ khung hình"><option value="30">30 fps</option><option value="60">60 fps</option></select>
-<button id="mlPreview">Dựng thử MP4</button><button id="mlExport" class="primary">Xuất MP4 ↗</button>
+<select id="mlResolution" aria-label="Độ phân giải"><option value="480">480p</option><option value="720">HD 720p</option><option value="1080">Full HD 1080p</option><option value="1440">2K 1440p</option><option value="2160">4K UHD</option></select>
+<select id="mlFps" aria-label="Tốc độ khung hình"><option value="24">24 fps</option><option value="25">25 fps</option><option value="30">30 fps</option><option value="50">50 fps</option><option value="60">60 fps</option></select>
+<button id="mlPreview">Dựng thử MP4</button><button id="mlExport" class="primary">Xuất ↗</button>
 </div>
 <div class="ml-main">
 <div class="ml-left"><h3>Thêm lớp</h3>
