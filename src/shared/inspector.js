@@ -32,7 +32,13 @@
   parent.append(node)
   return node
  }
- const transitions={'':'Không',fade:'Mờ dần',slide:'Trượt vào'}
+ // Entry and exit choices: [label when entering, label when leaving].
+ const animations={
+  '':['Không','Không'],fade:['Mờ dần','Mờ dần'],
+  left:['Từ trái vào','Ra bên trái'],right:['Từ phải vào','Ra bên phải'],
+  up:['Từ trên xuống','Ra phía trên'],down:['Từ dưới lên','Ra phía dưới'],
+  zoom:['Phóng to','Thu nhỏ'],pop:['Nảy lên','Nảy đi'],spin:['Xoay vào','Xoay ra']
+ }
  // Panels in panel-*.js add their own controls here. Each one receives (ui, layer).
  const panels=window.LayerPanels??={}
  window.LayerInspector=(host,overlay,ctx)=>{
@@ -59,6 +65,7 @@
   }
   function tick(run=playing){
    playing=!!run
+   for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
    const {layers,time}=ctx.get()
    const box={width:overlay.clientWidth,height:overlay.clientHeight}
    for(const original of layers){
@@ -68,7 +75,7 @@
     const t=time-l.at,active=!l.hidden&&t>=0&&t<l.duration
     if(l.kind==='video'||l.kind==='audio')sync(node,l,t,active)
     node.hidden=!active||l.kind==='audio'
-    if(node.hidden)continue
+    if(node.hidden){Look.hide(node);continue}
     const p=animated(l,t),style=node.style
     style.left=p.x*100+'%'
     style.top=p.y*100+'%'
@@ -249,8 +256,31 @@
      }
     }
     updateTime(ctx.get().time)
-    section('Chuyển cảnh')
-    options('transition',transitions)
+    section('Hiệu ứng vào và ra')
+    const shown=motion.shownAnims(l),motionGrid=el(body,'div','','li-grid')
+    // Writing one side also writes the other, so an old `transition` is carried over.
+    const setSide=(side,patch)=>row=>{
+     const [first,second]=motion.shownAnims(row).map(a=>({type:a.type,duration:round(a.duration)}))
+     const list=[first,second],own=list[side],other=list[1-side]
+     Object.assign(own,patch)
+     if(own.type){
+      const room=Math.max(.1,row.duration-(other.type?other.duration:0))
+      own.duration=round(clamp(own.duration||.5,.1,Math.min(3,room)))
+     }
+     row.animIn=first;row.animOut=second;row.transition=''
+    }
+    // The panel is drawn again after each change; put the focus back on the same control.
+    const keep=(input,key)=>{
+     input.dataset.key=key
+     input.addEventListener('change',()=>host.querySelector('[data-key="'+key+'"]')?.focus({preventScroll:true}))
+     return input
+    }
+    ;['vào','ra'].forEach((word,side)=>{
+     const labels=Object.fromEntries(Object.entries(animations).map(([id,x])=>[id,x[side]]))
+     keep(choose(motionGrid,'Hiệu ứng '+word,shown[side].type,labels,(row,value)=>setSide(side,{type:value})(row)),'anim-'+side)
+     const time=keep(numeric(motionGrid,'Thời gian '+word+' (giây)',shown[side].duration||.5,.1,3,.1,(row,n)=>setSide(side,{duration:n})(row)),'anim-time-'+side)
+     time.disabled=!shown[side].type
+    })
    }
    if(l.kind==='video'||l.kind==='audio'){
     section('Phát lại')

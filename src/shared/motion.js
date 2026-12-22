@@ -56,14 +56,72 @@
    return key
   })
  }
- function animated(l,t){
-  const p=pose(l,t)
-  if(l.transition==='fade')p.opacity*=clamp(Math.min(t,l.duration-t)/Math.min(.35,l.duration/2),0,1)
-  if(l.transition==='slide')p.x-=clamp(1-t/Math.min(.35,l.duration),0,1)
-  return p
- }
  function num(value,low,high,fallback=low){
   return Number.isFinite(+value)?+clamp(+value,low,high).toFixed(6):fallback
+ }
+ // Entry and exit animations. A side type names the edge the layer comes from or leaves to.
+ const moves={
+  fade:{fade:1},
+  left:{x:-1},right:{x:1},up:{y:-1},down:{y:1},
+  zoom:{fade:1,shrink:.7},
+  pop:{pop:1},
+  spin:{fade:1,shrink:.7,turn:180}
+ }
+ const modern=l=>l.animIn!==undefined||l.animOut!==undefined
+ // The old `transition` field keeps its own rendering until one of the new fields is written.
+ const old=l=>modern(l)?'':l.transition
+ // [in, out], each {type,duration}. Together they are never longer than the layer.
+ function anims(l){
+  const list=[l.animIn,l.animOut].map(a=>({type:Object.hasOwn(moves,a?.type||'')?a.type:'',duration:num(a?.duration??.5,.1,3,.5)}))
+  const sum=list.reduce((n,a)=>n+(a.type?a.duration:0),0)
+  if(sum>l.duration)for(const a of list)a.duration=num(a.duration*l.duration/sum,0,3,0)
+  return list
+ }
+ // What a panel should show, translating the old transition into the matching new choice.
+ function shownAnims(l){
+  const short=Math.min(.35,l.duration/2)
+  if(old(l)==='fade')return [{type:'fade',duration:short},{type:'fade',duration:short}]
+  if(old(l)==='slide')return [{type:'left',duration:Math.min(.35,l.duration)},{type:'',duration:.5}]
+  return anims(l)
+ }
+ // `u` runs from 0 (away) to 1 (at rest) and `q` is the eased distance that is left.
+ function animate(p,l,t){
+  anims(l).forEach((a,out)=>{
+   if(!a.type||!a.duration)return
+   const m=moves[a.type],u=clamp((out?l.duration-t:t)/a.duration,0,1),q=(1-u)**2
+   if(m.fade)p.opacity*=u
+   if(m.pop){p.opacity*=Math.min(1,4*u);p.scale*=.4+.6*(1+2.70158*(u-1)**3+1.70158*(u-1)**2)}
+   if(m.shrink)p.scale*=1-m.shrink*q
+   if(m.x)p.x+=m.x*q
+   if(m.y)p.y+=m.y*q
+   if(m.turn)p.rotation+=(out?m.turn:-m.turn)*q
+  })
+  return p
+ }
+ function animatedExpression(expr,l,prop,clock){
+  anims(l).forEach((a,out)=>{
+   if(!a.type||!a.duration)return
+   const m=moves[a.type],u='clip('+(out?'('+num(l.duration,0,1e7,0)+'-'+clock+')':clock)+'/'+a.duration+',0,1)',q='pow(1-'+u+',2)'
+   const factors=[]
+   if(prop==='opacity'){
+    if(m.fade)factors.push(u)
+    if(m.pop)factors.push('min(1,4*'+u+')')
+   }
+   if(prop==='scale'){
+    if(m.pop)factors.push('(0.4+0.6*(1+2.70158*pow('+u+'-1,3)+1.70158*pow('+u+'-1,2)))')
+    if(m.shrink)factors.push('(1-'+m.shrink+'*'+q+')')
+   }
+   if(factors.length)expr='('+expr+')*'+factors.join('*')
+   if((prop==='x'||prop==='y')&&m[prop])expr+=(m[prop]<0?'-':'+')+q
+   if(prop==='rotation'&&m.turn)expr+=(out?'+':'-')+m.turn+'*'+q
+  })
+  return expr
+ }
+ function animated(l,t){
+  const p=pose(l,t)
+  if(old(l)==='fade')p.opacity*=clamp(Math.min(t,l.duration-t)/Math.min(.35,l.duration/2),0,1)
+  if(old(l)==='slide')p.x-=clamp(1-t/Math.min(.35,l.duration),0,1)
+  return animate(p,l,t)
  }
  // The value of one property as an FFmpeg expression of `clock`, which starts at zero with the layer.
  function expression(l,prop,min,max,base,clock='t'){
@@ -75,9 +133,9 @@
    const [a,from]=keys[i-1],[b,to]=keys[i]
    if(to.value!==from.value)expr+='+'+(to.value-from.value)+'*'+from.ease.expr('clip(('+clock+'-'+a+')/('+b+'-'+a+'),0,1)')
   }
-  if(prop==='x'&&l.transition==='slide')expr+='-max(0,1-'+clock+'/'+Math.min(.35,l.duration)+')'
-  return expr
+  if(prop==='x'&&old(l)==='slide')expr+='-max(0,1-'+clock+'/'+Math.min(.35,l.duration)+')'
+  return animatedExpression(expr,l,prop,clock)
  }
- const api={pose,putKey,cut,animated,expression,num,eases,props,textLayer,sameKey}
+ const api={pose,putKey,cut,animated,expression,num,eases,props,textLayer,sameKey,anims,shownAnims,old}
  if(typeof module!=='undefined')module.exports=api;else window.Motion=api
 })()
