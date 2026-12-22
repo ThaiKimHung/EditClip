@@ -60,7 +60,7 @@ function draw(){
 function select(i,play=false){
  v.pause();idx=i;const c=cur()
  $('empty').hidden=!!c;$('params').disabled=!c
- $('lines').replaceChildren()
+ window.CaptionPanel?.sync()
  for(const id of ['split','copy','del','play','seek','export','speech','extract','divide','best','srt'])$(id).disabled=!c
  $('clipname').textContent=c?asset(c.id).name:'Chưa chọn đoạn'
  if(!c){plan=null;v.removeAttribute('src');v.load();const back=$('frame').querySelector('.backdrop');if(back)back.hidden=true;$('subtitle').textContent=$('headline').textContent='';$('time').textContent=$('duration').textContent='00:00.0';$('seek').value=0;return}
@@ -71,12 +71,6 @@ function select(i,play=false){
  for(let k of ['start','end','title','volume','fx'])$(k).value=typeof c[k]==='number'?+c[k].toFixed(3):c[k]
  if(v.getAttribute('src')!=='file/'+c.id)v.src='file/'+c.id
  v.currentTime=c.start;timing();clipControls()
- for(let line of c.lines.filter(x=>x.e>c.start&&x.s<c.end)){
- let input=document.createElement('input');input.value=line.t;input.title=fmt(line.s)+' – '+fmt(line.e)
- input.onfocus=()=>{v.currentTime=Math.max(c.start,line.s)}
- input.onchange=()=>{remember();line.t=input.value;save();timing();tick()}
- $('lines').append(input)
- }
  stylePreview();tick();if(play)v.play().catch(e=>status(e.message))
 }
 function timing(){
@@ -101,7 +95,6 @@ function clipControls(){
 function stylePreview(){
  let c=cur();if(!c)return
  v.volume=Math.min(1,c.volume);$('vol').textContent=Math.round(100*c.volume)+'%'
- $('headline').textContent=c.title
  v.defaultPlaybackRate=v.playbackRate=Track.speed(c)
  framing()
 }
@@ -112,11 +105,10 @@ function tick(){
  const skip=!v.paused&&Track.gapEnd(c,plan,t)
  if(skip){if(skip>=c.end-.012)next();else v.currentTime=skip;return}
  const out=plan.map(t),before=d.clips[idx-1]&&Track.trans(d.clips[idx-1])
- $('headline').textContent=out<(c.headlineSeconds||Infinity)?c.title:''
  framing()
  v.parentElement.style.opacity=before&&!v.paused?Math.min(1,out/before.duration):1
  $('seek').value=out;$('time').textContent=fmt(out)
- Words.preview($('subtitle'),c.lines?.length?plan.clean:[],out,c.karaoke)
+ CaptionStyle.preview($('subtitle'),$('headline'),c,c.lines?.length?plan.clean:[],out,d.opt)
  let bar=$('track').querySelector('.needle');if(bar)bar.style.left=100*Math.min(1,out/plan.length)+'%'
  if(!v.paused&&t>=c.end-.012)next()
 }
@@ -316,17 +308,4 @@ on('best',()=>{
  }
  if(!cuts.length)return status('Tạo phụ đề trước để phân tích mật độ lời nói.')
  replaceCuts(cuts)
-})
-on('srt',()=>{
- let offset=0,lines=[]
- const stamp=t=>new Date(Math.round(t*1000)).toISOString().slice(11,23).replace('.',',')
- for(let c of d.clips){
- const plan=planOf(c)
- for(let x of plan.clean){
- if(x.s<x.e&&x.t)lines.push((lines.length+1)+'\r\n'+stamp(offset+x.s)+' --> '+stamp(offset+x.e)+'\r\n'+x.t+'\r\n')
- }
- offset+=plan.length
- }
- if(!lines.length)return status('Chưa có phụ đề.')
- let a=document.createElement('a');a.download=d.name+'.srt';a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.join('\r\n')],{type:'text/plain'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
 })

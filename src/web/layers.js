@@ -121,8 +121,7 @@
   Track.show(base,c,d.opt,asset(c.id),t,'layerTone')
   const before=part.index>0&&Track.trans(d.clips[part.index-1])
   base.parentElement.style.opacity=before?Math.min(1,local/before.duration):1
-  $('mlTitle').textContent=local<(c.headlineSeconds||Infinity)?c.title||'':''
-  Words.preview($('mlCaption'),c.lines?.length?part.plan.clean:[],local,c.karaoke)
+  CaptionStyle.preview($('mlCaption'),$('mlTitle'),c,c.lines?.length?part.plan.clean:[],local,d.opt)
   if(asset(d.opt.music))sync(music,d.opt.music,time%asset(d.opt.music).len,Sound.musicGain(d.opt,time,duration))
   else music.pause()
   $('mlSeek').value=time
