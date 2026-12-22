@@ -16,6 +16,7 @@
 <label>Màu sắc<select id="fx"><option value="">Nguyên bản</option><option value="warm">Nắng ấm</option><option value="bold">Rực rỡ</option><option value="mono">Đen trắng</option></select></label>
 <label>Âm lượng gốc <span id="vol"></span><input type="range" id="volume" min="0" max="2" step=".01"><small>Trên 100% chỉ nghe được ở tệp xuất.</small></label>
 <label>Tốc độ (0,25 – 4 lần)<input id="speed" type="number" min=".25" max="4" step=".05"><small id="outlen"></small></label>
+<label><input type="checkbox" id="smooth" aria-describedby="smoothNote"> Chuyển động mượt</label><p id="smoothNote">Cho đoạn chậm hơn 1×. Xuất lâu hơn; xem trước chưa làm mượt.</p>
 <details class="group"><summary>Khung hình và xoay</summary>
 <p id="faceNote" hidden>Bám mặt đang bật. Khi thấy mặt, khung đi theo mặt và các thanh chỉnh khung không có tác dụng. <button type="button" id="faceOff">Tắt bám mặt</button></p>
 <label>Phóng to <output id="zoomText"></output><input type="range" id="zoom" min="1" max="4" step=".01"></label>
@@ -30,6 +31,10 @@
 <label>Nhiệt độ màu (lạnh – ấm)<input type="range" id="temperature" min="-1" max="1" step=".01"></label>
 <p>Màu xem trước có thể lệch nhẹ so với tệp xuất.</p>
 <button type="button" id="colorReset">Đặt lại màu</button></details>
+<details class="group"><summary>Chống rung</summary>
+<label>Mức chống rung<select id="steadyLevel"><option value="light">Nhẹ</option><option value="medium" selected>Vừa</option><option value="strong">Mạnh</option></select></label>
+<div class="pair"><button type="button" id="steady">Chống rung đoạn này</button><button type="button" id="steadyOff" hidden>Dùng lại bản gốc</button></div>
+<p>Tạo bản video mới, hơi phóng to để giấu viền. Thời lượng và âm thanh giữ nguyên. Video dài sẽ mất nhiều phút.</p></details>
 <details class="group"><summary>Chuyển cảnh sang đoạn sau</summary>
 <label>Kiểu<select id="trans"><option value="">Không chuyển cảnh</option></select></label>
 <label>Thời lượng (giây)<input type="number" id="transTime" min=".1" max="2" step=".1"></label>

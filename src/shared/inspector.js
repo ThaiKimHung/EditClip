@@ -5,6 +5,23 @@
  const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const {pose,putKey,animated,textLayer,sameKey,eases}=motion
  const local=(l,time)=>clamp(time-l.at,0,l.duration)
+ // Only layers around the playhead get an element, because every media element holds a decoder.
+ const AHEAD=4,BEHIND=1,DECODERS=8
+ const isMedia=l=>l.kind==='video'||l.kind==='audio'
+ // The layers that need an element: all on screen and the selected one, then those that start soon or have just
+ // ended, nearest first, while decoders are free.
+ function near(layers,time,selected){
+  const wanted=new Map(),spare=[]
+  let decoders=0
+  const want=l=>{wanted.set(l.uid,l);if(isMedia(l))decoders++}
+  for(const l of layers){
+   const wait=l.at-time,gone=time-l.at-l.duration
+   if(l.uid===selected||!l.hidden&&wait<=0&&gone<0)want(l)
+   else if(!l.hidden&&wait<AHEAD&&gone<BEHIND)spare.push([wait>0?wait:gone*AHEAD/BEHIND,l])
+  }
+  for(const [,l] of spare.sort((a,b)=>a[0]-b[0]))if(!isMedia(l)||decoders<DECODERS)want(l)
+  return wanted
+ }
  const round=x=>Math.round(x*1000)/1000
  function sourceTime(l,t){
   return (l.offset||0)+(l.reverse?l.duration-t:t)*(l.speed||1)
@@ -22,7 +39,7 @@
   l.duration=length
  }
  if(typeof module!=='undefined'){
-  module.exports={pose,animated,sourceTime,retime,putKey}
+  module.exports={pose,animated,sourceTime,retime,putKey,near}
   return
  }
  const el=(parent,tag,label='',cls='')=>{
@@ -47,12 +64,15 @@
   const nodes=new Map()
   let previous,playing=false,draft,updateTime=()=>{}
   function sync(node,l,t,active){
+   const at=t=>clamp(sourceTime(l,t),0,Number.isFinite(node.duration)?Math.max(0,node.duration-.001):Infinity)
    if(!active){
     if(!node.paused)node.pause()
+    // A layer that starts soon already holds its first frame, so it appears without a flash.
+    if(t<0&&!node.seeking&&Math.abs(node.currentTime-at(0))>.004)node.currentTime=at(0)
     return
    }
    const speed=l.speed||1
-   const target=clamp(sourceTime(l,t),0,Number.isFinite(node.duration)?Math.max(0,node.duration-.001):Infinity)
+   const target=at(t)
    const play=playing&&!l.reverse
    node.muted=!!(l.muted||l.reverse)
    node.volume=clamp(Sound.gain(l,t),0,1)
@@ -63,61 +83,66 @@
    }
    if(play&&node.paused&&!node.ended)node.play().catch(()=>{})
   }
+  function release(node){
+   if(node.pause){node.pause();node.removeAttribute('src');node.load()}
+   node.fx?.canvas.remove()
+   node.remove()
+  }
+  function create(l){
+   const tag=textLayer(l)?'div':l.kind==='image'?'img':l.kind
+   if(!['div','img','audio','video'].includes(tag))return
+   const node=el(overlay,tag,'','li-'+l.kind)
+   node.hidden=true
+   node.dataset.kind=l.kind
+   node.dataset.source=l.id||''
+   if(tag!=='div'){
+    if(node.pause){
+     node.preload='auto'
+     node.playsInline=true
+     node.onloadedmetadata=()=>{tick();ctx.loaded?.()}
+    }
+    node.src='file/'+encodeURIComponent(l.id)
+    node.decode?.().catch(()=>{})
+   }
+   nodes.set(l.uid,node)
+   return node
+  }
   function tick(run=playing){
    playing=!!run
-   for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
-   const {layers,time}=ctx.get()
-   const box={width:overlay.clientWidth,height:overlay.clientHeight}
-   for(const original of layers){
-    const l=draft?.uid===original.uid?draft:original
-    const node=nodes.get(l.uid)
-    if(!node)continue
-    const t=time-l.at,active=!l.hidden&&t>=0&&t<l.duration
-    if(l.kind==='video'||l.kind==='audio')sync(node,l,t,active)
-    node.hidden=!active||l.kind==='audio'
-    if(node.hidden){Look.hide(node);continue}
-    const p=animated(l,t),style=node.style
-    style.left=p.x*100+'%'
-    style.top=p.y*100+'%'
-    style.transform='translate(-50%,-50%) rotate('+p.rotation+'deg)'
-    style.opacity=p.opacity
-    ;(textLayer(l)?TextStyle:Look).paint(node,l,t,p,box)
-   }
-   updateTime(time)
-  }
-  function reconcile(layers){
+   const {layers,time,selected}=ctx.get()
+   const wanted=near(layers,time,selected)
    for(const [uid,node] of nodes){
-    if(layers.some(l=>l.uid===uid&&node.dataset.source===(l.id||'')&&node.dataset.kind===l.kind))continue
-    if(node.pause){node.pause();node.removeAttribute('src');node.load()}
-    node.remove();nodes.delete(uid)
+    const l=wanted.get(uid)
+    if(l&&node.dataset.source===(l.id||'')&&node.dataset.kind===l.kind)continue
+    release(node);nodes.delete(uid)
    }
-   layers.forEach((l,index)=>{
-    let node=nodes.get(l.uid)
-    if(!node){
-     const tag=textLayer(l)?'div':l.kind==='image'?'img':l.kind
-     if(!['div','img','audio','video'].includes(tag))return
-     node=el(overlay,tag,'','li-'+l.kind)
-     node.hidden=true
-     node.dataset.kind=l.kind
-     node.dataset.source=l.id||''
-     if(tag!=='div'){
-      if(node.pause){
-       node.preload='metadata'
-       node.playsInline=true
-       node.onloadedmetadata=()=>tick()
-      }
-      node.src='file/'+encodeURIComponent(l.id)
-     }
-     nodes.set(l.uid,node)
-    }
-    node.style.zIndex=index+1
+   for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
+   const box={width:overlay.clientWidth,height:overlay.clientHeight}
+   layers.forEach((original,index)=>{
+    if(!wanted.has(original.uid))return
+    const node=nodes.get(original.uid)||create(original)
+    if(!node)return
+    Look.put(node,'zIndex',String(index+1))
+    const l=draft?.uid===original.uid?draft:original
+    const t=time-l.at,active=!l.hidden&&t>=0&&t<l.duration
+    if(isMedia(l))sync(node,l,t,active)
+    const hidden=!active||l.kind==='audio'
+    if(node.hidden!==hidden)node.hidden=hidden
+    if(hidden){Look.hide(node);return}
+    const p=animated(l,t)
+    Look.put(node,'left',p.x*100+'%')
+    Look.put(node,'top',p.y*100+'%')
+    Look.put(node,'transform','translate(-50%,-50%) rotate('+p.rotation+'deg)')
+    // Look sets the opacity of pictures, which it may have to hide behind its canvas.
+    if(textLayer(l))Look.put(node,'opacity',p.opacity)
+    ;(textLayer(l)?TextStyle:Look).paint(node,l,t,p,box)
    })
+   updateTime(time)
   }
   function draw(){
    const {layers,selected,assets}=ctx.get()
    draft=null
    updateTime=()=>{}
-   reconcile(layers)
    tick()
    const l=layers.find(item=>item.uid===selected)
    const scroll=previous===selected?host.scrollTop:0

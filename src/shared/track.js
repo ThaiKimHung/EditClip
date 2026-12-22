@@ -12,6 +12,8 @@ const fill=v=>v==='blur'?'blur':v?'1':''
 const covers=v=>fill(v)==='1'
 const bg=v=>/^#[0-9a-f]{6}$/i.test(v)?v.toLowerCase():'#000000'
 const speed=c=>clamp(c.speed||1,.25,4,1)
+// In-between frames are only worth computing for slowed clips.
+const smooth=c=>c.smooth===true&&speed(c)<1
 const rotate=c=>[90,180,270].includes(+c.rotate)?+c.rotate:0
 const zoom=c=>clamp(c.zoom,1,4,1)
 const cx=c=>clamp(c.cx,0,1,.5)
@@ -81,7 +83,30 @@ function matrix(a){
  const offset=(1-a.contrast)*.51+a.brightness*1.164
  return base.map(row=>[...row.map((v,k)=>v*gain[k]),0,offset]).concat([[0,0,0,1,0]])
 }
-const api={ratios,size,fill,covers,bg,speed,rotate,zoom,cx,cy,manual,adj,view,follows,facePosition,transitions,trans,resolutions,rates,output,presets,gifSeconds,estimate,sourceAt,gapEnd,matrix}
+// Plain Vietnamese for technical errors, with what to do next. It lives here because every page and the server
+// already load this file. The first pattern that matches wins.
+const causes=[
+ [/failed to fetch|fetch failed|networkerror|load failed|ECONNREFUSED|ECONNRESET/i,'Mất kết nối với LumaCut. Mở lại Mo-Web.cmd rồi thử lại.'],
+ [/ENOSPC|no space left/i,'Ổ đĩa đã đầy. Giải phóng dung lượng rồi thử lại.'],
+ [/ENOMEM|out of memory|cannot allocate|allocation failed/i,'Máy không đủ bộ nhớ. Đóng bớt ứng dụng hoặc giảm độ phân giải rồi thử lại.'],
+ [/cannot find module|spawn \S+ ENOENT/i,'Thiếu một thành phần của LumaCut. Cài đặt lại rồi thử lại.'],
+ [/ENOENT|no such file/i,'Không tìm thấy tệp cần dùng. Kiểm tra tư liệu trong dự án rồi thử lại.'],
+ [/EACCES|EPERM|EBUSY|permission denied/i,'Không truy cập được tệp. Đóng chương trình đang mở tệp đó rồi thử lại.'],
+ [/invalid data found|moov atom/i,'Không đọc được tệp này. Tệp có thể bị hỏng, hãy thử tệp khác.'],
+ [/play\(\) (failed|request)|user didn't interact/i,'Trình duyệt chưa cho phát. Bấm nút phát thêm một lần.'],
+ [/no supported source|NotSupportedError/i,'Trình duyệt không phát được tệp này. Hãy thử tệp MP4 H.264.'],
+ [/unexpected (token|end)|JSON/i,'Tệp hoặc dữ liệu không đúng định dạng. Hãy chọn lại tệp.'],
+ [/ @ 0x|ffmpeg|ffprobe|filter|codec/i,'Không xử lý được video hoặc âm thanh này. Thử lại, hoặc đổi sang tệp MP4 H.264.']
+]
+// Signs of a raw dump inside an otherwise Vietnamese message.
+const dump=/ @ 0x|Traceback|Error\b|\bCannot |\bundefined\b|\bfailed\b|no such file|[A-Za-z]:\\|\/(Users|home|var|private|tmp)\/|\bE[A-Z]{3,}:/
+function friendly(error,quiet){
+ const raw=String(error?.message??error??'')
+ if(!raw||/[À-ỹĐđ]/.test(raw)&&!/^ff(mpeg|probe) lỗi/.test(raw)&&!dump.test(raw))return raw
+ if(!quiet)console.error(error)
+ return causes.find(([pattern])=>pattern.test(raw))?.[1]||'Chưa thực hiện được. Hãy thử lại, nếu vẫn lỗi thì tải lại trang.'
+}
+const api={friendly,ratios,size,fill,covers,bg,speed,smooth,rotate,zoom,cx,cy,manual,adj,view,follows,facePosition,transitions,trans,resolutions,rates,output,presets,gifSeconds,estimate,sourceAt,gapEnd,matrix}
 if(typeof module!=='undefined'){module.exports=api;return}
 
 const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
@@ -174,5 +199,10 @@ function still(video,c,opt,m,t,resolution,id){
  paintPicture(ctx,video,f,at,at.dx*k,at.dy*k,at.dw*k,at.dh*k)
  return canvas
 }
+// A lost connection reaches every page through this error. The type stays, because callers check it.
+const request=window.fetch.bind(window)
+window.fetch=(...args)=>request(...args).catch(e=>{
+ throw e.name==='TypeError'?new TypeError(friendly(e)):e
+})
 window.Track={...api,css,show,still,behind}
 })()

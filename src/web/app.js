@@ -77,7 +77,7 @@ function select(i,play=false){
  input.onchange=()=>{remember();line.t=input.value;save();timing();tick()}
  $('lines').append(input)
  }
- stylePreview();tick();if(play)v.play().catch(e=>status(e.message))
+ stylePreview();tick();if(play)v.play().catch(e=>status(Track.friendly(e)))
 }
 function timing(){
  const c=cur();plan=planOf(c)
@@ -89,9 +89,12 @@ const framing=()=>Track.show(v,cur(),d.opt,asset(cur().id),v.currentTime,'trackT
 function clipControls(){
  const c=cur(),a=c.adj||{},m=asset(c.id)
  $('speed').value=Track.speed(c)
+ $('smooth').checked=c.smooth===true;$('smooth').disabled=Track.speed(c)>=1
  $('zoom').value=Track.zoom(c);$('zoomText').textContent=Track.zoom(c).toFixed(2)+'×';$('cx').value=Track.cx(c);$('cy').value=Track.cy(c)
  $('rotate').value=Track.rotate(c);$('flip').setAttribute('aria-pressed',String(!!c.flip))
  for(const [k,def] of [['brightness',0],['contrast',1],['saturation',1],['temperature',0]])$(k).value=a[k]??def
+ $('steadyOff').hidden=!steadyFrom(c.id)
+ if(m.stable)$('steadyLevel').value=m.stable.strength
  const last=idx===d.clips.length-1,t=Track.trans(c)
  $('trans').value=t?.type||'';$('transTime').value=t?.duration??.5
  $('trans').disabled=last;$('transTime').disabled=last||!t
@@ -125,7 +128,7 @@ v.onended=next;v.onloadeddata=()=>tick();v.onseeked=()=>{tick();syncMusic()};v.o
 v.onerror=()=>{if(cur())status('Không xem trước được định dạng này. Hãy thử MP4 H.264.')}
 function loop(){if(!v.paused)tick();requestAnimationFrame(loop)}loop()
 $('seek').oninput=()=>{if(cur())v.currentTime=Track.sourceAt(cur(),plan,+$('seek').value)}
-on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=cur().end-.03)v.currentTime=cur().start;v.play().catch(e=>status(e.message))})
+on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=cur().end-.03)v.currentTime=cur().start;v.play().catch(e=>status(Track.friendly(e)))})
 for(let k of ['title','fx','volume','start','end'])$(k).onchange=()=>{
  let c=cur(),val=['start','end','volume'].includes(k)?+$(k).value:$(k).value
  let a={...c,[k]:val}
@@ -146,6 +149,7 @@ for(const k of ['zoom','cx','cy'])slider(k,(c,n)=>c[k]=n)
 for(const k of ['brightness','contrast','saturation','temperature'])slider(k,(c,n)=>c.adj={...c.adj,[k]:n})
 function edit(fn){remember();fn(cur());refresh()}
 $('speed').onchange=()=>edit(c=>c.speed=Track.speed({speed:+$('speed').value}))
+$('smooth').onchange=()=>edit(c=>c.smooth=$('smooth').checked)
 $('rotate').onchange=()=>edit(c=>c.rotate=+$('rotate').value)
 on('flip',()=>edit(c=>c.flip=!c.flip))
 on('frameReset',()=>edit(c=>{for(const k of ['zoom','cx','cy','rotate','flip'])delete c[k]}))
@@ -186,7 +190,7 @@ async function ingest(files){
  if(!/\.(mp4|webm|mov|mkv|mp3|wav|m4a|ogg)$/i.test(f.name)){errors.push(f.name+' • Thêm ảnh hoặc LUT trong Dựng nhiều lớp.');continue}
  try{status('Đang nhập '+f.name);let m=await api('import/'+encodeURIComponent(f.name.split('.').pop()),f)
  m.name=f.name;d.assets.push(m);if(m.video)addClip(m);else d.opt.music=m.id;refresh()
- }catch(e){errors.push(f.name+' • '+e.message)}
+ }catch(e){errors.push(f.name+' • '+Track.friendly(e))}
  }
  busy=false;status(errors.join(' | ')||'Đã nhập '+files.length+' tệp')
 }
@@ -196,7 +200,7 @@ $('load').onchange=async e=>{
  try{let obj=JSON.parse(await e.target.files[0].text())
  if(!obj.assets.every(m=>/^[a-f0-9-]{36}\.[a-z0-9]+$/.test(m.id))||!obj.clips.every(c=>obj.assets.some(m=>m.id===c.id)&&len(c)>0&&Array.isArray(c.lines))||!Object.hasOwn(Track.ratios,obj.opt.ratio))throw Error('Tệp dự án sai định dạng')
  await Projects.importCopy(obj)
- }catch(err){status(err.message)}e.target.value=''
+ }catch(err){status(Track.friendly(err))}e.target.value=''
 }
 on('folder',()=>api('folder',{}))
 for(let k of ['aiTab','editTab'])on(k,()=>{let ai=k==='aiTab';$('edit').hidden=ai;$('auto').hidden=!ai;$('aiTab').classList.toggle('active',ai);$('editTab').classList.toggle('active',!ai)})
@@ -241,6 +245,39 @@ on('export',()=>openExport(run));on('close',()=>$('modal').close())
 on('speech',()=>run('speech'))
 for(let mode of ['merge','batch'])on(mode,()=>{$('modal').close();exportRun(mode)})
 on('cancel',()=>api('cancel',{}))
+// The video a steadied copy was made from, when the project still has it.
+const steadyFrom=id=>asset(asset(id)?.stable?.id)
+// A steadier copy of a video: one made earlier at this strength, else a new one. The layer window uses it too.
+async function steady(id,strength,progress){
+ const source=steadyFrom(id)||asset(id)
+ const made=d.assets.find(m=>m.stable?.id===source.id&&m.stable.strength===strength)
+ if(made)return made
+ if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
+ await api('run',{mode:'stabilize',id:source.id,strength})
+ for(;;){
+  const r=await api('status')
+  window.resourceProgress?.(r)
+  if(r.error)throw Error(r.error)
+  if(!r.busy)return {...r.result,name:'Chống rung · '+source.name,enabled:false}
+  progress(r.status||'Đang xử lý…')
+  await new Promise(ok=>setTimeout(ok,350))
+ }
+}
+on('steady',async()=>{
+ if(busy)return status('Đang xử lý tác vụ trước')
+ const c=cur()
+ busy=true;v.pause();$('cancel').hidden=false
+ for(const el of document.querySelectorAll('header,main,footer>.bar:first-child,#tracks'))el.inert=true
+ try{
+  const m=await steady(c.id,$('steadyLevel').value,status)
+  remember()
+  if(!asset(m.id))d.assets.push(m)
+  c.id=m.id;refresh()
+  status('Đã chống rung đoạn này. Bấm “Dùng lại bản gốc” nếu muốn bỏ.')
+ }catch(e){status(Track.friendly(e))}
+ finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false);$('steady').focus({preventScroll:true})}
+})
+on('steadyOff',()=>{edit(c=>c.id=steadyFrom(c.id).id);$('steady').focus({preventScroll:true})})
 async function run(mode){
  if(busy)return status('Đang xử lý tác vụ trước')
  busy=true;$('modal').close();v.pause();$('cancel').hidden=false
@@ -260,7 +297,7 @@ async function run(mode){
  }
  status((r.batch||'')+'   '+r.status);await new Promise(resolve=>setTimeout(resolve,400))
  }
- }catch(e){status(e.message)}finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false)}
+ }catch(e){status(Track.friendly(e))}finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false)}
 }
 function replaceCuts(cuts){if(!cuts.length)return status('Không tìm thấy câu phù hợp. Kiểm tra phụ đề và từ khóa.');remember();d.clips=cuts;idx=0;refresh();status('Đã tạo '+cuts.length+' đoạn • Có thể hoàn tác bằng ↶')}
 // Only the part that still ends at the old cut keeps its transition.
@@ -273,7 +310,7 @@ setInterval(()=>api('ping').catch(()=>status('Mất kết nối. Mở lại Mo-W
 // Nothing can be edited until the project has arrived, or what was typed would be lost.
 const editor=document.querySelectorAll('header,main,footer')
 for(const el of editor)el.inert=true
-Projects.load().then(x=>{if(x)d=x;draw();loaded=true;for(const el of editor)el.inert=false}).catch(e=>status(e.message))
+Projects.load().then(x=>{if(x)d=x;draw();loaded=true;for(const el of editor)el.inert=false}).catch(e=>status(Track.friendly(e)))
 
 
 const bg=new Audio()

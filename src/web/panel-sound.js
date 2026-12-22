@@ -66,6 +66,7 @@
   keep(toggle(body,'Giữ cao độ giọng khi đổi tốc độ',l.keepPitch!==false,(row,on)=>row.keepPitch=on),'pitch')
   if(l.kind==='audio'){
    percent(body,'duck','Tự nhỏ khi video gốc có tiếng nói (%)',Sound.value(l.duck,0,1,0),0,100,(row,n)=>row.duck=n)
+   keep(toggle(body,'Giảm nhạc nền khi lớp này phát',l.lowersMusic===true,(row,on)=>row.lowersMusic=on),'lowers')
    const actions=el(body,'div','','li-options')
    const find=keep(button(actions,'Tìm nhịp',async()=>{
     const uid=l.uid

@@ -2,6 +2,8 @@
 ;(()=>{
  // Sections stay open or closed while the page is open, across redraws and layers.
  const opened=new Set(['color'])
+ const strengths={light:'Nhẹ',medium:'Vừa',strong:'Mạnh'}
+ let strength='medium'
  ;(window.LayerPanels??={}).visual=(ui,l)=>{
   const {body,ctx,el,edit,button,numeric,choose,color,toggle}=ui
   const s=Look.spec(l)
@@ -31,6 +33,22 @@
   const field=(parent,name,label,value,min,max,scale,step)=>slider(parent,name,label,value,min,max,(row,n)=>row[name]=n,scale,step)
   const note=(parent,text)=>el(parent,'small',text)
 
+  if(l.kind==='video'&&!l.alpha){
+   const m=ctx.get().assets.find(x=>x.id===l.id)
+   const box=el(body,'details','','li-group')
+   box.open=opened.has('steady')
+   el(box,'summary','Chống rung')
+   box.ontoggle=()=>{if(box.open)opened.add('steady');else opened.delete('steady')}
+   const inside=el(box,'div')
+   const list=el(el(inside,'label','Mức chống rung'),'select')
+   for(const [id,name] of Object.entries(strengths))list.add(new Option(name,id,false,id===(m?.stable?.strength||strength)))
+   list.onchange=()=>strength=list.value
+   const bar=el(inside,'div','','li-options')
+   button(bar,'Chống rung lớp này',()=>ctx.stabilize(l.uid,list.value)).dataset.key='steady'
+   if(ctx.get().assets.some(x=>x.id===m?.stable?.id))button(bar,'Dùng lại bản gốc',()=>ctx.unstabilize(l.uid))
+   el(inside,'small','Tạo bản video mới, hơi phóng to để giấu viền. Thời lượng và âm thanh giữ nguyên.')
+  }
+
   const tone=group('color','Màu sắc',remove('fx','brightness','contrast','saturation','temperature','hue','blur','sharpen','vignette','lut'))
   refocus(choose(tone.inside,'Bộ lọc',Object.hasOwn(Look.presets,l.fx||'')?l.fx||'':'',Object.fromEntries(Object.entries(Look.presets).map(([id,x])=>[id,x.label])),(row,value)=>row.fx=value),'fx')
   field(tone.inside,'brightness','Độ sáng',l.brightness??0,-100,100)
@@ -47,7 +65,7 @@
    try{
     const id=await ctx.importLut()
     if(id)edit(row=>row.lut=id)
-   }catch(e){el(tone.inside,'p',e.message)}
+   }catch(e){el(tone.inside,'p',Track.friendly(e))}
   })
   if(l.lut)button(bar,'Gỡ LUT',()=>edit(row=>delete row.lut))
   note(tone.inside,'Màu xem nhanh là ước tính. Dựng thử MP4 để xem màu chính xác và LUT.')

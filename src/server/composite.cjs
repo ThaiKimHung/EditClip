@@ -3,6 +3,14 @@ const fs=require('node:fs'),path=require('node:path')
 const {num}=require('../shared/motion.js')
 const exporter=require('./export.cjs')
 const text=require('./layers/text.cjs'),visual=require('./layers/visual.cjs'),sound=require('./layers/sound.cjs')
+// The size the filters receive. Phone videos and photos may carry a note to turn them, which decoding applies
+// and probe does not report, so one decoded frame is asked.
+async function decoded(file,{ff,dir,j}){
+ await ff(['-i',file,'-frames:v','1','-pix_fmt','yuv444p','-f','yuv4mpegpipe','size.y4m'],dir,j)
+ const head=fs.readFileSync(path.join(dir,'size.y4m')).toString('latin1',0,80)
+ fs.rmSync(path.join(dir,'size.y4m'))
+ return [+/ W(\d+)/.exec(head)[1],+/ H(\d+)/.exec(head)[1]]
+}
 // Draws the layers over base.mp4. Each kind of layer is built by its own module in layers/.
 // With audio layers only, base.mp4 already has the final picture and it is copied.
 module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,probe,choice=exporter.profile()}){
@@ -27,7 +35,9 @@ module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,pro
     tracks.push({l,label,at,d})
    }
    if(l.kind==='audio')continue
-   src=visual.picture({l,i,index,image,speed,w,h,d,fps,dir,media,graph})
+   // Only a layer that would be far larger than the frame needs to know which way the source is turned.
+   const size=visual.huge(l,meta.w,meta.h,w,h)||visual.huge(l,meta.h,meta.w,w,h)?await decoded(file,{ff,dir,j}):undefined
+   src=visual.picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph})
   }
   video=visual.place({l,i,src,video,at,d,w,h,fps,graph})
  }
