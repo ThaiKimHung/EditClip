@@ -197,6 +197,27 @@ async function test(){
   await click('#merge')
   await page.waitForFunction(()=>/\.gif/.test(document.querySelector('#status').textContent),null,{timeout:120000})
   assert.ok(fs.readdirSync(renders).some(n=>n.endsWith('.gif')))
+
+  // AI Clips: an old yes/no fill still loads, and the blurred background is shown and handed over.
+  const handed=await state(),source=handed.clips[0]
+  handed.studio={items:[{id:source.id,start:0,end:2,volume:1,title:'Cảnh',lines:[],selected:true,score:80,why:[],points:{},story:{}}],opt:{ratio:'9:16',fill:true,face:false,headline:false,subs:false}}
+  assert.ok((await fetch(url+'save?pid=default',{method:'POST',headers:{origin:new URL(url).origin},body:JSON.stringify(handed)})).ok)
+  await page.goto(url+'?pid=default')
+  await page.waitForFunction(()=>document.querySelector('#preview')?.readyState>=2)
+  assert.equal(await page.inputValue('#fill'),'1')
+  assert.ok(await page.locator('#blurBack').isHidden())
+  await page.selectOption('#fill','blur')
+  await page.waitForFunction(()=>!document.querySelector('#blurBack').hidden)
+  await page.locator('#preview').scrollIntoViewIfNeeded()
+  await page.waitForFunction(()=>{const [r,g,b,a]=blurBack.getContext('2d').getImageData(8,8,1,1).data;return a===255&&Math.max(r,g,b)>60})
+  await shot('studio-blur.png')
+  const had=handed.clips.length
+  await page.route('**/save*',route=>route.fulfill({status:500,body:'full disk'}))
+  await click('#send');await page.waitForTimeout(500)
+  await page.unroute('**/save*')
+  await click('#send');await page.waitForURL(/editor/);await ready()
+  const got=await state()
+  assert.deepEqual([got.clips.length,got.opt.fill],[had+1,'blur'],'one failed and one good click add the clip once')
   assert.deepEqual(errors,[])
   console.log('OK: inert until loaded, speed, framing, fill, colour (preview = export = still), transitions, gaps, export dialog, draft preview, batch, GIF')
  }finally{

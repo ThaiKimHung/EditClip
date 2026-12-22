@@ -180,6 +180,8 @@ function tick(){
  $('headlineText').textContent=state.opt.headline&&t<c.start+3?c.title:''
  Words.preview($('subtitle'),state.opt.subs?c.lines:[],t,state.opt.karaoke)
 }
+// The browser delivers the first picture only once the player is on screen, long after 'loadeddata'.
+if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(function shown(){if(v.paused)tick();v.requestVideoFrameCallback(shown)})
 v.onseeked=tick;v.onplay=()=>{$('play').textContent='Ⅱ';function loop(){tick();if(!v.paused)requestAnimationFrame(loop)}loop()}
 v.onpause=()=>$('play').textContent='▶'
 on('play',()=>{if(!v.paused)return v.pause();if(v.currentTime>=active().end-.05||v.currentTime<active().start)v.currentTime=active().start;v.play().catch(e=>notice(e.message))})
@@ -250,8 +252,11 @@ on('shutdown',async()=>{
  clearInterval(heartbeat);lock(true);notice('Đã dừng web. Mở Mo-Web.cmd để khởi động lại.')
 })
 on('send',async()=>{
- project.clips.push(...cuts());Object.assign(project.opt,{ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang})
- if(await save())Projects.navigate(Projects.route('editor'))
+ const {clips,opt}=project
+ project.clips=[...clips,...cuts()];project.opt={...opt,ratio:state.opt.ratio,fill:Track.fill(state.opt.fill),face:state.opt.face,speaker:state.opt.speaker,lang:state.opt.lang}
+ if(await save())return Projects.navigate(Projects.route('editor'))
+ // Nothing was handed over, so a second click must not add the clips twice.
+ project.clips=clips;project.opt=opt
 })
 on('reset',()=>Projects.show(true))
 
