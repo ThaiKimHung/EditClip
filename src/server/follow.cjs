@@ -7,33 +7,56 @@ const FPS=30,LONGEST=120,SIDE=384
 const yieldNow=()=>new Promise(ok=>setImmediate(ok))
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 
-// The longest time up to `limit` that is whole frames both in the source and, as nearly as can be, on the timeline:
-// clips are planned in whole source frames, and the draft has to show the frames of the export.
-function frames(limit,speed){
+// Numbers of source frames, longest first, that can go from an end of a clip when up to `limit` seconds of its output
+// may go. The draft has to show the frames of the export, so what goes is a multiple of a tenth of a second on the
+// timeline: FFmpeg then rounds the times of the frames that stay as before. A speed that never gives whole frames gets
+// the nearest number.
+function drops(limit,speed,exact){
+ const out=[]
+ for(let n=Math.floor(limit*FPS/3)*3;n>0&&out.length<40;n-=3){
+  const k=Math.round(n*speed)
+  if(Math.abs(n*speed-k)<1e-6&&(exact||k%3===0))out.push(k)
+ }
+ if(out.length||exact)return out
  let best=0,off=1
  for(let n=Math.floor(limit*speed*FPS),end=Math.max(0,n-200);n>end&&off>1e-6;n--){
   const away=Math.abs(n/speed-Math.round(n/speed))
   if(away<off-1e-9){off=away;best=n}
  }
- return best/speed/FPS
+ return best?[best]:[]
 }
-// The clip without `skip` seconds of its output at the start and `rest` at the end. What was cut out in between, by
-// the user or for being silent, is written down as cuts of the user, so that the same frames stay out: ids of silence
-// that was restored count from the start of the clip. null when that cannot be said.
+// The clip without up to `skip` seconds of its output at the start and `rest` at the end: {c,skip} with what really
+// went, or null when no shorter clip shows the same. What was cut out in between, by the user or for being silent, is
+// written down as cuts of the user, so that the same frames stay out: ids of silence that was restored count from the
+// start of the clip.
 function shorten(c,plan,skip,rest){
- if(!skip&&!rest)return c
- const {gaps,speed}=plan,kept=x=>Math.round(x*speed*FPS)
+ const {gaps,speed}=plan,cut=gaps.length>0,total=Math.max(1,Math.round((c.end-c.start)*FPS)),count=total-gaps.reduce((s,g)=>s+g.b-g.a,0)
  // The source frame of a kept frame.
  const source=k=>{for(const g of gaps)if(g.a<=k)k+=g.b-g.a;return k}
- const count=Math.max(1,Math.round((c.end-c.start)*FPS))-gaps.reduce((s,g)=>s+g.b-g.a,0)
- const first=skip?source(kept(skip)):0,last=rest?source(count-kept(rest)-1)+1:Infinity,time=n=>c.start+n/FPS
- const start=time(first),end=rest?time(last):c.end
- const removed=gaps.filter(g=>g.b>first&&g.a<last).map(g=>[Math.max(start,time(g.a)),Math.min(end,time(g.b))])
- if(removed.length>=Auto.MAX)return null
- // After a clip with cuts its last picture stays for the transition; a cut past the end says so.
- if(gaps.length&&!rest)removed.push([end,end+LONGEST])
- const out={...c,start,end,removed:gaps.length?removed:c.removed,auto:{}},now=Auto.plan(out,{},0)
- return !now.refused&&Math.abs(now.length-(plan.length-skip-rest))<1e-6?out:null
+ const time=n=>c.start+n/FPS,heads=drops(skip,speed,cut),tails=drops(rest,speed,cut)
+ for(let i=0;i<Math.max(heads.length,tails.length);i++){
+  const head=heads[Math.min(i,heads.length-1)]||0,tail=tails[Math.min(i,tails.length-1)]||0
+  let start=0,end=total,removed=c.removed
+  if(cut){
+   const first=head?source(head):0,last=tail?source(count-tail-1)+1:total
+   // A clip with cuts is drawn in another way, so it keeps one at each new end. It starts at a tenth of a second.
+   if(head)start=Math.max(0,Math.floor((first-2)/3)*3)
+   if(tail)end=last+2
+   if(head&&first-start<2||end>total)continue
+   const own=gaps.filter(g=>g.b>first&&g.a<last).map(g=>[Math.max(first,g.a),Math.min(last,g.b)])
+   if(head)own.unshift([start,first])
+   if(tail)own.push([last,end])
+   removed=own.map(([a,b])=>[time(a),b===total?c.end:time(b)])
+   // After a clip with cuts its last picture stays for the transition; a cut past the end says so.
+   if(!tail)removed.push([c.end,c.end+LONGEST])
+   if(removed.length>Auto.MAX)return null
+  }else{start=head;end-=tail}
+  const out={...c,start:time(start),end:tail?cut?time(end):c.end-tail/FPS:c.end,removed,auto:{}},now=Auto.plan(out,{},0)
+  // Nothing follows the clip that lost its end, so the part of a source frame that was there and the rounding of
+  // both lengths do not matter.
+  if(!now.refused&&Math.abs(now.length-(plan.length-(head+tail)/speed/FPS))<(tail?(.5/speed+1.1)/FPS:1e-6))return {c:out,skip:head/speed/FPS}
+ }
+ return null
 }
 // The clips that show in [from,to] and the time their first frame has on the timeline. A clip is shortened to what is
 // needed; curves, zoom, inserts and face framing are planned over a whole clip.
@@ -52,10 +75,10 @@ function parts(clips,opt,from,to){
   if(plan.zoom||plan.ramp||plan.rolls.length||Track.follows(c,opt))return {c,at}
   // What stays is longer than the transitions at its ends, which a shorter clip would shorten too.
   // It also has more source frames than a clip needs to be allowed.
-  const least=Math.max(.5,12/FPS/plan.speed),spare=(wish,fade)=>frames(Math.min(wish,plan.length-fade)-least,plan.speed)
+  const least=Math.max(.5,12/FPS/plan.speed),spare=(wish,fade)=>Math.max(0,Math.min(wish,plan.length-fade)-least)
   const skip=i?0:spare(from-at,shown.length>1?fades[first]:0),rest=i<shown.length-1?0:spare(end-to,i?fades[first+i-1]:0)
   const less=shorten(c,plan,skip,rest)
-  return less?{c:less,at:at+skip}:{c,at}
+  return less?{c:less.c,at:at+less.skip}:{c,at}
  })
  return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index}
 }

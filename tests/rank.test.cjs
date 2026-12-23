@@ -3,6 +3,7 @@ const test=require('node:test')
 const assert=require('node:assert/strict')
 const {rank}=require('../src/server/rank.cjs')
 const {chapters}=require('../src/server/context.cjs')
+const needs=require('./needs.cjs'),skip=needs(...needs.meaning)
 const stats=Array.from({length:80},(_,i)=>[i%3?5:35,.12,130])
 const sample=(lines,seconds=12,events=[])=>rank(lines,lines.at(-1)?.e||12,stats,{count:6,seconds},{},null,events)
 function schema(c){
@@ -21,14 +22,14 @@ test('silent footage uses timed visual cues without fabricating a transcript',as
  assert.equal(c.standalone,false)
  assert.deepEqual(c.reorder,[])
 })
-test('different phrasings collapse but a different electricity-saving method stays',async()=>{
+test('different phrasings collapse but a different electricity-saving method stays',{skip},async()=>{
  const lines=['Muốn tiết kiệm điện, hãy tắt đèn trước khi ra khỏi phòng.','Bạn nên tắt bóng đèn lúc rời phòng để giảm tiền điện.','Để tiết kiệm điện, hãy dùng điều hòa ở 26 độ.'].map((t,i)=>({s:i*10,e:i*10+5,t}))
  const selected=await sample(lines,5)
  assert.equal(selected.length,2)
  selected.forEach(schema)
  assert.ok(selected.some(c=>c.start>19))
 })
-test('question proposal covers the entire scene once, preserving source and cues',async()=>{
+test('question proposal covers the entire scene once, preserving source and cues',{skip},async()=>{
  const lines=[{s:0,e:7,t:'Tôi đã bán hàng hơn năm năm.'},{s:7.1,e:8.5,t:'Làm sao để tăng doanh thu?'},{s:8.6,e:10,t:'Bất ngờ, doanh thu tăng 30 phần trăm!'}]
  const original=structuredClone(lines)
  const [c]=await sample(lines,10,[{s:5,e:6,t:'[tiếng cười]'}])
@@ -41,7 +42,7 @@ test('question proposal covers the entire scene once, preserving source and cues
  const [a,b,d]=c.reorder.toSorted((x,y)=>x.s-y.s)
  assert.equal(a.s,c.start);assert.equal(a.e,b.s);assert.equal(b.e,d.s);assert.equal(d.e,c.end)
 })
-test('opening and ending use complete sentences across transcription rows',async()=>{
+test('opening and ending use complete sentences across transcription rows',{skip},async()=>{
  const [c]=await sample([{s:0,e:1.6,t:'Why do your videos look dark?'},{s:1.6,e:4,t:'Use a window.'},{s:4,e:8.49,t:'Now the shadows are soft and the colors are'},{s:8.49,e:8.96,t:'clear.'}],10)
  assert.equal(c.story.opening.text,'Why do your videos look dark?')
  assert.equal(c.story.ending.text,'Now the shadows are soft and the colors are clear.')

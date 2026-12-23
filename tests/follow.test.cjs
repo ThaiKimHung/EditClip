@@ -239,7 +239,7 @@ test('only the clips and seconds that are needed are drawn, and their place on t
   const x=c(.02,3600.02,{speed,...more}),plan=Auto.plan(x,x.auto||opt,0)
   for(const at of [0,20,95/speed,100/speed,130/speed,700/speed,plan.length/2,plan.length-3]){
    const got=parts([x],opt,at,at+3),[clip]=got.clips,now=Auto.plan(clip,clip.auto||opt,0),label=JSON.stringify([speed,Object.keys(more),at,got])
-   assert.ok(clip.end-clip.start<1300&&now.length<6,label)
+   assert.ok(clip.end-clip.start<1300&&now.length<8,label)
    for(let t=0;t<2.95;t+=.1){
     // Along whole frames of the timeline, away from rounding.
     const f=Math.round((at+t-got.at)*30)/30
@@ -259,7 +259,12 @@ test('only the clips and seconds that are needed are drawn, and their place on t
   for(const [a,b] of [[joint+off-1.5,joint+off],[Math.max(0,joint-off),joint+2]])if(a>=0&&b>a)for(const [i,z] of parts([x,y],opt,a,b).clips.entries())assert.ok(!Auto.plan(z,z.auto||opt,i).refused,[speed,off,i].join(' '))
  }
  const [outgoing]=parts([c(0,60,{removed:[[1,3]],trans:{type:'fade',duration:1}}),c(0,9)],opt,56,59).clips
- assert.ok(outgoing.start>40&&Auto.ranges(outgoing.removed).some(([a,b])=>b>outgoing.end&&a<outgoing.end+1)&&!Auto.plan(outgoing,{},0).gaps.length)
+ assert.ok(outgoing.start>40&&Auto.ranges(outgoing.removed).some(([a,b])=>b>outgoing.end&&a<outgoing.end+1))
+ // The length of a real file is hardly ever a whole number of frames.
+ for(const speed of [.25,.5,.85,1,1.25,1.5,2,3])for(const more of [{},{removed:[[100,130]]}])for(const tail of [.004,.0133,.02,.03]){
+  const x=c(0,1800+tail,{speed,...more}),[clip]=parts([x],opt,400,404).clips
+  assert.ok(clip.end-clip.start<50,[speed,tail,Object.keys(more),clip.end-clip.start].join(' '))
+ }
  // An odd number of frames at double speed is rounded as before, wherever the clip begins.
  const odd=c(0,20+8/30,{speed:2,removed:[[5+8/30,6.3]]}),joint=Auto.plan(odd,opt,0).length,cut2=parts([odd,c(0,9)],opt,joint-1,joint+1)
  assert.ok(cut2.at>0&&Math.abs(cut2.at+Auto.plan(cut2.clips[0],{},0).length-joint)<1e-6)

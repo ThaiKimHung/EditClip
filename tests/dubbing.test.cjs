@@ -1,13 +1,13 @@
 'use strict'
 const test=require('node:test'),assert=require('node:assert/strict'),p=require('node:path'),fs=require('node:fs'),os=require('node:os')
-const {randomUUID}=require('node:crypto'),Subs=require('../src/shared/subtitles.js')
+const {randomUUID}=require('node:crypto'),Subs=require('../src/shared/subtitles.js'),needs=require('./needs.cjs')
 test('bilingual SRT is reversible with milliseconds and CJK',()=>{
  const rows=[{s:0,e:1.125,t:'こんにちは。',vi:'Xin chào.'},{s:1.5,e:4,t:'서울',vi:'Seoul'}]
  assert.deepEqual(Subs.decode(Subs.encode(rows),true),rows)
  assert.throws(()=>Subs.validate(rows.toReversed()),/mốc/i)
  assert.equal(Subs.sentences([{s:0,e:1,t:'This is'},{s:1,e:2,t:'Paris.'}])[0].t,'This is Paris.')
 })
-test('Vietnamese speech, local summary, selective regeneration, timed audio and bilingual MP4',async t=>{
+test('Vietnamese speech, local summary, selective regeneration, timed audio and bilingual MP4',{skip:needs(...needs.voice,...needs.meaning,'whisper-cli','bin/ggml-base.bin')},async t=>{
  const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(p.join(os.tmpdir(),'luma-dub-'))
  t.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:4}))
  const {task,media,probe,ff,out}=require('../src/server/engine.cjs')

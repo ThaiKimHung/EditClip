@@ -13,7 +13,7 @@ test('the result of a test file is read from what Node really prints',t=>{
   return results(spawnSync(process.execPath,['--test','--test-reporter=tap',file],{encoding:'utf8',env}).stdout)
  }
  const head="const test=require('node:test'),assert=require('node:assert/strict');"
- assert.deepEqual(run(head+"test('a',()=>{});test('b',()=>{});test('c',{skip:true},()=>{})"),{passed:2,failed:[],skipped:1})
+ assert.deepEqual(run(head+"test('a',()=>{});test('b',()=>{});test('c',{skip:true},()=>{});test('d',{skip:'thiếu a.onnx, b.json'},()=>{});test('e',{skip:'thiếu a.onnx'},()=>{})"),{passed:2,failed:[],skipped:1,waiting:2,missing:['a.onnx','b.json']})
  const mixed=run(head+"test('good',()=>{});test('short',()=>{throw Error('off by 3')});test('long',()=>assert.deepEqual([1],[2]))")
  assert.equal(mixed.passed,1)
  assert.deepEqual(mixed.failed.map(x=>x.name),['short','long'])
@@ -63,4 +63,25 @@ test('a damaged program, a browser that goes away and one that never answers end
   const start=Date.now()
   await assert.rejects(page(quiet,dir,3),/quá 3 giây/);assert.ok(Date.now()-start<8000)
  }
+})
+
+test('the words of the report stay readable whatever the user is called, and stopping twice leaves nothing',{skip:process.platform==='win32'&&'signals differ'},async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'luma-check-test-')),root=path.join(dir,'app'),temp=path.join(dir,'temp'),home=path.join(dir,'Đạt')
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5}))
+ for(const x of [temp,home,path.join(root,'tests')])fs.mkdirSync(x,{recursive:true})
+ fs.cpSync(path.join(__dirname,'../src'),path.join(root,'src'),{recursive:true})
+ // A test that never ends and starts a program of its own.
+ fs.writeFileSync(path.join(root,'tests','a.test.cjs'),"require('node:test')('x',()=>{require('node:child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)','luma-left-over'],{stdio:'ignore'});return new Promise(()=>setInterval(()=>{},1000))})")
+ const env={...process.env,HOME:home,TMPDIR:temp};delete env.NODE_TEST_CONTEXT
+ const child=require('node:child_process').spawn(process.execPath,[path.join(root,'src/server/check.cjs')],{env,stdio:['ignore','pipe','inherit']})
+ let said='';child.stdout.setEncoding('utf8').on('data',x=>said+=x)
+ const gone=new Promise(ok=>child.once('exit',ok)),running=()=>spawnSync('pgrep',['-f','luma-left-over'],{encoding:'utf8'}).stdout.trim()
+ for(let i=0;i<600&&!(said.includes('a.test.cjs')&&running());i++)await new Promise(ok=>setTimeout(ok,100))
+ assert.ok(running(),said)
+ child.kill('SIGINT');setTimeout(()=>child.kill('SIGINT'),5)
+ assert.equal(await gone,130)
+ const report=fs.readFileSync(path.join(root,'Bao-cao-kiem-tra.txt'),'utf8')
+ assert.ok(report.includes('[ĐẠT]')&&!report.includes('[tên]')&&report.includes('bạn đã dừng giữa chừng'),report)
+ assert.deepEqual(fs.readdirSync(temp).filter(x=>x.startsWith('luma-check-')),[])
+ await new Promise(ok=>setTimeout(ok,300));assert.equal(running(),'')
 })

@@ -2,10 +2,12 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {randomUUID}=require('node:crypto')
-const {select,splitSuggestion}=require('../src/server/speaker.cjs')
-const {pathFor}=require('../src/server/face.cjs')
+// No model is loaded here, only the package that would run it.
+const skip=require('./needs.cjs')('onnxruntime-node')
+const {select,splitSuggestion}=skip?{}:require('../src/server/speaker.cjs')
+const {pathFor}=skip?{}:require('../src/server/face.cjs')
 const face=(x,lip=0)=>({x,y:.4,w:.14,h:.24,confidence:.96,lip})
-test('split requires sustained simultaneous stable faces, not short cutaways',()=>{
+test('split requires sustained simultaneous stable faces, not short cutaways',{skip},()=>{
  const pair=[face(.75),face(.25)]
  const rows=Array.from({length:50},(_,i)=>i%5?[...pair]:[])
  assert.deepEqual(splitSuggestion(rows,10),{left:.25,right:.75,leftY:.4,rightY:.4,coverage:.8})
@@ -15,7 +17,7 @@ test('split requires sustained simultaneous stable faces, not short cutaways',()
  assert.equal(splitSuggestion(rows.map(()=>[face(.45),face(.55)]),10),null)
  assert.equal(splitSuggestion(rows.map((_,i)=>[face(i%2?.1:.35),face(.7)]),10),null)
 })
-test('overlap and short dropouts do not cause repeated switches, one turn eases to new centre',()=>{
+test('overlap and short dropouts do not cause repeated switches, one turn eases to new centre',{skip},()=>{
  const sequence=Array.from({length:100},(_,i)=>{
   if(i===18)return []
   const motion=i%2?.25:0
@@ -28,7 +30,7 @@ test('overlap and short dropouts do not cause repeated switches, one turn eases 
  assert.ok(offsets[0]<.2&&offsets.at(-1)>.8)
  for(let i=1;i<offsets.length;i++)assert.ok(Math.abs(offsets[i]-offsets[i-1])<.3)
 })
-test('portrait preview and export stack left above right, preserve audio, landscape stays unchanged',async t=>{
+test('portrait preview and export stack left above right, preserve audio, landscape stays unchanged',{skip},async t=>{
  const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-podcast-'))
  t.after(()=>fs.rmSync(home,{force:true,recursive:true,maxRetries:3}))
  const {ff,media,task,probe}=require('../src/server/engine.cjs')

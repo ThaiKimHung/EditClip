@@ -95,20 +95,23 @@ function cutSound(plan){
 // The sound of a clip at a constant speed other than 1.
 const tempo=(plan,skip)=>(skip?'':',asetpts=N/SR/TB')+',rubberband=tempo='+plan.speed+':transients=smooth:window=short'
 // How much louder that has to be made: rubberband turns speech and chords down by 2 to 4 dB, other sounds hardly.
-// One number for the whole clip, so that its own changes stay; twelve parts of a long clip tell enough. The peaks do
-// not get higher than they were or may be.
+// One number for the whole clip, so that its own changes stay. It is what half a second loses on average, without the
+// quarter that loses most and the one that loses least, so that a clap or a short piece of music does not change the
+// speech around it. Twelve parts of a long clip tell enough.
 async function gain(plan,volume,input,dir,j,ff){
- const whole=plan.length*plan.speed,parts=whole>240?",aselect='lt(mod(t,"+whole/12+"),15)',asetpts=N/SR/TB":'',measure=name=>',asetnsamples=n=480000:p=0,astats=metadata=1:measure_perchannel=none:measure_overall=RMS_level+Peak_level,ametadata=print:file='+name
- fs.writeFileSync(p.join(dir,'level.txt'),'[0:a:0]'+clock(48000)+',aformat=sample_fmts=fltp:channel_layouts=stereo,volume='+volume+cutSound(plan)+',atrim=duration='+whole+parts+',asplit[a][b];[a]anull'+measure('before.txt')+'[x];[b]anull'+tempo(plan,plan.gaps.length)+measure('after.txt')+'[y]')
+ const whole=plan.length*plan.speed,parts=whole>240?",aselect='lt(mod(t,"+whole/12+"),15)',asetpts=N/SR/TB":''
+ const measure=(n,name)=>',asetnsamples=n='+Math.round(n)+':p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=print:file='+name
+ fs.writeFileSync(p.join(dir,'level.txt'),'[0:a:0]'+clock(48000)+',aformat=sample_fmts=fltp:channel_layouts=stereo,volume='+volume+cutSound(plan)+',atrim=duration='+whole+parts+',asplit[a][b];[a]anull'+measure(24000,'before.txt')+'[x];[b]anull'+tempo(plan,plan.gaps.length)+measure(24000/plan.speed,'after.txt')+'[y]')
  await ff([...input,'-/filter_complex','level.txt','-map','[x]','-f','null','-','-map','[y]','-f','null','-'],dir,j)
+ // Silence is "-inf".
  const [was,now]=['before.txt','after.txt'].map(name=>{
   const file=p.join(dir,name),text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
-  const last=key=>Number(text.slice(text.lastIndexOf('Overall.'+key+'=')).match(/^Overall\.\w+=(\S+)/)?.[1])
-  return {level:last('RMS_level'),peak:last('Peak_level')}
+  return [...text.matchAll(/Overall\.RMS_level=(\S+)/g)].map(x=>Number(x[1])||-200)
  })
- const room=Math.max(was.peak,0)+.3-now.peak,off=Math.min(was.level-now.level,room,6)
- // Silence has no level.
- return was.level>-70&&off>0?off:0
+ // Only the parts where something is heard, not the pauses.
+ const heard=Math.max(-70,[...was].sort((a,b)=>a-b)[Math.floor(was.length*.8)]-20),lost=was.map((v,i)=>v>heard&&now[i]>-200?v-now[i]:null).filter(v=>v!==null).sort((a,b)=>a-b)
+ const usual=lost.slice(Math.floor(lost.length/4),Math.ceil(lost.length*3/4))
+ return usual.length?Math.min(6,Math.max(0,usual.reduce((a,b)=>a+b)/usual.length)):0
 }
 // Sound of a clip with a speed curve: the kept sound is written out, then stretched along the curve.
 // The file it returns replaces the sound of the source in graph. input selects the clip in the source file.
@@ -191,7 +194,8 @@ function joints(plan){
 }
 // seconds: length on the output timeline. early: vf already applied the speed. into: transition from the
 // previous clip ({file,type,duration}). dipIn/dipOut: 10 ms sound ramps that hide the click at a transition.
-// stretched: the sound already following the speed curve, see voice. louder: decibels that a constant speed needs.
+// stretched: the sound already following the speed curve, see voice. louder: decibels that a constant speed needs,
+// with a limiter for the peaks that would get too high.
 function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut,stretched,louder}={}){
  const inputs=[],filters=[],a=m.a?'0:a:0':'1:a:0'
  let input=m.a?1:2
@@ -223,7 +227,7 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  if(stretched){
   inputs.push('-f','f32le','-ar','48000','-ac','2','-i',stretched)
   filters.push('['+(input++)+':a:0]apad[voice]')
- }else filters.push('['+a+']'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+(curve||speed===1?'':tempo(plan,skip)+(louder?',volume='+louder.toFixed(2)+'dB':''))+'[voice]')
+ }else filters.push('['+a+']'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+(curve||speed===1?'':tempo(plan,skip)+(louder?',volume='+louder.toFixed(2)+'dB,alimiter=limit=0.98:level=0:latency=1':''))+'[voice]')
  let v='v0'
  for(const [i,r] of plan.rolls.entries()){
  const duration=r.e-r.s

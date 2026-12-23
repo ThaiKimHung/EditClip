@@ -156,6 +156,18 @@ test('speech is as loud at any speed as it was recorded',async()=>{
   const off=20*Math.log10(await loud(c)/plain)
   assert.ok(Math.abs(off)<.7,JSON.stringify(c)+' '+off.toFixed(2)+' dB')
  }
+ // A clap or a low tone somewhere does not change the speech around it, and loud sound that is not measured, far into a
+ // long clip, does not clip.
+ const voice="(.4+.3*sin(2*PI*4*t))*("+[1,2,3,5,8,13].map(k=>'sin(2*PI*'+k+'*(140*t+6*sin(2*PI*.7*t)))/'+k).join('+')+")"
+ const speech=[]
+ for(const extra of ['0',"if(between(t,6,6.01),.9*(random(0)*2-1),0)","if(between(t,6,7.5),.6*sin(2*PI*120*t),0)"]){
+  const mixed=await source('color=gray:s=160x90:r=30',9,"aevalsrc='if(between(t,5.9,7.6),0,"+voice+"*.2)+"+extra+"':s=48000")
+  speech.push(20*Math.log10(rms(await samples(await merge([{id:mixed,start:0,end:9,volume:1,speed:1.25}])),.2,4.5)))
+ }
+ // This voice is harder on the measuring than a real one, which stays within .3 dB.
+ assert.ok(Math.max(...speech)-Math.min(...speech)<1.2,'speech next to nothing, a clap and a tone '+speech)
+ const long=await source('color=gray:s=160x90:r=5',260,"aevalsrc='"+voice+"*if(between(t,103,107),.97,.1)':s=48000"),tops=(await samples(await merge([{id:long,start:0,end:260,volume:1,speed:1.5}]))).filter(x=>Math.abs(x)>32700).length
+ assert.ok(tops<10,tops+' samples at the limit')
  // Low notes keep their pitch, and what is as loud as can be does not clip.
  const low=await source('color=gray:s=160x90:r=30',4,"aevalsrc='.95*sin(2*PI*41.2*t)':s=48000")
  for(const speed of [.75,1.5]){

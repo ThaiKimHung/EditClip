@@ -1,7 +1,8 @@
 'use strict'
 const assert=require('node:assert/strict'),test=require('node:test')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
-test('Spleeter separates Vietnamese speech and a tone, retaining exact cut length',async t=>{
+const needs=require('./needs.cjs')
+test('Spleeter separates Vietnamese speech and a tone, retaining exact cut length',{skip:needs('onnxruntime-node',...needs.voice,'ai/separate/vocals.fp16.onnx','ai/separate/accompaniment.fp16.onnx')},async t=>{
  const dir=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-stems-'))
  t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:3}))
  const {ff,probe}=require('../src/server/engine.cjs')
