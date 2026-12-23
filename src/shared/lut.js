@@ -3,7 +3,7 @@
 ;(()=>{
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  // Follows the reader of FFmpeg, also where it leaves the format: what stands before LUT_3D_SIZE does not count
- // and DOMAIN_MIN only widens the range. Returns null when it would refuse the file.
+ // and DOMAIN_MIN only widens the range. Returns null when it would refuse the file or could not draw with it.
  function parse(text){
   const lines=text.split(/\r?\n/),from=lines.findIndex(x=>x.startsWith('LUT_3D_SIZE'))
   const size=from<0?0:parseInt(lines[from].slice(12),10)
@@ -11,16 +11,21 @@
   const data=new Float32Array(size**3*3),domain={MIN:[0,0,0],MAX:[1,1,1]}
   let n=0
   for(let i=from+1;i<lines.length&&n<data.length;i++){
-   const line=lines[i].trim()
-   if(!line||line[0]==='#'||line.startsWith('TITLE'))continue
-   const range=line[0]==='D'&&line.match(/^DOMAIN_(MIN|MAX) (.*)/),values=(range?range[2]:line).trim().split(/\s+/).slice(0,3).map(parseFloat)
-   if(values.length<3||!values.every(Number.isFinite))return null
+   const raw=lines[i],line=raw.trim()
+   if(!line||line[0]==='#'||raw.startsWith('TITLE'))continue
+   const range=raw[0]==='D'&&raw.match(/^DOMAIN_(MIN|MAX) (.*)/),words=(range?range[2]:line).trim().split(/\s+/)
+   // Only behind the last number may be something else. A table keeps numbers of single precision.
+   const values=[Number(words[0]),Number(words[1]),parseFloat(words[2])].map(Math.fround)
+   if(!values.every(Number.isFinite))return null
    if(range)domain[range[1]]=values
    else for(const v of values)data[n++]=v
   }
   if(n<data.length)return null
   return {size,data,scale:[0,1,2].map(c=>{const s=1/(domain.MAX[c]-domain.MIN[c]);return Number.isFinite(s)?clamp(s,0,1):1})}
  }
+ // An imported file in the form that FFmpeg reads: no mark at the start, no indentation, and no line of other
+ // programs that only says that the range is the usual one.
+ const tidy=text=>text.replace(/^\uFEFF/,'').replace(/^[ \t]+/gm,'').replace(/^LUT_3D_INPUT_RANGE\s+0(?:\.0*)?\s+1(?:\.0*)?[ \t]*\r?\n/gm,'')
  // Changes `out`, three numbers from 0 to 255, by looking them up between the four nearest points of the table.
  function apply(lut,out){
   const {size,data,scale}=lut,top=size-1
@@ -88,6 +93,6 @@
   }
   return {terms,tables}
  }
- const api={parse,apply,curves}
+ const api={parse,tidy,apply,curves}
  if(typeof module!=='undefined')module.exports=api;else window.Lut=api
 })()

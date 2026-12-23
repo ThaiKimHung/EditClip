@@ -15,7 +15,9 @@ const cube=look=>{
 const looks={
  // Strong enough to see, and with a curve after mixing the channels.
  'teal.cube':cube(c=>{const l=bend(light(c)),o=c.map(v=>l+(bend(v)-l)*.6);return [o[0]+.25*(l-.4),o[1],o[2]-.25*(l-.4)].map(clamp)}),
- 'grey.cube':cube(c=>Array(3).fill(bend(light(c))))
+ 'grey.cube':cube(c=>Array(3).fill(bend(light(c)))),
+ 'red.cube':cube(c=>[1,c[1]*.2,c[2]*.2]),
+ 'marked.cube':'\uFEFF'+cube(c=>c.map(v=>1-v))
 }
 async function test(){
  const child=spawn(process.execPath,['src/server/server.cjs','--test'],{cwd:root,env:{...process.env,LUMACUT_TEST_HOME:home},windowsHide:true,stdio:['ignore','pipe','inherit']})
@@ -91,6 +93,7 @@ async function test(){
   report('adjustment layer',shown,made)
   assert.ok(mean(plain,made)>12&&mean(shown,made)<control+3)
   assert.match(await panel(),/LUT khi xem nhanh là gần đúng/)
+  assert.equal(await page.locator('#mlInspector [data-lut="failed"]').isVisible(),false,'no warning for a good table')
   // Together with the other colours, before and after it.
   await page.evaluate(()=>{const l=d.layers.find(l=>l.uid==='all');Object.assign(l,{brightness:.1,contrast:1.1,temperature:.5})})
   await page.locator('#mlSeek').evaluate(el=>{el.value=1.02;el.dispatchEvent(new Event('input'))})
@@ -110,10 +113,41 @@ async function test(){
   assert.ok(mean(plain,made)>12&&mean(shown,made)<control+2)
   assert.equal(new Set(asked).size,asked.length,'each table is read once')
 
+  // On a canvas that is there already, while paused: every change of the table shows.
+  const corner=()=>page.locator('#mlOverlay canvas.li-fx').evaluate(c=>[...c.getContext('2d').getImageData(4,4,1,1).data].slice(0,3))
+  await page.evaluate(()=>{d.layers.find(l=>l.uid==='card').temperature=.5})
+  await pick('red.cube');await page.waitForTimeout(200)
+  const red=await corner();assert.ok(red[0]>240&&red[1]<40,'red '+red)
+  await pick('marked.cube');await page.waitForTimeout(200)
+  const inverted=await corner();assert.ok(inverted[0]>inverted[2]+30,'a file with a byte order mark is inverted '+inverted)
+  await click('#mlInspector button:text("Gỡ LUT")');await ready();await page.waitForTimeout(200)
+  const bare=await corner();assert.ok(bare[2]>bare[0]+10,'without '+bare)
+  await page.evaluate(()=>{delete d.layers.find(l=>l.uid==='card').temperature})
+  // Something else than a LUT is refused before it is copied.
+  const files=(await (await fetch(url+'state')).json()).assets.length,other=page.waitForEvent('filechooser')
+  await click('#mlInspector button:text("Chọn LUT .cube")');await (await other).setFiles(file('video.mp4'))
+  await page.waitForFunction(()=>document.querySelector('#mlInspector').textContent.includes('đuôi .cube'))
+  assert.equal((await (await fetch(url+'state')).json()).assets.length,files)
+  assert.equal((await post('import/cube','LUT_3D_SIZE 2\n0 0 0\n')).ok,false,'a broken table is refused')
+  // A request that fails is made again, and playing media do not jump when the table arrives. A number that is being
+  // typed stays.
+  let tries=0
+  await page.route('**/file/*.cube',async route=>{if(++tries===1)return route.abort();await new Promise(ok=>setTimeout(ok,300));return route.fulfill({status:200,body:'LUT_3D_SIZE 2\n0 0 0\n'})})
+  const bad=page.waitForEvent('filechooser')
+  await click('#mlInspector button:text("Chọn LUT .cube")');await (await bad).setFiles(file('red.cube'))
+  // The first request comes after the panel was built for the new table.
+  for(let i=0;i<100&&!tries;i++)await page.waitForTimeout(20)
+  await ready()
+  const field=page.locator('#mlInspector input[type=number]').first();await field.focus();await field.evaluate(x=>{x.mark=true;x.value='7'})
+  await page.waitForFunction(()=>document.querySelector('#mlInspector [data-lut="failed"]')?.checkVisibility())
+  assert.equal(tries,2);assert.deepEqual(await field.evaluate(x=>[x.mark,x.value]),[true,'7'],'the field was not built again')
+  await page.unroute('**/file/*.cube')
+  await field.blur();await choose('card')
+
   // A table that is no table: the preview stays as it was and the panel says so.
   await page.route('**/file/*.cube',route=>route.fulfill({status:200,body:'LUT_3D_SIZE 2\n0 0 0\n'}))
   await pick('grey.cube')
-  await page.waitForFunction(()=>document.querySelector('#mlInspector').textContent.includes('Không đọc được bảng màu'))
+  await page.waitForFunction(()=>document.querySelector('#mlInspector [data-lut="failed"]')?.checkVisibility())
   assert.equal(await page.locator('#mlOverlay canvas.li-fx').count(),0)
   await page.unroute('**/file/*.cube')
   // A project that is opened with a LUT shows it without a click.
@@ -121,6 +155,23 @@ async function test(){
   await click('#multi');await page.waitForSelector('#mlOverlay canvas.li-fx',{state:'attached'})
   const pixel=await page.locator('#mlOverlay canvas.li-fx').evaluate(c=>[...c.getContext('2d').getImageData(4,4,1,1).data])
   assert.ok(Math.max(...pixel.slice(0,3))-Math.min(...pixel.slice(0,3))<=2,'grey after opening '+pixel)
+  // During playback a large table arrives while a sound plays: the sound is not set back.
+  await page.evaluate(()=>{
+   const card=d.layers.find(l=>l.uid==='card')
+   d.layers.push({...card,uid:'clip',kind:'video',id:d.assets.find(m=>m.name==='video.mp4').id,lut:undefined,at:0,duration:4,scale:.3})
+   Object.assign(card,{at:1,duration:1})
+  })
+  let big='LUT_3D_SIZE 100\n';for(let i=0;i<100**3;i++)big+='0.5 0.25 0.125\n'
+  const huge=await (await post('import/cube',big)).json()
+  await page.evaluate(id=>{
+   d.layers.find(l=>l.uid==='card').lut=id;d.layers.find(l=>l.uid==='all').lut=id;d.layers.find(l=>l.uid==='all').at=1
+   window.jumps=[];const own=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime')
+   Object.defineProperty(HTMLMediaElement.prototype,'currentTime',{get(){return own.get.call(this)},set(v){if(!this.paused)window.jumps.push([this.dataset.kind,v-own.get.call(this)]);own.set.call(this,v)}})
+  },huge.id)
+  await page.locator('#mlSeek').evaluate(el=>{el.value=.2;el.dispatchEvent(new Event('input'))});await page.waitForTimeout(500)
+  await click('#mlPlay');await page.waitForTimeout(2600);await click('#mlPlay')
+  const back=(await page.evaluate(()=>window.jumps)).filter(([kind,by])=>kind==='video'&&by<0)
+  assert.deepEqual(back,[],'jumps back')
   assert.deepEqual(errors,[])
  }finally{
   await browser?.close()

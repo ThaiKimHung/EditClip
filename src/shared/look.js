@@ -149,19 +149,24 @@
   return clamp(Math.floor(Math.round(value)*c/4096)+b,0,255)
  }
  // The tables of LUT files by their id: null while one is read, false when it cannot be used.
- const luts=new Map()
+ const luts=new Map(),isCube=l=>/\.cube$/i.test(l.lut)
+ async function readLut(id,wait){
+  let table=null
+  try{
+   const reply=await fetch('file/'+encodeURIComponent(id))
+   // FFmpeg does not pass over a byte order mark either.
+   if(reply.ok)table=Lut.parse(new TextDecoder('utf-8',{ignoreBOM:true}).decode(await reply.arrayBuffer()))||false
+  }catch{}
+  if(table===null)return setTimeout(readLut,wait,id,Math.min(60000,wait*2))
+  luts.set(id,table)
+  api.onlut?.()
+ }
  function lutOf(l){
-  if(!l.lut)return null
-  if(!luts.has(l.lut)){
-   luts.set(l.lut,null)
-   fetch('file/'+encodeURIComponent(l.lut)).then(r=>r.ok?r.text():'').catch(()=>'').then(text=>{
-    luts.set(l.lut,Lut.parse(text)||false)
-    api.onlut?.()
-   })
-  }
+  if(!l.lut||!isCube(l))return null
+  if(!luts.has(l.lut)){luts.set(l.lut,null);readLut(l.lut,1000)}
   return luts.get(l.lut)||null
  }
- const lutFailed=l=>!!l.lut&&luts.get(l.lut)===false
+ const lutFailed=l=>!!l.lut&&(!isCube(l)||luts.get(l.lut)===false)
  // Changes RGBA data in place: green screen, preset, brightness/contrast/saturation, LUT, temperature, hue.
  function grade(data,s,l,lut){
   const look=preset(l.fx),brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)

@@ -58,7 +58,10 @@
    }catch(e){el(colour.inside,'p',Track.friendly(e))}
   })
   if(l.lut)button(bar,'Gỡ LUT',()=>edit(row=>delete row.lut))
-  if(Look.lutFailed(l))note(colour.inside,'Không đọc được bảng màu trong LUT này nên chưa xem nhanh được. Hãy chọn tệp .cube khác.')
+  if(l.lut){
+   const failed=note(colour.inside,'Không đọc được bảng màu trong LUT này nên không xem nhanh và không dựng được. Hãy gỡ hoặc chọn tệp .cube khác.')
+   failed.dataset.lut='failed';failed.hidden=!Look.lutFailed(l)
+  }
   note(colour.inside,'Màu xem nhanh là ước tính. Dựng thử MP4 để xem màu chính xác.')
   colour.done()
  }

@@ -108,8 +108,13 @@
    nodes.set(l.uid,node)
    return node
   }
-  // A LUT that was read shows at once; the panel says when one cannot be shown.
-  Look.onlut=()=>{const {layers,selected}=ctx.get(),l=layers.find(x=>x.uid===selected);if(l&&Look.lutFailed(l))draw();else tick()}
+  // A LUT that was read shows at once. During playback the next frame does that: the time known here is from before
+  // the reading, and media would jump back to it. The panel is not built again, someone may be typing in it.
+  Look.onlut=()=>{
+   if(!playing)tick()
+   const {layers,selected}=ctx.get(),l=layers.find(x=>x.uid===selected)
+   if(l)for(const note of host.querySelectorAll('[data-lut]'))note.hidden=Look.lutFailed(l)!==(note.dataset.lut==='failed')
+  }
   function tick(run=playing){
    playing=!!run
    const {layers,time,selected}=ctx.get()

@@ -141,6 +141,7 @@
   async importLut(){
    const f=await filePicker('.cube')
    if(!f)return
+   if(!/\.cube$/i.test(f.name))throw Error('Hãy chọn tệp LUT có đuôi .cube.')
    const lut=await upload(f)
    remember()
    d.assets.push(lut)

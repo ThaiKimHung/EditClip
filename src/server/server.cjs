@@ -1,7 +1,7 @@
 const http=require('node:http'),fs=require('node:fs'),p=require('node:path'),{randomUUID:uid}=require('node:crypto'),{pipeline}=require('node:stream/promises'),{spawn}=require('node:child_process')
 const {task,probe,media,root,out,ff,home}=require('./engine.cjs')
 const {opener}=require('./platform.cjs')
-const {friendly}=require('../shared/track.js')
+const {friendly}=require('../shared/track.js'),Lut=require('../shared/lut.js')
 let key='/',last=Date.now(),job={},origin
 let projects
 const history=require('./history.cjs')({home}),channels=require('./channels.cjs')({home})
@@ -100,6 +100,9 @@ const server=http.createServer(async(req,res)=>{
  await pipeline(req,fs.createWriteStream(file,{flags:'wx'}))
  if(ext==='cube'){
  if(fs.statSync(file).size>32000000||!/^\s*LUT_3D_SIZE\s+(?:[2-9]|[1-9]\d|1[01]\d|12[0-8])\s*$/m.test(fs.readFileSync(file,'utf8')))throw Error('Cần LUT 3D .cube có kích thước 2–128.')
+ const text=fs.readFileSync(file,'utf8'),tidy=Lut.tidy(text)
+ if(!Lut.parse(tidy))throw Error('Không đọc được bảng màu trong tệp .cube này. Hãy chọn tệp khác.')
+ if(tidy!==text)fs.writeFileSync(file,tidy)
  return json({id,lut:true})
  }
  let m=await probe(file,work)
