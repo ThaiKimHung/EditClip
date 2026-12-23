@@ -210,3 +210,9 @@ test('the export holds the frozen frame for two seconds and then continues',asyn
  assert.deepEqual([moving,held,late,resumed,after].map(strongest),['green','green','green','green','blue'])
  for(let i=0;i<3;i++)assert.ok(Math.abs(moving[i]-held[i])<20,'the still matches the video: '+moving+' / '+held)
 })
+
+test('the look of an adjustment of everything does not take the area away from one that hides something',()=>{
+ const all={uid:'a',kind:'adjust',at:0,duration:2,fx:'warm'},area={uid:'b',kind:'adjust',at:0,duration:2,mosaic:.5,area:{shape:'rect',tall:1,feather:0},x:.2}
+ assert.deepEqual(Edits.pasteLook([all,area],new Set(['b']),all)[1],area)
+ const other={...area,uid:'c',mosaic:.9,x:.7};assert.equal(Edits.pasteLook([area,other],new Set(['c']),area)[1].mosaic,.5)
+})

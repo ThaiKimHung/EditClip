@@ -128,7 +128,8 @@ const Sound=()=>node?require('./sound.js'):window.Sound
  }
  // Fields that say what a layer is and when it plays. Everything else is its look, so new fields are copied too.
  const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words','group']
- const family=l=>l.kind==='text'||l.kind==='subtitle'?'text':l.kind==='audio'?'sound':l.kind==='adjust'?'adjust':'picture'
+ // An adjustment of everything and one that hides an area do not take each other's look: the area would be gone.
+ const family=l=>l.kind==='text'||l.kind==='subtitle'?'text':l.kind==='audio'?'sound':l.kind==='adjust'?l.area?'area':'adjust':'picture'
  function pasteLook(layers,uids,source){
   return layers.map(l=>{
    if(!uids.has(l.uid)||l.locked||family(l)!==family(source))return l

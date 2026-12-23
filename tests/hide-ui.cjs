@@ -112,6 +112,12 @@ async function test(){
   assert.equal(await page.locator('.st-box').count(),0)
   assert.equal(await page.locator('#mlOverlay .li-adjust').evaluate(x=>x.offsetWidth===x.parentElement.clientWidth&&x.offsetHeight===x.parentElement.clientHeight&&!x.style.transform&&!x.style.borderRadius),true)
   await click('#mlUndo');assert.equal((await layer()).area.shape,'rect');assert.equal(await page.locator('.st-box').count(),1)
+  // An adjustment of everything that becomes an area gets the size it shows, and says that it hides nothing yet.
+  await click('#mlAdjust');await set('area-shape','circle')
+  const last=await page.evaluate(()=>d.layers.at(-1))
+  assert.deepEqual([last.x,last.y,last.scale,last.rotation,last.area],[.5,.5,.4,0,{shape:'circle',tall:1,feather:0}])
+  assert.ok((await panel.textContent()).includes('Vùng này chưa che gì'))
+  await set('mosaic',50);assert.ok(!(await panel.textContent()).includes('Vùng này chưa che gì'))
   assert.deepEqual(errors,[])
   console.log('OK: hiding an area')
  }catch(e){

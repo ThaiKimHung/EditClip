@@ -21,11 +21,11 @@ test.before(async()=>{
 const probe=async f=>({len:5,a:false,video:true,image:/\.png$/.test(f)})
 // A picture with detail everywhere, so that a shift of colour, brightness or position shows.
 const busy='testsrc2'
-async function render(layers,{total=2,source=busy,filter='null'}={}){
+async function render(layers,{total=2,source=busy,filter='null',fps=FPS}={}){
  const dir=fs.mkdtempSync(path.join(home,'job-'))
- await ff(['-f','lavfi','-i',source+(source.includes('=')?':':'=')+'s='+W+'x'+H+':r='+FPS+':d='+total+','+filter,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(total),'-c:v','libx264','-qp','0','-pix_fmt','yuv420p','-c:a','aac','base.mp4'],dir)
+ await ff(['-f','lavfi','-i',source+(source.includes('=')?':':'=')+'s='+W+'x'+H+':r='+fps+':d='+total+','+filter,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(total),'-c:v','libx264','-qp','0','-pix_fmt','yuv420p','-c:a','aac','base.mp4'],dir)
  // Lossless, so that frames of two renders can be compared exactly.
- await composite({layers,w:W,h:H,fps:FPS,total,dir,j:{gpu:false},ff,media,probe,choice:{cpu:['-c:v','libx264','-qp','0'],audio:'160k',tag:[]}})
+ await composite({layers,w:W,h:H,fps,total,dir,j:{gpu:false},ff,media,probe,choice:{cpu:['-c:v','libx264','-qp','0'],audio:'160k',tag:[]}})
  return async time=>{
   await ff(['-ss',String(time),'-i','done.mp4','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','frame.raw'],dir)
   const data=fs.readFileSync(path.join(dir,'frame.raw'))
@@ -128,7 +128,7 @@ test('the filters of a short layer rest outside its time',()=>{
  adjustLayer({l:adjust({at:100,duration:1,brightness:.2,blur:.5,sharpen:.4,vignette:.5}),i:0,video:'[v]',at:100,d:1,total:300,w:W,h:H,fps:FPS,dir:home,media,graph})
  const all=graph.join(';'),costly=all.match(/(?<![a-z])(?:gblur|convolution|premultiply|eq|blend)=[^;[]*/g)||[]
  assert.ok(all.includes('gblur='),all)
- for(const part of costly)assert.ok(part.includes("enable='gte(t,100)*lt(t,101)'"),part)
+ for(const part of costly)assert.ok(part.includes("enable='gte(t,99.99999)*lt(t,100.99999)'"),part)
 })
 
 // How far a pixel is from the plain picture.
@@ -161,7 +161,7 @@ test('an area hides only what lies in it, wherever it is, and follows its keys',
  ]
  for(const [name,layer,t,inside] of cases){
   const at=await render([layer],fine),got=covered(await at(t),await plain(t),inside)
-  assert.ok(got.in>.6&&got.out<.004&&got.size>150,name+' '+JSON.stringify(got))
+  assert.ok(got.in>.9&&got.out<.004&&got.size>150,name+' '+JSON.stringify(got))
   for(const rest of [.3,1.7])assert.equal(difference(await at(rest),await plain(rest)),0,name+' rests at '+rest)
  }
 })
@@ -182,4 +182,55 @@ test('odd values of an area from a project file are made safe',()=>{
  assert.equal(Look.area({kind:'image',area:{shape:'rect'}}),null)
  assert.deepEqual(Look.area({kind:'adjust',area:{shape:'rect',tall:'x',feather:-3}}),{shape:'rect',tall:1,feather:0})
  assert.equal(Look.area({kind:'adjust',area:{shape:'rect',tall:1e9}}).tall,5)
+})
+
+test('an area hides every frame that the preview hides: at its start, its end, a split and other frame rates',async()=>{
+ const inside=box(160,90,80,80),missed=[]
+ for(const fps of [24,30,60]){
+  const plain=await render([],{...fine,fps})
+  for(const layers of [[[.51,1]],[[2/fps,1]],[[1/fps,1]],[[.5,1]],[[0,1.01],[1.01,.7]],[[.333,2]]]){
+   const at=await render(layers.map(([at,duration])=>hide({at,duration})),{...fine,fps}),shows=n=>layers.some(([a,d])=>n/fps-a>=-1e-9&&n/fps-a<d-1e-9)
+   const edges=new Set(layers.flatMap(([a,d])=>[a,a+d].flatMap(t=>[-1,0,1].map(k=>Math.round(t*fps)+k))))
+   for(const n of edges)if(n>=0&&n<2*fps&&shows(n)){
+    const got=covered(await at((n-.3)/fps<0?0:(n-.3)/fps),await plain((n-.3)/fps<0?0:(n-.3)/fps),inside).in
+    if(!(got>.9))missed.push([fps,JSON.stringify(layers),n,got.toFixed(2)].join(' '))
+   }
+  }
+ }
+ assert.deepEqual(missed,[])
+})
+
+test('a turning area leaves nothing where it was before',async()=>{
+ const thin={shape:'rect',tall:.15,feather:0},plain=await render([],fine)
+ const moving=await render([hide({at:0,duration:2,scale:.5,area:thin,keys:[{t:0,rotation:0,scale:.5},{t:1.5,rotation:90,scale:.5}]})],fine)
+ const got=covered(await moving(1.8),await plain(1.8),box(160,90,24,160))
+ assert.ok(got.in>.9&&got.out<.004,JSON.stringify(got))
+})
+
+test('a very large area costs no more than the picture needs, and an area without a size is as large as the page shows',async()=>{
+ const plain=await render([],fine),t=1
+ for(const [name,extra,inside] of [
+  ['huge, turned',{scale:2,rotation:30,area:{shape:'rect',tall:5,feather:0}},()=>-99],
+  ['tall circle',{scale:1,area:{shape:'circle',tall:5,feather:0}},round(160,90,320,1600)],
+  ['tall circle, turned',{scale:.6,rotation:90,area:{shape:'circle',tall:5,feather:0}},round(160,90,960,192)],
+  ['huge at some moment',{keys:[{t:0,scale:2,x:.5,y:.5},{t:.5,scale:.25,x:.5,y:.5}],area:{shape:'rect',tall:1,feather:0}},box(160,90,80,80)],
+  ['no size',{scale:undefined,area:{shape:'rect',tall:.5,feather:0}},box(160,90,128,64)]
+ ]){
+  const layer=hide(extra),got=covered(await (await render([layer],fine))(t),await plain(t),inside)
+  assert.ok(got.in>.9&&got.out<.004,name+' '+JSON.stringify(got))
+ }
+ const visual=require('../src/server/layers/visual.cjs')
+ for(const rotation of [0,30]){
+  const l=hide({scale:2,rotation,area:{shape:'rect',tall:5,feather:0}}),[,w,h]=/s=(\d+)x(\d+)/.exec(visual.cover({l,area:Look.area(l),w:3840,h:2160,d:1,fps:30}))
+  assert.ok(w*h<=9*3840*2160,w+'x'+h)
+ }
+})
+
+test('a turning picture leaves no trace either',async()=>{
+ const source={source:'color=c=0x404040'},plain=await render([],source)
+ for(const extra of [{},{blend:'add'}]){
+  const turning=await render([picture({scale:.5,crop:{t:.42,b:.42},keys:[{t:0,rotation:0,scale:.5,x:.5,y:.5},{t:1.5,rotation:90,scale:.5,x:.5,y:.5}],...extra})],source)
+  const got=covered(await turning(1.8),await plain(1.8),box(160,90,25.6,160))
+  assert.ok(got.in>.9&&got.out<.004,JSON.stringify([extra,got]))
+ }
 })

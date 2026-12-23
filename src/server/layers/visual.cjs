@@ -165,6 +165,15 @@ function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
  }
  return Look.shaped(s)?shape(src,i,s,width,graph,cut):src
 }
+// The shape of an area as a white still picture, no larger than what can show of it.
+function cover({l,area,w,h,d,fps}){
+ const source=[1000,Math.round(1000*area.tall)],fit=bound(l,source,w,h,d,fps),cut=fit?.cut,{W,H}=full(l,...source,w)
+ if(fit?.shrink)shrunk.set(l,fit.shrink)
+ const [width,height]=cut?[cut.kw,cut.kh]:fit?[fit.shrink.w,fit.shrink.h]:[W,H]
+ const alpha=within(Look.mask({type:area.shape,x:.5,y:.5,w:1,h:1,angle:0,feather:area.feather,invert:false}).expr(),cut)
+ // It lasts longer than the layer, whose time place() keeps: rounding to frames must not end it early.
+ return 'color=white:s='+width+'x'+height+':r='+fps+',format=rgba,trim=end_frame=1,geq=r=255:g=255:b=255:a=\'255*'+alpha+'\',loop=-1:1:0,setpts=N/('+fps+'*TB),trim=duration='+(d+3/fps)
+}
 // Multiplies the alpha of the layer by an expression of time. Only four pixels per frame are
 // evaluated; they are then stretched to the size of the layer.
 function fade(src,i,opacity,d,fps,graph){
@@ -180,13 +189,14 @@ function fade(src,i,opacity,d,fps,graph){
 function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  const opacity=Motion.expression(l,'opacity',0,1,1,'T'),rotation=Motion.expression(l,'rotation',-3600,3600,0)
  const pictured=l.kind==='image'||l.kind==='video',blend=pictured?Look.blends[Look.spec(l).blend][1]:''
- if(pictured)scale=baseScale(l)
+ if(pictured||l.kind==='adjust')scale=baseScale(l)
  src+=',format=rgba'
  if(opacity!=='1'){
   if(Number.isFinite(+opacity))src+=',colorchannelmixer=aa='+opacity
   else src=fade(src,i,opacity,d,fps,graph)
  }
- if(rotation!=='0')src+=",rotate=angle='("+rotation+")*PI/180':ow='ceil(hypot(iw,ih)/2)*2':oh=ow:c=none"
+ // The corners are cleared: without a colour they would keep what an earlier frame had there.
+ if(rotation!=='0')src+=",rotate=angle='("+rotation+")*PI/180':ow='ceil(hypot(iw,ih)/2)*2':oh=ow:c=black@0"
  if(Motion.old(l)==='fade'){
   const t=Math.min(.35,d/2)
   src+=',fade=in:alpha=1:d='+t+',fade=out:alpha=1:st='+(d-t)+':d='+t
@@ -228,4 +238,4 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output
 }
-module.exports={baseScale,even,picture,place,huge,limits,colours,shape}
+module.exports={cover,picture,place,huge,limits,colours,shape}
