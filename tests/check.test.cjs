@@ -2,7 +2,7 @@
 // The report of Kiem-tra.cmd: failures are named with their reason, and folders of the user stay out of it.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {execFileSync,spawnSync}=require('node:child_process')
-const {clean,results}=require('../src/server/check.cjs')
+const {clean,results,run,page,tail}=require('../src/server/check.cjs')
 
 test('the result of a test file is read from what Node really prints',t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'luma-check-test-'))
@@ -18,6 +18,9 @@ test('the result of a test file is read from what Node really prints',t=>{
  assert.equal(mixed.passed,1)
  assert.deepEqual(mixed.failed.map(x=>x.name),['short','long'])
  assert.equal(mixed.failed[0].error,'off by 3');assert.match(mixed.failed[1].error,/^Expected values/)
+ // Printed text that looks like a result, a test inside a test and one that is still to be done count once or not at all.
+ const odd=run(head+"console.log('# pass 99\\nnot ok 7 - printed');test('outer',async t=>{await t.test('inner',()=>{throw Error('here\\nnot ok 5 - quoted')})});test('later',{todo:true},()=>{throw Error('x')})")
+ assert.deepEqual([odd.passed,odd.failed.map(x=>x.name)],[0,['inner']])
  const broken=run("require('not-there')")
  assert.deepEqual([broken.passed,broken.failed.length,broken.failed[0].name],[0,1,'x.test.cjs'])
  assert.match(broken.failed[0].error,/Cannot find module 'not-there'/)
@@ -30,6 +33,34 @@ test('folders of the user do not get into the report',()=>{
   ['"c:\\\\Users\\\\Lan Anh\\\\AppData\\\\Local\\\\Temp\\\\x"','"[tạm]\\\\x"'],
   ['C:/Users/Lan Anh/Videos/a.mp4','[cá nhân]/Videos/a.mp4'],
   ['D:\\Users\\LANANH~1\\x and /Users/lan/y','[cá nhân]\\x and [cá nhân]/y'],
-  ['12 đạt, 0 lỗi','12 đạt, 0 lỗi']])assert.equal(clean(text,places),want)
+  ['open \\\\srv\\Users\\LanAnh\\a.mp4','open [cá nhân]\\a.mp4'],
+  ["C:\\Users\\O'BRIE~1\\x",'[cá nhân]\\x'],
+  ['C:\\Luma Cutter\\x','C:\\Luma Cutter\\x'],
+  ['12 đạt, 0 lỗi','12 đạt, 0 lỗi']])assert.equal(clean(text,places,'zz9'),want)
+ // The folder of the program can have any name, and letters with marks can be written in two ways.
+ for(const name of ['LumaCut (1)','Lan Anh v1.0','a+b [c','x{2}$^|']){
+  const dir='D:\\'+name
+  assert.equal(clean('in '+dir+'\\src\\a.cjs and '+dir.replace(/\\/g,'/')+'/b',[[dir,'[ứng dụng]']],'zz9'),'in [ứng dụng]\\src\\a.cjs and [ứng dụng]/b')
+ }
+ assert.equal(clean('E:\\Nguyễn'.normalize('NFD')+'\\x',[['E:\\Nguyễn','[ứng dụng]']],'zz9'),'[ứng dụng]\\x')
+ assert.equal(clean('of lan.anh, not lan.anhx',[],'lan.anh'),'of [tên], not lan.anhx')
+ for(let n=300;n<420;n++){const said=tail('C:\\Users\\Lan Anh\\'+'x'.repeat(n));assert.ok(!/Lan|Anh/.test(said),said.slice(0,40))}
  assert.ok(!clean(os.homedir()+'/x').includes(path.basename(os.homedir())))
+})
+
+test('a damaged program, a browser that goes away and one that never answers end with a reason',async t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'luma-check-test-'))
+ t.after(()=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5}))
+ const bad=path.join(dir,'bad.exe');fs.writeFileSync(bad,Buffer.from([0,1,2,3,250]));fs.chmodSync(bad,0o755)
+ const result=await run(bad,[])
+ assert.equal(result.code,-1);assert.ok(result.out)
+ assert.equal((await run(path.join(dir,'none'),[])).code,-1)
+ const late=await run(process.execPath,['-e','setInterval(()=>{},1000)'],{seconds:.5});assert.equal(late.late,true)
+ // Node knows none of the options of a browser and stops.
+ await assert.rejects(page(process.execPath,dir,30),/tắt ngay/)
+ if(process.platform!=='win32'){
+  const quiet=path.join(dir,'quiet');fs.writeFileSync(quiet,'#!/bin/sh\nexec sleep 60\n');fs.chmodSync(quiet,0o755)
+  const start=Date.now()
+  await assert.rejects(page(quiet,dir,3),/quá 3 giây/);assert.ok(Date.now()-start<8000)
+ }
 })

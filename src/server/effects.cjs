@@ -92,21 +92,37 @@ function cutSound(plan){
  const skip=plan.manual?sum(terms):terms.join('+')
  return ",apad"+(skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":'')
 }
-// Sound of a clip at another speed: the kept sound is written out, then stretched along the curve. A constant speed
-// is a flat curve; rubberband makes speech 2 to 4 dB quieter there, atempo starts late.
+// The sound of a clip at a constant speed other than 1.
+const tempo=(plan,skip)=>(skip?'':',asetpts=N/SR/TB')+',rubberband=tempo='+plan.speed+':transients=smooth:window=short'
+// How much louder that has to be made: rubberband turns speech and chords down by 2 to 4 dB, other sounds hardly.
+// One number for the whole clip, so that its own changes stay; twelve parts of a long clip tell enough. The peaks do
+// not get higher than they were or may be.
+async function gain(plan,volume,input,dir,j,ff){
+ const whole=plan.length*plan.speed,parts=whole>240?",aselect='lt(mod(t,"+whole/12+"),15)',asetpts=N/SR/TB":'',measure=name=>',asetnsamples=n=480000:p=0,astats=metadata=1:measure_perchannel=none:measure_overall=RMS_level+Peak_level,ametadata=print:file='+name
+ fs.writeFileSync(p.join(dir,'level.txt'),'[0:a:0]'+clock(48000)+',aformat=sample_fmts=fltp:channel_layouts=stereo,volume='+volume+cutSound(plan)+',atrim=duration='+whole+parts+',asplit[a][b];[a]anull'+measure('before.txt')+'[x];[b]anull'+tempo(plan,plan.gaps.length)+measure('after.txt')+'[y]')
+ await ff([...input,'-/filter_complex','level.txt','-map','[x]','-f','null','-','-map','[y]','-f','null','-'],dir,j)
+ const [was,now]=['before.txt','after.txt'].map(name=>{
+  const file=p.join(dir,name),text=fs.existsSync(file)?fs.readFileSync(file,'utf8'):''
+  const last=key=>Number(text.slice(text.lastIndexOf('Overall.'+key+'=')).match(/^Overall\.\w+=(\S+)/)?.[1])
+  return {level:last('RMS_level'),peak:last('Peak_level')}
+ })
+ const room=Math.max(was.peak,0)+.3-now.peak,off=Math.min(was.level-now.level,room,6)
+ // Silence has no level.
+ return was.level>-70&&off>0?off:0
+}
+// Sound of a clip with a speed curve: the kept sound is written out, then stretched along the curve.
 // The file it returns replaces the sound of the source in graph. input selects the clip in the source file.
 async function voice(plan,volume,input,dir,j,ff){
  fs.writeFileSync(p.join(dir,'voice.txt'),'[0:a:0]'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+'[a]')
- const {speed,length}=plan,curve=plan.ramp||{length,whole:length*speed,src:t=>t*speed,speedAt:()=>speed}
  // A little more than is kept, for the last windows.
- await ff([...input,'-/filter_complex','voice.txt','-map','[a]','-t',String(curve.whole+.1),'-f','f32le','-ar','48000','-ac','2','voice.raw'],dir,j)
- await stretch(p.join(dir,'voice.raw'),p.join(dir,'voice.f32'),curve,j)
+ await ff([...input,'-/filter_complex','voice.txt','-map','[a]','-t',String(plan.ramp.whole+.1),'-f','f32le','-ar','48000','-ac','2','voice.raw'],dir,j)
+ await stretch(p.join(dir,'voice.raw'),p.join(dir,'voice.f32'),plan.ramp,j)
  fs.rmSync(p.join(dir,'voice.raw'))
  return 'voice.f32'
 }
 // Time stretching that keeps the pitch and follows the curve: 20 ms windows of the source are laid 10 ms apart,
 // each taken within 6 ms of where the curve wants it, at the place that best continues the one before.
-// Rubberband and atempo also drift by several frames when their tempo changes while running.
+// Rubberband and atempo drift by several frames when their tempo changes while running.
 // Stereo float samples at 48 kHz, read and written in blocks so that long clips need little memory.
 async function stretch(from,to,curve,j){
  const rate=48000,size=960,hop=480,reach=288,total=Math.round(curve.length*rate)
@@ -175,8 +191,8 @@ function joints(plan){
 }
 // seconds: length on the output timeline. early: vf already applied the speed. into: transition from the
 // previous clip ({file,type,duration}). dipIn/dipOut: 10 ms sound ramps that hide the click at a transition.
-// stretched: the sound already at the speed of the clip, see voice.
-function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut,stretched}={}){
+// stretched: the sound already following the speed curve, see voice. louder: decibels that a constant speed needs.
+function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut,stretched,louder}={}){
  const inputs=[],filters=[],a=m.a?'0:a:0':'1:a:0'
  let input=m.a?1:2
  const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
@@ -207,7 +223,7 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  if(stretched){
   inputs.push('-f','f32le','-ar','48000','-ac','2','-i',stretched)
   filters.push('['+(input++)+':a:0]apad[voice]')
- }else filters.push('['+a+']'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+'[voice]')
+ }else filters.push('['+a+']'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+(curve||speed===1?'':tempo(plan,skip)+(louder?',volume='+louder.toFixed(2)+'dB':''))+'[voice]')
  let v='v0'
  for(const [i,r] of plan.rolls.entries()){
  const duration=r.e-r.s
@@ -235,4 +251,4 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  fs.writeFileSync(p.join(dir,'graph.txt'),filters.join(';\n'))
  return [...inputs,'-/filter_complex','graph.txt','-map','[outv]','-map','[outa]','-t',String(seconds)]
 }
-module.exports={quiet,prepare,graph,picture,zoomFilter,warp,voice,stretch}
+module.exports={quiet,prepare,graph,picture,zoomFilter,warp,voice,stretch,gain}

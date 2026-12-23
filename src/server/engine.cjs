@@ -178,8 +178,10 @@ async function render(clips,opt,dir,j,reserve){
  if(!out)vf+=',fade=out:st='+outAt+':d='+lenOut
  }
  let name='c'+i+(joined?'.mov':'.mp4')
- const stretched=retimed&&m.a?await effects.voice(plan,clamp(c.volume,0,2),['-ss',String(start),'-t',String(d),'-i',file],dir,j,ff):''
- const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:retimed||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out,stretched})
+ const loud=clamp(c.volume,0,2),sound=['-ss',String(start),'-t',String(d),'-i',file]
+ const stretched=plan.ramp&&m.a?await effects.voice(plan,loud,sound,dir,j,ff):''
+ const louder=!plan.ramp&&retimed&&m.a&&loud&&!opt.plain?await effects.gain(plan,loud,sound,dir,j,ff):0
+ const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:retimed||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out,stretched,louder})
  if(fonts.length)useFonts(dir,fonts)
  const encode=codec=>ff([...(m.image?['-loop','1','-framerate',String(fps)]:['-ss',String(start)]),'-t',String(d),'-i',file,...(m.a?[]:['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']),...filters,'-ac','2','-r',String(fps),...codec,'-pix_fmt','yuv420p',...(joined?['-c:a','pcm_s16le']:aac),name],dir,j)
  const fallback=()=>{

@@ -156,6 +156,13 @@ test('speech is as loud at any speed as it was recorded',async()=>{
   const off=20*Math.log10(await loud(c)/plain)
   assert.ok(Math.abs(off)<.7,JSON.stringify(c)+' '+off.toFixed(2)+' dB')
  }
+ // Low notes keep their pitch, and what is as loud as can be does not clip.
+ const low=await source('color=gray:s=160x90:r=30',4,"aevalsrc='.95*sin(2*PI*41.2*t)':s=48000")
+ for(const speed of [.75,1.5]){
+  const x=await samples(await merge([{id:low,start:0,end:4,volume:1,speed}]))
+  let c=0;for(let i=4000;i<12000;i++)if(x[i-1]<0&&x[i]>=0)c++
+  assert.ok(Math.abs(c-41.2)<2,speed+' crosses '+c);assert.ok(Math.max(...x.map(Math.abs))<32760)
+ }
 })
 
 test('fades leave the transition bright and speed keeps the pitch',async()=>{

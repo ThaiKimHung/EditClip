@@ -208,7 +208,7 @@ Whisper Base nhận diện lời nói theo các khối tối đa 10 phút. Multi
 
 Bấm đúp **Kiem-tra.cmd** khi ứng dụng chạy lạ hoặc sau khi cập nhật. Tệp này xem cấu hình máy, chương trình, mô hình AI, bộ mã hóa và trang web, rồi chạy các bài thử tự động. Việc này mất khoảng 5 đến 15 phút, không đụng tới dự án của bạn. Nên lưu và đóng LumaCut trước.
 
-Kết quả nằm trong **Bao-cao-kiem-tra.txt** cùng thư mục. Báo cáo không chứa tên dự án, video hay tên tài khoản Windows và không tự gửi đi đâu. Khi cần hỗ trợ, bạn có thể gửi tệp này.
+Kết quả nằm trong **Bao-cao-kiem-tra.txt** cùng thư mục. Báo cáo không chứa tên dự án hay video, tên tài khoản và thư mục cá nhân được thay bằng ký hiệu. Báo cáo không tự gửi đi đâu. Mục ghi chú là phần tùy chọn máy bạn chưa có, không phải lỗi. Khi cần hỗ trợ, bạn có thể gửi tệp này.
 
 ## Lưu trữ và kiểm tra
 

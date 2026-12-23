@@ -18,7 +18,8 @@ function frames(limit,speed){
  return best/speed/FPS
 }
 // The clip without `skip` seconds of its output at the start and `rest` at the end. What was cut out in between, by
-// the user or for being silent, is written down as cuts of the user, so that the same frames stay out.
+// the user or for being silent, is written down as cuts of the user, so that the same frames stay out: ids of silence
+// that was restored count from the start of the clip. null when that cannot be said.
 function shorten(c,plan,skip,rest){
  if(!skip&&!rest)return c
  const {gaps,speed}=plan,kept=x=>Math.round(x*speed*FPS)
@@ -28,7 +29,11 @@ function shorten(c,plan,skip,rest){
  const first=skip?source(kept(skip)):0,last=rest?source(count-kept(rest)-1)+1:Infinity,time=n=>c.start+n/FPS
  const start=time(first),end=rest?time(last):c.end
  const removed=gaps.filter(g=>g.b>first&&g.a<last).map(g=>[Math.max(start,time(g.a)),Math.min(end,time(g.b))])
- return {...c,start,end,...gaps.length&&{removed,auto:{}}}
+ if(removed.length>=Auto.MAX)return null
+ // After a clip with cuts its last picture stays for the transition; a cut past the end says so.
+ if(gaps.length&&!rest)removed.push([end,end+LONGEST])
+ const out={...c,start,end,removed:gaps.length?removed:c.removed,auto:{}},now=Auto.plan(out,{},0)
+ return !now.refused&&Math.abs(now.length-(plan.length-skip-rest))<1e-6?out:null
 }
 // The clips that show in [from,to] and the time their first frame has on the timeline. A clip is shortened to what is
 // needed; curves, zoom, inserts and face framing are planned over a whole clip.
@@ -46,9 +51,11 @@ function parts(clips,opt,from,to){
  const out=shown.map(({c,at,end,plan},i)=>{
   if(plan.zoom||plan.ramp||plan.rolls.length||Track.follows(c,opt))return {c,at}
   // What stays is longer than the transitions at its ends, which a shorter clip would shorten too.
-  const spare=(wish,fade)=>frames(Math.min(wish-.5,plan.length-fade-.5),plan.speed)
+  // It also has more source frames than a clip needs to be allowed.
+  const least=Math.max(.5,12/FPS/plan.speed),spare=(wish,fade)=>frames(Math.min(wish,plan.length-fade)-least,plan.speed)
   const skip=i?0:spare(from-at,shown.length>1?fades[first]:0),rest=i<shown.length-1?0:spare(end-to,i?fades[first+i-1]:0)
-  return {c:shorten(c,plan,skip,rest),at:at+skip}
+  const less=shorten(c,plan,skip,rest)
+  return less?{c:less,at:at+skip}:{c,at}
  })
  return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index}
 }

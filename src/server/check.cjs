@@ -2,28 +2,40 @@
 // "Kiem-tra.cmd": looks at the machine, the bundled programs, the encoders and the page, runs the automatic tests and
 // writes a report the user can send. Nothing is sent from here, and no project, video or name of the user is in it.
 const fs=require('node:fs'),p=require('node:path'),os=require('node:os')
-const {spawn}=require('node:child_process')
+const {spawn,spawnSync}=require('node:child_process')
 const {tool,font,opener,win}=require('./platform.cjs')
 const root=p.resolve(__dirname,'../..'),report=p.join(root,'Bao-cao-kiem-tra.txt')
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms))
 
-// Folders in messages become short names: the home folder holds the name of the user.
-function clean(text,places=[[root,'[ứng dụng]'],[os.tmpdir(),'[tạm]'],[os.homedir(),'[cá nhân]']]){
+// Folders in messages become short names: the home folder holds the name of the user. So does any folder of users,
+// whatever its spelling; there the text up to the next separator goes.
+function clean(text,places=[[root,'[ứng dụng]'],[os.tmpdir(),'[tạm]'],[os.homedir(),'[cá nhân]']],user=p.basename(os.homedir())){
+ const plain=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+ text=text.normalize('NFC')
  for(const [dir,name] of places){
-  const any=dir.replace(/[.*+?^${}()|[\]]/g,'\\$&').replace(/[\\/]+/g,'[\\\\/]+')
-  if(dir.length>3)text=text.replace(new RegExp(any,'gi'),name)
+  const any=dir.normalize('NFC').split(/[\\/]+/).map(plain).join('[\\\\/]+')
+  if(dir.length>3)text=text.replace(new RegExp(any+'(?![^\\\\/\\s"\'),:;])','gi'),()=>name)
  }
- return text.replace(/([a-z]:[\\/]+Users[\\/]+|\/Users\/|\/home\/)[^\\/\r\n"']+/gi,'[cá nhân]')
+ text=text.replace(/(?:[a-z]:|[\\/]{2,4}[^\\/\s"']+)?[\\/]+(?:users|home|documents and settings)[\\/]+[^\\/\r\n"]+/gi,'[cá nhân]')
+ return user.length>2?text.replace(new RegExp('(?<![\\p{L}\\p{N}])'+plain(user.normalize('NFC'))+'(?![\\p{L}\\p{N}])','giu'),'[tên]'):text
 }
-// A program that may hang or start others of its own.
+// Programs that were started here. They may hang or start others of their own.
+const children=new Set()
+function start(file,args,options){
+ const child=spawn(file,args,{cwd:root,windowsHide:true,...options})
+ children.add(child);child.once('close',()=>children.delete(child))
+ return child
+}
 function stop(child){
- if(win&&child.pid)spawn('taskkill',['/pid',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore'}).on('error',()=>child.kill())
- else child.kill('SIGKILL')
+ if(child.exitCode!==null||child.signalCode!==null)return
+ if(win&&child.pid)spawnSync('taskkill',['/pid',String(child.pid),'/T','/F'],{windowsHide:true,stdio:'ignore',timeout:10000})
+ child.kill('SIGKILL')
 }
 function run(file,args,{seconds=60,env={}}={}){
  return new Promise(ok=>{
-  let out='',late=false
-  const child=spawn(file,args,{cwd:root,windowsHide:true,env:{...process.env,...env},stdio:['ignore','pipe','pipe']})
+  let out='',late=false,child
+  // A damaged program is refused at once instead of through an event.
+  try{child=start(file,args,{env:{...process.env,...env},stdio:['ignore','pipe','pipe']})}catch(e){return ok({code:-1,out:e.message,late})}
   const timer=setTimeout(()=>{late=true;stop(child)},seconds*1000)
   // What went wrong is at the end.
   for(const stream of [child.stdout,child.stderr])stream.setEncoding('utf8').on('data',s=>{out=(out+s).slice(-4e6)})
@@ -31,35 +43,43 @@ function run(file,args,{seconds=60,env={}}={}){
   child.on('close',code=>{clearTimeout(timer);ok({code,out,late})})
  })
 }
-const tail=(text,lines=3)=>text.trim().split(/\r?\n/).slice(-lines).join(' | ').slice(-400)
+// Names go before the text is cut: half a path would not be recognised.
+const tail=(text,lines=3)=>clean(text.trim().split(/\r?\n/).slice(-lines).join(' | ')).slice(-400)
 
 // The result of one test file from its TAP output: how many passed, and name and reason of each failure.
 function results(tap){
- const count=name=>Number(tap.match(new RegExp('^# '+name+' (\\d+)','m'))?.[1]||0),failed=[]
+ // The totals of Node come last; a test may print something alike before.
+ const count=name=>Number([...tap.matchAll(new RegExp('^# '+name+' (\\d+)\\s*$','gm'))].at(-1)?.[1]||0),failed=[]
  const lines=tap.split(/\r?\n/)
  lines.forEach((line,i)=>{
   const name=line.match(/^\s*not ok \d+ - (.*)$/)?.[1]
-  if(!name)return
+  // A result has its details below it. Text in a message has not, and a test that is still to be done may fail.
+  if(!name||!/^\s*---$/.test(lines[i+1]||'')||/# TODO\b/i.test(name))return
   const end=lines.findIndex((x,k)=>k>i&&/^\s*\.\.\.$/.test(x)),block=lines.slice(i+1,end<0?i+30:end)
   const at=block.findIndex(x=>/^\s*error:/.test(x)),first=block[at]?.replace(/^\s*error:\s*/,'')||''
   // A long message is a block of its own under "error: |-".
   const text=/^[|>]/.test(first)?block.slice(at+1).filter(x=>x.trim()).slice(0,4).map(x=>x.trim()).join(' '):first.replace(/^['"]|['"]$/g,'')
   // A file that cannot even start says why in the comments before.
   const why=text==='test failed'&&lines.slice(0,i).findLast(x=>/^# \w*Error\b/.test(x))?.slice(2)
-  failed.push({name:name.replace(/^.*[\\/](?=[^\\/]+\.test\.cjs$)/,''),error:(why||text).slice(0,400)})
+  failed.push({name:name.replace(/^.*[\\/](?=[^\\/]+\.test\.cjs$)/,''),error:clean(why||text).slice(0,400)})
  })
+ // A test that only failed because of one inside it says nothing new.
+ for(let i=failed.length-1;i>=0;i--)if(/^\d+ subtests? failed$/.test(failed[i].error))failed.splice(i,1)
  // A file that fails as a whole is listed again after its tests.
  return {passed:count('pass'),failed:failed.filter((x,i)=>!(failed.length>1&&/\.test\.cjs$/.test(x.name))),skipped:count('skipped')}
 }
 
-// Opens the editor in a hidden browser with a profile of its own and says what goes wrong there.
-async function page(browser,home){
- const server=spawn(process.execPath,[p.join(__dirname,'server.cjs'),'--test'],{cwd:root,windowsHide:true,env:{...process.env,LUMACUT_TEST_HOME:home},stdio:['ignore','pipe','ignore']})
- const profile=p.join(home,'browser');let shown,socket
- try{
+// Opens the pages in a hidden browser with a profile of its own and says what goes wrong there. The browser reaches
+// nothing but this machine.
+async function page(browser,home,seconds=90){
+ const profile=p.join(home,'browser');let shown,socket,server,timer
+ const limit=new Promise((_,no)=>{timer=setTimeout(()=>no(Error('quá '+seconds+' giây mà trình duyệt hoặc dịch vụ chưa trả lời')),seconds*1000)})
+ async function look(){
+  server=start(process.execPath,[p.join(__dirname,'server.cjs'),'--test'],{env:{...process.env,LUMACUT_TEST_HOME:home},stdio:['ignore','pipe','ignore']})
   const url=await new Promise((ok,no)=>{server.stdout.once('data',d=>ok(String(d).trim()));server.once('exit',()=>no(Error('Dịch vụ không khởi động được')));server.once('error',no)})
-  shown=spawn(browser,['--headless=new','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'})
-  let lost;shown.once('error',e=>lost=e)
+  shown=start(browser,['--headless=new','--remote-debugging-port=0','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-component-update','--disable-default-apps','--disable-domain-reliability','--disable-extensions','--disable-sync','--no-pings','--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1','--user-data-dir='+profile,'about:blank'],{stdio:'ignore'})
+  let lost
+  shown.once('error',e=>lost=e);shown.once('exit',()=>lost??=Error('Trình duyệt tắt ngay sau khi mở'))
   let port
   for(let i=0;i<150&&!port;i++){
    if(lost)throw lost
@@ -69,14 +89,17 @@ async function page(browser,home){
   if(!port)throw Error('Trình duyệt không mở được ở chế độ ẩn')
   const tab=await (await fetch('http://127.0.0.1:'+port+'/json/new?about:blank',{method:'PUT'})).json()
   socket=new WebSocket(tab.webSocketDebuggerUrl)
-  await new Promise((ok,no)=>{socket.onopen=ok;socket.onerror=()=>no(Error('Không nối được với trình duyệt'))})
-  const waiting=new Map(),errors=[];let n=0
+  const waiting=new Map(),errors=[];let n=0,closed
+  const over=new Promise((_,no)=>closed=()=>no(Error('Trình duyệt tắt giữa chừng')))
+  over.catch(()=>{})
+  socket.onclose=socket.onerror=closed
+  await Promise.race([over,new Promise(ok=>socket.onopen=ok)])
   socket.onmessage=e=>{
    const m=JSON.parse(e.data)
    if(m.id){waiting.get(m.id)?.(m.result);waiting.delete(m.id)}
    if(m.method==='Runtime.exceptionThrown')errors.push(m.params.exceptionDetails.exception?.description||m.params.exceptionDetails.text)
   }
-  const send=(method,params={})=>new Promise(ok=>{waiting.set(++n,ok);socket.send(JSON.stringify({id:n,method,params}))})
+  const send=(method,params={})=>Promise.race([over,new Promise(ok=>{waiting.set(++n,ok);socket.send(JSON.stringify({id:n,method,params}))})])
   const value=async expression=>(await send('Runtime.evaluate',{expression}))?.result?.value
   const until=async(expression,what)=>{for(let i=0;i<100;i++){if(await value(expression))return;await sleep(200)}throw Error(what+(errors[0]?' · '+errors[0]:''))}
   await send('Runtime.enable')
@@ -87,20 +110,36 @@ async function page(browser,home){
   if(errors.length)throw Error(errors[0])
   const version=(await send('Browser.getVersion'))?.product
   return 'mở được trang chính và trình dựng'+(version?' · '+version:'')
- }finally{
-  socket?.close();if(shown)stop(shown)
-  server.kill();await sleep(800)
+ }
+ try{const work=look();work.catch(()=>{});return await Promise.race([work,limit])}
+ finally{
+  clearTimeout(timer);socket?.close()
+  if(shown)stop(shown);if(server)stop(server)
+  await sleep(500)
  }
 }
+const voice=['bin/voice/piper.exe','ai/voice/vi_VN-vais1000-medium.onnx'],title=[tool('llm/llama-cli'),'ai/title.gguf'],faces=['ai/face.onnx','ai/mesh.onnx'],split=['ai/separate/vocals.fp16.onnx','ai/separate/accompaniment.fp16.onnx']
+const translation=['tokenizer.json','encoder_model_quantized.onnx','decoder_model_merged_quantized.onnx'].map(f=>'ai/translate/'+f)
+// What a test needs that is not part of every copy. Without it a failure there says nothing about the program.
+const needs={'rank.test.cjs':['ai/model.onnx','ai/tokenizer.json'],'podcast.test.cjs':faces,'separate.test.cjs':[...voice,...split],'translate.test.cjs':translation,'dubbing.test.cjs':[...voice,...title,...translation]}
+const missing=files=>files.filter(f=>!fs.existsSync(p.resolve(root,f))).map(f=>p.basename(f))
 
 async function main(){
  const lines=[],began=Date.now()
  let bad=0
+ const left=[]
  const save=()=>fs.writeFileSync(report,'\ufeff'+lines.join('\r\n')+'\r\n')
  const say=text=>{text=clean(text);lines.push(text);console.log(text);save()}
  const row=(good,name,text='')=>{if(!good)bad++;say((good?'  [ĐẠT]  ':'  [LỖI]  ')+name+(text?' · '+text:''))}
  const note=(name,text)=>say('  [ghi chú] '+name+' · '+text)
  const home=fs.mkdtempSync(p.join(os.tmpdir(),'luma-check-'))
+ const tidy=()=>{try{fs.rmSync(home,{recursive:true,force:true,maxRetries:10,retryDelay:300})}catch{}}
+ // Ctrl+C or a closed window: nothing keeps running, nothing stays behind.
+ for(const name of ['SIGINT','SIGTERM','SIGHUP','SIGBREAK'])try{process.once(name,()=>{
+  for(const child of children)stop(child)
+  try{say('');say('KẾT QUẢ: chưa xong, bạn đã dừng giữa chừng.')}catch{}
+  tidy();process.exit(130)
+ })}catch{}
  try{
   say('BÁO CÁO KIỂM TRA LUMACUT · '+new Date().toISOString().slice(0,16).replace('T',' ')+' UTC')
   say('Báo cáo chỉ nằm trên máy này. Bạn tự quyết định có gửi đi hay không.')
@@ -116,10 +155,10 @@ async function main(){
   say('');say('2. CHƯƠNG TRÌNH VÀ MÔ HÌNH')
   for(const name of ['ffmpeg','ffprobe']){const r=await run(tool(name),['-version'],{seconds:20});row(r.code===0,name,r.code===0?r.out.split(/\r?\n/)[0].slice(0,90):tail(r.out,1))}
   try{font();row(true,'Phông chữ')}catch(e){row(false,'Phông chữ',e.message)}
-  const optional=[['Nhận dạng lời nói',tool('whisper-cli'),'bin/ggml-base.bin'],['Chọn cảnh theo nghĩa','ai/model.onnx'],['Tiêu đề AI',tool('llm/llama-cli'),'ai/title.gguf'],['Bám mặt','ai/face.onnx','ai/mesh.onnx'],['Xóa nền','ai/u2netp.onnx'],['Tìm cảnh chèn','ai/roll-mobilenet.onnx'],['Tách giọng','ai/separate/vocals.fp16.onnx','ai/separate/accompaniment.fp16.onnx'],['Giọng đọc','bin/voice/piper.exe','ai/voice/vi_VN-vais1000-medium.onnx']]
+  const optional=[['Nhận dạng lời nói',tool('whisper-cli'),'bin/ggml-base.bin'],['Chọn cảnh theo nghĩa','ai/model.onnx','ai/tokenizer.json'],['Tiêu đề AI',...title],['Bám mặt',...faces],['Xóa nền','ai/u2netp.onnx'],['Tìm cảnh chèn','ai/roll-mobilenet.onnx'],['Tách giọng',...split],['Dịch',...translation],['Giọng đọc',...voice]]
   for(const [name,...files] of optional){
-   const gone=files.filter(f=>!fs.existsSync(p.resolve(root,f)))
-   if(gone.length)note(name,'chưa dùng được, thiếu '+gone.map(f=>p.basename(f)).join(', '));else row(true,name)
+   const gone=missing(files)
+   if(gone.length)note(name,'chưa dùng được, thiếu '+gone.join(', '));else row(true,name)
   }
   try{require('onnxruntime-node');row(true,'onnxruntime-node')}catch(e){row(false,'onnxruntime-node',String(e.message).split('\n')[0])}
 
@@ -131,28 +170,36 @@ async function main(){
 
   say('');say('4. GIAO DIỆN TRONG TRÌNH DUYỆT')
   const browser=win?opener('',true)[0]:process.platform==='darwin'?'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome':'google-chrome'
-  if(win&&!/msedge\.exe$/i.test(browser))note('Microsoft Edge','không tìm thấy, bỏ qua mục này')
-  else try{row(true,'Trang',await page(browser,home))}catch(e){row(false,'Trang',String(e.message).split('\n')[0].slice(0,300))}
+  if(win?!/msedge\.exe$/i.test(browser):!fs.existsSync(browser)){note('Trình duyệt','không tìm thấy Microsoft Edge, bỏ qua mục này');left.push('trang web')}
+  else try{row(true,'Trang',await page(browser,home))}catch(e){row(false,'Trang',clean(String(e.message).split('\n')[0]).slice(0,300))}
 
   say('');say('5. BÀI THỬ TỰ ĐỘNG')
   const tests=p.join(root,'tests')
   const names=fs.existsSync(tests)?fs.readdirSync(tests).filter(f=>f.endsWith('.test.cjs')).sort():[]
-  if(!names.length)note('Bài thử','không có thư mục tests')
-  let passed=0,failed=0
+  if(!names.length){note('Bài thử','không có thư mục tests');left.push('bài thử tự động')}
+  let passed=0,failed=0,waiting=0
+  // What the tests write goes with the folder of this check, also when one is stopped.
+  const space=p.join(home,'tests');fs.mkdirSync(space)
+  const env={TMPDIR:space,TEMP:space,TMP:space};delete process.env.NODE_TEST_CONTEXT
   for(const [i,name] of names.entries()){
    process.stdout.write('  '+(i+1)+'/'+names.length+' '+name+' …\r')
-   const start=Date.now(),r=await run(process.execPath,['--test','--test-reporter=tap',p.join(tests,name)],{seconds:900}),got=results(r.out),took=((Date.now()-start)/1000).toFixed(0)+' giây'
-   if(!got.passed&&!got.failed.length&&r.code!==0)got.failed.push({name,error:r.late?'quá 15 phút':tail(r.out)})
-   else if(r.late)got.failed.push({name,error:'quá 15 phút'})
-   passed+=got.passed;failed+=got.failed.length
+   const start=Date.now(),r=await run(process.execPath,['--test','--test-reporter=tap',p.join(tests,name)],{seconds:900,env}),got=results(r.out),took=((Date.now()-start)/1000).toFixed(0)+' giây'
+   if(r.late)got.failed.push({name,error:'quá 15 phút'})
+   else if(r.code!==0&&!got.failed.length)got.failed.push({name,error:tail(r.out)})
+   passed+=got.passed
+   const gone=got.failed.length&&!r.late?missing(needs[name]||[]):[]
+   if(gone.length){waiting+=got.failed.length;note(name,got.passed+' đạt, '+got.failed.length+' bài chưa thử được vì thiếu '+gone.join(', '));continue}
+   failed+=got.failed.length
    row(!got.failed.length,name,got.passed+' đạt, '+got.failed.length+' lỗi'+(got.skipped?', '+got.skipped+' bỏ qua':'')+', '+took)
    for(const x of got.failed)say('           - '+x.name+': '+x.error)
   }
-  say('');say('KẾT QUẢ: '+passed+' bài thử đạt, '+failed+' bài lỗi, '+(bad?bad+' mục cần xem':'mọi mục đều đạt')+' · '+((Date.now()-began)/60000).toFixed(1)+' phút')
+  if(waiting)left.push(waiting+' bài thử thiếu mô hình')
+  say('');say('KẾT QUẢ: '+passed+' bài thử đạt, '+failed+' bài lỗi, '+(bad?bad+' mục cần xem':left.length?'các mục đã kiểm tra đều đạt':'mọi mục đều đạt')+(left.length?'. Chưa kiểm tra: '+left.join(', '):'')+' · '+((Date.now()-began)/60000).toFixed(1)+' phút')
   console.log('\nĐã ghi vào Bao-cao-kiem-tra.txt trong thư mục ứng dụng.')
  }catch(e){say('Dừng giữa chừng: '+(e.stack||e));bad++}
- finally{try{fs.rmSync(home,{recursive:true,force:true,maxRetries:10,retryDelay:300})}catch{}}
- process.exitCode=bad?1:0
+ finally{tidy()}
+ // Nothing that still waits may hold the window.
+ process.exit(bad?1:0)
 }
-module.exports={clean,results}
+module.exports={clean,results,run,page,tail}
 if(require.main===module)main()

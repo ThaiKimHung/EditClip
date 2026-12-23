@@ -101,7 +101,7 @@ function plan(c,opt,index=0){
  }
  const whole=kept(c.end)
  const curve=ramp&&Ramp.curve(ramp,whole)
- const length=curve?curve.length:speed===1?whole:Math.max(1,Math.round(whole*30/speed))/30
+ const length=curve?curve.length:speed===1?whole:Math.max(1,Math.round(whole*30/speed+1e-6))/30
  const map=curve?t=>Math.min(length,curve.out(kept(t))):t=>Math.min(length,kept(t)/speed)
  const clean=[]
  for(const line of lines){

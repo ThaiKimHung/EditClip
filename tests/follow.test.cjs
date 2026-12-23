@@ -248,6 +248,24 @@ test('only the clips and seconds that are needed are drawn, and their place on t
    assert.ok(got.at<=at&&got.at+now.length>=Math.min(at+3,plan.length)-1e-6,label)
   }
  }
+ // Silence that was restored stays, a cut close to the end of a slow clip is no reason to refuse it, and the last
+ // picture of a clip with cuts stands still in a transition however far away they are.
+ const restored=c(0,60,{quiet:[[30,32]],auto:{silence:true}});restored.keep=Auto.plan(restored,restored.auto,0).proposals.map(x=>x.id)
+ assert.equal(restored.keep.length,1)
+ const [back]=parts([restored],opt,20,40).clips
+ assert.ok(back.start>10&&!Auto.plan(back,back.auto,0).gaps.length)
+ for(const speed of [.25,.4,1])for(let off=-1;off<3;off+=.1)for(const [x,y] of [[c(0,10,{speed,removed:[[9,10]]}),c(0,10)],[c(0,4),c(0,20,{speed,removed:[[0,.5]]})]]){
+  const joint=Auto.plan(x,opt,0).length
+  for(const [a,b] of [[joint+off-1.5,joint+off],[Math.max(0,joint-off),joint+2]])if(a>=0&&b>a)for(const [i,z] of parts([x,y],opt,a,b).clips.entries())assert.ok(!Auto.plan(z,z.auto||opt,i).refused,[speed,off,i].join(' '))
+ }
+ const [outgoing]=parts([c(0,60,{removed:[[1,3]],trans:{type:'fade',duration:1}}),c(0,9)],opt,56,59).clips
+ assert.ok(outgoing.start>40&&Auto.ranges(outgoing.removed).some(([a,b])=>b>outgoing.end&&a<outgoing.end+1)&&!Auto.plan(outgoing,{},0).gaps.length)
+ // An odd number of frames at double speed is rounded as before, wherever the clip begins.
+ const odd=c(0,20+8/30,{speed:2,removed:[[5+8/30,6.3]]}),joint=Auto.plan(odd,opt,0).length,cut2=parts([odd,c(0,9)],opt,joint-1,joint+1)
+ assert.ok(cut2.at>0&&Math.abs(cut2.at+Auto.plan(cut2.clips[0],{},0).length-joint)<1e-6)
+ // More cuts than a clip can hold: the whole clip is drawn.
+ const many=c(0,1000,{speed:4,quiet:Array.from({length:1100},(_,i)=>[i*.9,i*.9+.5]),auto:{silence:true,pauseSec:.25}})
+ assert.ok(Auto.plan(many,many.auto,0).gaps.length>900);assert.equal(parts([many],opt,1,100).clips[0].end,1000)
  // The clip before still shows in a transition.
  const list=[c(0,10,{trans:{type:'fade',duration:1}}),c(0,10)],two=parts(list,opt,10.2,12)
  assert.equal(two.clips.length,2)
