@@ -61,7 +61,7 @@ const slowest=points=>Math.min(...points.map(x=>x.v))
 const tidy=(x,d)=>Math.round(x*10**d)/10**d
 // The curve between positions a and b of the old one, as a curve of its own: for split, trimmed and new clips.
 // Outside 0 and 1 the speed of the nearest end continues. Points are added until every source moment keeps its
-// speed to within a few percent, as far as twelve points allow.
+// speed to within about a percent, as far as twelve points allow.
 function slice(raw,a,b){
  const points=clean(raw)
  if(!points)return null
@@ -69,7 +69,11 @@ function slice(raw,a,b){
  const at=u=>speedAt(points,clamp(a+u*(b-a),0,1))
  const point=u=>({p:u,v:at(u)})
  const inner=points.map(x=>(x.p-a)/(b-a)).filter(u=>u>.01&&u<.99)
- const out=[point(0),...inner.map(point),point(1)]
+ let out=[point(0),...inner.map(point),point(1)]
+ // Output seconds per source second between a and b on the old curve; the ends continue at their speed.
+ const {rows,total}=pieces(points)
+ const q=p=>{const r=last(rows,'p',clamp(p,0,1));return p>1?total+(p-1)/points.at(-1).v:p<0?p/points[0].v:r.q+(p-r.p)/r.v}
+ const pace=(q(b)-q(a))/(b-a)
  const worst=list=>{
   let error=0,where=0
   for(let i=1;i<400;i++){
@@ -89,10 +93,16 @@ function slice(raw,a,b){
  }
  while(out.length<most){
   const {error,where}=worst(out)
-  if(error<Math.log(1.04)||out.some(x=>Math.abs(x.p-where)<.01))break
+  if(error<Math.log(1.01)||out.some(x=>Math.abs(x.p-where)<.01))break
   out.push(point(where));out.sort((x,y)=>x.p-y.p)
  }
- return out.map(x=>({p:tidy(x.p,4),v:tidy(x.v,3)}))
+ out=out.map(x=>({p:tidy(x.p,6),v:x.v}))
+ // What is left of the error would add up over a long clip, so all speeds share it and the length stays exact.
+ const scaled=k=>out.map(x=>({p:x.p,v:tidy(clamp(x.v*k,min,max),6)}))
+ if(Math.abs(pieces(scaled(1)).total/pace-1)<1e-6)return scaled(1)
+ let low=.8,high=1.25
+ for(let i=0;i<30;i++){const k=(low+high)/2;if(pieces(scaled(k)).total>pace)low=k;else high=k}
+ return scaled((low+high)/2)
 }
 
 const preset=(name,list)=>({name,points:list.map(([p,v])=>({p,v}))})

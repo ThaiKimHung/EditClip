@@ -2,7 +2,7 @@
 // Snapshots of a project's data in Projects/<id>.versions/. Each file is one line of JSON that describes it,
 // followed by the gzipped data, so a list only has to read the first bytes of each file.
 const fs=require('node:fs'),p=require('node:path'),zlib=require('node:zlib'),{createHash,randomBytes}=require('node:crypto')
-const HOUR=3600000,DAY=24*HOUR,EVERY=10*60000
+const HOUR=3600000,DAY=24*HOUR,EVERY=10*60000,AHEAD=60000
 // Automatic snapshots are thinned by age and by these limits. The ones the user saved stay until deleted.
 const AUTO=60,NAMED=50,BYTES=150*2**20,HEAD=4096,LARGEST=200*2**20
 const pattern=/^\d{13}-[0-9a-f]{8}$/
@@ -60,22 +60,24 @@ module.exports=function({dir,now=Date.now}){
   }
   return version
  }
- // Every one of the last two hours, then one an hour for a day and one a day for 30 days.
+ // Every one of the last two hours, then one an hour for a day and one a day, up to the limits. Age alone deletes
+ // nothing, and it counts from the last snapshot before the newest: neither a pause of months nor a wrong clock
+ // may thin out what is there at once. Snapshots from a time when the clock was ahead make room first.
  function prune(id){
-  const seen=new Set(),time=now()
+  const seen=new Set(),auto=rows(id).filter(row=>!row.kept),past=auto.filter(row=>row.at<=now()+AHEAD)
+  const time=Math.min(now(),past[1]?past[1].at+EVERY:Infinity)
   let kept=0,bytes=0
-  for(const row of rows(id)){
-   if(row.kept)continue
+  for(const row of [...past,...auto.filter(row=>!past.includes(row))]){
    const age=time-row.at
-   const bucket=age<2*HOUR?row.version:age<DAY?'h'+Math.floor(row.at/HOUR):age<30*DAY?new Date(row.at).toDateString():null
-   if(bucket!==null&&!seen.has(bucket)&&kept<AUTO&&(!kept||bytes+row.bytes<=BYTES)){
+   const bucket=age<2*HOUR?row.version:age<DAY?'h'+Math.floor(row.at/HOUR):new Date(row.at).toDateString()
+   if(!seen.has(bucket)&&kept<AUTO&&(!kept||bytes+row.bytes<=BYTES)){
     seen.add(bucket);kept++;bytes+=row.bytes
    }else try{fs.rmSync(file(id,row.version),{force:true})}catch{}
   }
  }
  function add(id,data,{kept=false,name=''}={}){
   const text=content(data),hash=createHash('sha256').update(text).digest('hex')
-  const list=rows(id),last=list[0],same=last?.hash===hash
+  const list=rows(id),last=list.find(row=>row.at<=now()+AHEAD),same=last?.hash===hash
   name=label(name)
   if(same&&(!kept||last.kept&&(!name||name===last.name)))return {version:last.version,same:true}
   if(kept&&list.filter(x=>x.kept).length>=NAMED)throw Error('Đã đủ '+NAMED+' phiên bản lưu tay. Xóa bớt rồi lưu tiếp.')
@@ -96,8 +98,8 @@ module.exports=function({dir,now=Date.now}){
   auto(id,data){
    if(!data.assets?.length&&!data.layers?.length)return
    try{
-    const last=names(id)[0]
-    if(last&&Math.abs(now()-Number(last.slice(0,13)))<EVERY||Math.abs(now()-(failed.get(id)??-Infinity))<60000)return
+    const last=names(id).map(x=>Number(x.slice(0,13))).find(at=>at<=now()+AHEAD)
+    if(now()-last<EVERY||Math.abs(now()-(failed.get(id)??-Infinity))<60000)return
    }catch(e){return console.error('Phiên bản:',e.message)}
    guard(id,data)
   },

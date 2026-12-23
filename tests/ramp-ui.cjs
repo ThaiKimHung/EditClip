@@ -61,6 +61,7 @@ async function test(){
 
   // Keyboard: labels, moving, snapping, removing and adding, and focus kept.
   assert.equal(await points.nth(1).getAttribute('aria-label'),'Điểm 2, 30%, 3 lần')
+  await page.evaluate(()=>{v.currentTime=5});await page.waitForFunction(()=>!v.seeking)
   await points.nth(2).focus()
   await page.keyboard.press('ArrowUp')
   assert.ok((await ramp())[2].v>.25)
@@ -75,6 +76,7 @@ async function test(){
   await points.nth(0).focus();await page.keyboard.press('Delete')
   assert.equal(await points.count(),5,'the ends stay')
   await page.keyboard.press('ArrowRight');assert.equal((await ramp())[0].p,0)
+  assert.equal(await page.evaluate(()=>v.currentTime),5,'the keys of a point leave the playhead alone')
   await button('＋ Thêm điểm')
   assert.equal(await points.count(),6)
   assert.ok(await page.evaluate(()=>document.activeElement.classList.contains('ramp-point')))
@@ -133,7 +135,7 @@ async function test(){
   const parts=(await state()).clips
   assert.equal(parts.length,2)
   for(const part of parts)for(let s=part.start+.01;s<part.end;s+=.25)close(speeds(part.ramp,part.start,part.end)(s)/original(s),1,.09,'split at '+s)
-  close(Ramp.length(parts[0].ramp,5)+Ramp.length(parts[1].ramp,5),length,.25,'length kept')
+  close(Ramp.length(parts[0].ramp,5)+Ramp.length(parts[1].ramp,5),length,2/30,'length kept')
   // Trimming and lengthening as well.
   await set('#start',6);await ready()
   const trimmed=await clip(1)

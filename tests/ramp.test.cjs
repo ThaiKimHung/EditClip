@@ -76,6 +76,12 @@ test('cut, lengthened and split curves keep the speed at every source moment',()
   assert.ok(Ramp.clean(part),name+' '+a+' '+b+' '+JSON.stringify(part))
   assert.ok(worst(points,part,a,b)<.09,name+' '+a+'–'+b+': '+worst(points,part,a,b))
  }
+ // A long clip keeps its length to the frame, however it is cut.
+ for(const [name,points] of Object.entries({...curves,ease:[{p:0,v:1},{p:1,v:.5}],steep:[{p:0,v:4},{p:1,v:.25}]}))
+  for(const cuts of [[0,.1,1],[0,.5,1],[0,.05,.8,1],[0,.2,.4,.6,.8,1]]){
+   const parts=cuts.slice(1).map((b,i)=>Ramp.length(Ramp.slice(points,cuts[i],b),600*(b-cuts[i])))
+   close(parts.reduce((a,b)=>a+b),Ramp.length(points,600),(cuts.length-2)/30+.001,name+' cut at '+cuts)
+  }
  assert.deepEqual(Ramp.slice(curves.hero,0,1),curves.hero)
  assert.notEqual(Ramp.slice(curves.hero,0,1)[0],curves.hero[0])
  assert.equal(Ramp.slice(undefined,0,1),null)
@@ -113,7 +119,7 @@ async function beeps(f){
  for(let i=0;i+40<s.length;i+=8){
   let e=0
   for(let k=i;k<i+40;k++)e+=s[k]*s[k]
-  if(Math.sqrt(e/40)>7000){if(last<0||(i-last)/8000>.05)out.push((i+20)/8000);last=i}
+  if(Math.sqrt(e/40)>7000){if(last<0||(i-last)/8000>.1)out.push((i+20)/8000);last=i}
  }
  return out
 }
@@ -172,6 +178,38 @@ test('each preset keeps picture and sound on the curve',async()=>{
   await sync(await render(clips),clips,{},name)
  }
  report('presets')
+})
+
+test('sound that starts after or before the picture stays in step at every speed and with cuts',async()=>{
+ const late=randomUUID()+'.mp4',early=randomUUID()+'.mp4',source=media(await flash())
+ // One file for each stream, so that a shift of one does not move the other.
+ const picture=path.join(home,'picture.mp4'),sound=path.join(home,'sound.wav')
+ await ff(['-i',source,'-an','-c:v','libx264','-g','15','-pix_fmt','yuv420p',picture]);await ff(['-i',source,'-vn',sound])
+ const join=['-map','0:v','-map','1:a','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac'],shift=['-itsoffset','0.5','-ss','0.5']
+ await ff(['-i',picture,...shift,'-i',sound,...join,media(late)])
+ await ff([...shift,'-i',picture,'-i',sound,...join,media(early)])
+ const starts=f=>Object.fromEntries(probed(media(f)).map(s=>[s.codec_type,Number(s.start_time)]))
+ assert.ok(starts(late).audio>.4&&starts(late).video<.1,JSON.stringify(starts(late)))
+ assert.ok(starts(early).video>.4&&starts(early).audio<.1,JSON.stringify(starts(early)))
+ // At .5 rubberband turns a pure tone down so far, depending on where it starts, that its onset cannot be measured.
+ for(const [name,id] of Object.entries({late,early}))
+  for(const more of [{ramp:Ramp.flat(1)},{ramp:curves.hero},{speed:.75},{removed:[[4.3,5.6]]},{speed:2,removed:[[4.3,5.6]]},{ramp:curves.bullet,removed:[[4.3,5.6]]}]){
+   const clips=[await base({...more,id})]
+   await sync(await render(clips),clips,{},name+' '+JSON.stringify(more).slice(0,60))
+  }
+ report('streams that start apart')
+})
+
+test('a part without any sound samples still finishes at another speed',{timeout:60000},async()=>{
+ const id=randomUUID()+'.mp4'
+ await ff(['-f','lavfi','-i','testsrc2=s=160x90:r=30:d=8','-itsoffset','4','-f','lavfi','-i','sine=d=2','-map','0:v','-map','1:a','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',media(id)])
+ for(const c of [{start:0,end:2},{start:6.5,end:8}]){
+  const job={},stop=setTimeout(()=>{job.cancel=true;job.child?.kill()},20000)
+  try{
+   const [f]=await task({mode:'merge',clips:[{id,volume:1,speed:.5,...c}],opt:{ratio:'16:9',resolution:480}},job)
+   close(Number(probed(path.join(home,'Renders',f)).find(s=>s.codec_type==='video').duration),(c.end-c.start)*2,.05)
+  }finally{clearTimeout(stop)}
+ }
 })
 
 test('a curve keeps in step with silence cuts, removed parts, smooth motion, zoom, fades and transitions',async()=>{

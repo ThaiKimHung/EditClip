@@ -39,9 +39,10 @@ function layer({l,at,d,speed}){
  const pitched=l.keepPitch===false&&speed!==1
  const effects=[noise&&denoise(noise),clear&&enhance,voice].filter(Boolean)
  const changed=effects.length||points.length||fadeIn||fadeOut||pan||pitched
- const chain=['asetpts=PTS-STARTPTS']
+ // Sound that starts after the picture of its file gets the missing silence.
+ const chain=['aresample=48000:async=1:first_pts=0']
  if(l.reverse)chain.push('areverse')
- chain.push('aresample=48000',...(pitched?['asetrate='+Math.round(48000*speed),'aresample=48000']:tempo(speed)))
+ chain.push(...(pitched?['asetrate='+Math.round(48000*speed),'aresample=48000']:tempo(speed)))
  // Float samples, so that nothing clips before the limiter of the mix.
  if(changed)chain.push('aformat=sample_fmts=fltp:channel_layouts=stereo')
  chain.push('atrim=duration='+d)

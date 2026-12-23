@@ -54,7 +54,7 @@ test('saving by hand keeps a named version, promotes an identical automatic one 
  assert.equal(v.list('x').length,51)
 })
 
-test('automatic versions are thinned by age; saved ones stay',t=>{
+test('automatic versions are thinned by age, never deleted by age alone; saved ones stay',t=>{
  const {v,clock}=setup(t)
  const end=clock.time
  let n=0
@@ -66,8 +66,34 @@ test('automatic versions are thinned by age; saved ones stay',t=>{
  at(5*HOUR+20*MIN);at(5*HOUR+10*MIN);at(3*HOUR)
  at(90*MIN);at(80*MIN);at(5*MIN)
  const ages=v.list('x').filter(x=>!x.kept).map(x=>(end-x.at)/MIN)
- assert.deepEqual(ages,[5,80,90,180,310,10*24*60])
+ assert.deepEqual(ages,[5,80,90,180,310,10*24*60,40*24*60])
  assert.deepEqual(v.list('x').filter(x=>x.kept).map(x=>x.name),['Giữ lâu'])
+})
+
+test('a clock that was ahead neither fills the list nor wipes the history',t=>{
+ for(const [label,ahead,kept] of [['7 hours',7*HOUR],['7 hours, by hand',7*HOUR,true],['40 days',40*DAY],['400 days',400*DAY]]){
+  const {v,clock}=setup(t),start=clock.time
+  let n=0
+  for(let day=20;day>0;day--){clock.time=start-day*DAY;v.auto('x',project(++n))}
+  clock.time=start+ahead
+  if(kept)v.keep('x',project(++n),'tay');else v.auto('x',project(++n))
+  const old=()=>v.list('x').filter(row=>row.at<start-DAY/2).length
+  assert.equal(old(),20,label+', while it is ahead')
+  // The clock is right again: 70 saves in six minutes, then an hour of them.
+  for(let i=0;i<70;i++){clock.time=start+i*5000;v.auto('x',project(++n))}
+  assert.equal(v.list('x').length,22,label+', one new version')
+  for(let i=70;i<720;i++){clock.time=start+i*5000;v.auto('x',project(++n))}
+  assert.equal(old(),20,label+', an hour later')
+  assert.ok(v.list('x').length<=28,label+' '+v.list('x').length)
+ }
+})
+
+test('opening a project again after months keeps its history',t=>{
+ const {v,clock}=setup(t)
+ for(let day=0;day<10;day++){clock.time+=DAY;v.auto('x',project(day))}
+ clock.time+=200*DAY
+ v.auto('x',project('new'));clock.time+=20*MIN;v.auto('x',project('newer'))
+ assert.equal(v.list('x').length,12)
 })
 
 test('at most sixty automatic versions',t=>{

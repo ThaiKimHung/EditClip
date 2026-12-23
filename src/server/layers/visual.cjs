@@ -141,7 +141,8 @@ function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
  const fit=size&&bound(l,size,w,h,d,fps),cut=fit?.cut,shrink=fit?.shrink
  if(shrink)shrunk.set(l,shrink)
  const s=Look.spec(l),scale=baseScale(l),keepX=+(1-s.crop.l-s.crop.r).toFixed(6),keepY=+(1-s.crop.t-s.crop.b).toFixed(6)
- let src='['+index+':v]'+(l.reverse&&!image?'reverse,':'')+'setpts=(PTS-STARTPTS)/'+(image?1:speed)+',fps='+fps
+ // A picture that starts after the sound of its file keeps its place; its first frame fills the time before.
+ let src='['+index+':v]'+(l.reverse&&!image?'reverse,setpts=(PTS-STARTPTS)/'+speed+',fps='+fps:'setpts=PTS/'+(image?1:speed)+',fps='+fps+':start_time=0')
  // Cut in source pixels before scaling, so that a narrow crop never enlarges the whole source first.
  if(Look.cropped(s))src+=',crop=w=\'max(1,round(iw*'+keepX+'))\':h=\'max(1,round(ih*'+keepY+'))\':x=\'round(iw*'+s.crop.l+')\':y=\'round(ih*'+s.crop.t+')\':exact=1'
  if(cut)src+=',crop=w=iw-'+2*cut.m+':h=ih-'+2*cut.n+':x='+cut.m+':y='+cut.n+':exact=1,scale=w='+cut.w+':h='+cut.h+',crop='+cut.kw+':'+cut.kh+',setsar=1'

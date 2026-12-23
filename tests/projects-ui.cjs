@@ -102,7 +102,7 @@ async function test(){
   await page.waitForSelector('#templateSave[open]')
   const box=name=>page.locator('#templateSave').getByRole('checkbox',{name})
   assert.equal(await box('Giữ tiêu đề và chữ').isChecked(),true)
-  assert.equal(await box('Giữ cả lớp phụ đề').isChecked(),false)
+  assert.equal(await box('Giữ cả lớp phụ đề và giọng thu âm').isChecked(),false)
   await page.fill('#templateSave input:not([type=checkbox])','Vlog ba cảnh')
   await shot('template-save')
   await click('#templateSave form button')

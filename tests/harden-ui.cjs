@@ -114,6 +114,23 @@ async function test(){
   assert.equal(runs,1,'the message leads to the finished video')
   await click('#steadyOff')
   await saved(d=>d.clips[0].id===original,'original after all')
+  // A duplicated tab starts with a copy of the session, and still leaves the job to the tab that waits for it.
+  await page.evaluate(()=>{d.assets=d.assets.filter(m=>m.stable?.strength!=='light');refresh()})
+  await saved(d=>!d.assets.some(m=>m.stable?.strength==='light'),'light removed')
+  await page.locator('#steadyLevel').evaluate(x=>{x.closest('details').open=true})
+  await page.selectOption('#steadyLevel','light')
+  await click('#steady')
+  await page.waitForFunction(()=>Object.keys(sessionStorage).some(k=>k.startsWith('lumacut.steady.')))
+  const session=await page.evaluate(()=>Object.entries(sessionStorage))
+  const copy=await ctx.newPage()
+  await copy.addInitScript(list=>{for(const [k,v] of list)sessionStorage.setItem(k,v)},session)
+  await copy.goto(url+'editor?pid=default')
+  const light=(await saved(d=>d.clips[0].id!==original,'the first tab finishes')).clips[0].id
+  await copy.waitForTimeout(2500)
+  assert.doesNotMatch(await copy.textContent('#status'),/chống rung/i)
+  await click('#steadyOff')
+  await saved(d=>d.clips[0].id===original&&d.assets.some(m=>m.id===light),'no conflict')
+  await copy.close()
   await page.locator('#steadyLevel').evaluate(x=>{x.closest('details').open=true})
 
   // Twenty video layers, two seconds apart and three seconds long, over a long main track.

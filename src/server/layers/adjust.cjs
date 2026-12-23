@@ -9,10 +9,15 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph}){
  const shaped=!!(s.blur||s.sharpen||s.vignette)
  const strength=Motion.expression(l,'opacity',0,1,1,'(T-'+at+')')
  if(!colours.length&&!shaped||+strength===0)return video
+ const during='gte(t,'+at+')*lt(t,'+(at+d)+')',from=graph.length
  graph.push(video+'split[kept'+i+'][seen'+i+']')
  let src='[seen'+i+']'+(colours.join(',')||'null')
  // Only the parts of a layer's shape that make sense for a whole picture.
  if(shaped)src=visual.shape(src,i,{...s,radius:0,mask:null,border:null,shadow:0},w,graph)
+ // Outside the time of the layer the filters rest, or a second of blur would cost as much as blurring the whole video.
+ const rest=part=>part.replace(/(^|[,\]])((?:eq|lut3d|colorchannelmixer|colorbalance|hue|premultiply|gblur|unpremultiply|convolution|blend)=(?:'[^']*'|[^,;'\[])*)/g,"$1$2:enable='"+during+"'")
+ for(let k=from;k<graph.length;k++)graph[k]=rest(graph[k])
+ src=rest(src)
  if(!Number.isFinite(+strength)){
   // The strength changes over time. Only four pixels per frame are evaluated and then stretched to the frame.
   graph.push(src+',format=yuv420p[plain'+i+']')
@@ -21,6 +26,6 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph}){
  }else if(+strength<1)src+=',format=yuva420p,lutyuv=a='+Math.round(255*+strength)
  else src+=',format=yuv420p'
  graph.push(src+'[filtered'+i+']')
- graph.push('[kept'+i+'][filtered'+i+']overlay=enable=\'gte(t,'+at+')*lt(t,'+(at+d)+')\':eof_action=pass:repeatlast=1[mix'+i+']')
+ graph.push('[kept'+i+'][filtered'+i+']overlay=enable=\''+during+'\':eof_action=pass:repeatlast=1[mix'+i+']')
  return '[mix'+i+']'
 }

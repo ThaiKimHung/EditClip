@@ -47,6 +47,15 @@ test('a template keeps the look and nothing that was filmed or said',()=>{
  for(const secret of ['bí mật','riêng','lời tôi nói',video,other,'cũ.mp4','quiet','removed','transcript','track'])assert.ok(!text.includes(secret),secret)
 })
 
+test('recorded voice-overs stay behind unless they are asked for; other sounds are kept',()=>{
+ const data=project()
+ data.assets.push({id:other,name:'giọng.wav',video:false,len:9})
+ data.layers.push({uid:'v',kind:'audio',id:other,at:0,duration:5,lowersMusic:true})
+ assert.ok(!JSON.stringify(Template.fromProject(data)).includes(other))
+ const kept=Template.fromProject(data,{spoken:true})
+ assert.equal(kept.layers.filter(l=>l.kind==='audio').length,2)
+})
+
 test('speed curves, groups and adjustment layers are part of a template',()=>{
  const data=project(),ramp=[{p:0,v:3},{p:.5,v:.5},{p:1,v:2}]
  data.clips=[{id:video,start:0,end:6,title:'',volume:1,fx:'',lines:[],ramp}]

@@ -136,7 +136,8 @@
   }
   byId('screen').ondblclick = () => button.click()
   document.addEventListener('keydown',event => {
-    if (busy || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+    // A control that used the key for itself, such as a point of a speed curve, has the last word.
+    if (event.defaultPrevented || busy || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
         document.querySelector('dialog[open]') || event.target.closest('input,select,textarea,[contenteditable]') ||
         (studio ? byId('review').hidden : !cur())) return
     if (event.key === ' ' && event.target.closest('button,a,summary')) return

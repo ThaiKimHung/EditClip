@@ -38,10 +38,13 @@ function curved(){
  $('smooth').disabled=!(Track.slowest(cur())<1)
  stylePreview();tick();window.Transcript?.draw()
 }
+let planned=null
 // The curve for the part start to end of clip c, so that each source moment keeps its speed.
 function curveFor(next,c){
  if(Ramp.clean(c.ramp)){
-  const {ramp:{kept,whole}}=planOf(c)
+  // Cutting a long clip into many parts asks for the same plan each time.
+  if(planned?.[0]!==c){planned=[c,planOf(c).ramp];queueMicrotask(()=>planned=null)}
+  const {kept,whole}=planned[1]
   const at=x=>x<c.start?(x-c.start)/whole:x>c.end?1+(x-c.end)/whole:kept(x)/whole
   next.ramp=Ramp.slice(c.ramp,at(next.start),at(next.end))
  }
@@ -298,6 +301,10 @@ async function steady(id,strength,progress){
  const made=d.assets.find(m=>m.stable?.id===source.id&&m.stable.strength===strength)
  if(made)return made
  if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
+ // Held until this page goes away or the job ends, so that a copy of the tab leaves the job alone.
+ let release
+ const held=new Promise(ok=>release=ok)
+ navigator.locks?.request(steadyMark(),()=>held)
  // Lets this tab, and only this one, find the job again after a reload.
  try{sessionStorage.setItem(steadyMark(),JSON.stringify([source.id,strength]))}catch{}
  try{
@@ -306,6 +313,7 @@ async function steady(id,strength,progress){
   forgetSteady()
   return m
  }catch(e){forgetSteady(e);throw e}
+ finally{release()}
 }
 const steadyMark=()=>'lumacut.steady.'+Projects.route('')
 // A lost connection, which is also how a reload ends the last request, says nothing about the job.
@@ -332,6 +340,12 @@ async function resumeSteady(){
  let mark
  try{mark=JSON.parse(sessionStorage.getItem(steadyMark()));sessionStorage.removeItem(steadyMark())}catch{}
  if(!Array.isArray(mark))return
+ // After a reload the lock of the old page is gone within moments. In a copy of a tab that still works it is not.
+ let release=()=>{}
+ if(navigator.locks)try{await new Promise((ok,no)=>navigator.locks.request(steadyMark(),{signal:AbortSignal.timeout(2000)},()=>new Promise(done=>{release=done;ok()})).catch(no))}catch{return}
+ try{await finishSteady(mark)}finally{release()}
+}
+async function finishSteady(mark){
  const r=await api('status'),made=r.result?.stable
  if(r.mode!=='stabilize'||!r.busy&&!r.error&&(made?.id!==mark[0]||made.strength!==mark[1]))return
  // Another reload has to find it as well.

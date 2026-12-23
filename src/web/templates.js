@@ -52,7 +52,7 @@ const Templates=(()=>{
   }
   const named=add(form,'label','Tên mẫu'),field=add(named,'input','')
   field.maxLength=60;field.required=true;field.value=name.slice(0,60)
-  const text=check('Giữ tiêu đề và chữ',true),spoken=check('Giữ cả lớp phụ đề',false)
+  const text=check('Giữ tiêu đề và chữ',true),spoken=check('Giữ cả lớp phụ đề và giọng thu âm',false)
   add(form,'small','Mẫu giữ khung hình, màu, tốc độ, chuyển cảnh, lớp phủ, nhạc và kiểu chữ. Lời thoại, phụ đề theo lời và đoạn đã cắt không được lưu.')
   add(form,'button','Lưu mẫu')
   form.onsubmit=e=>{

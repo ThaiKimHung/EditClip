@@ -122,3 +122,11 @@ test('the preview matrices give the same colours as the export',async()=>{
  assert.equal(Track.matrix({brightness:0,contrast:1,saturation:1,temperature:0}).length,4)
  assert.deepEqual(Look.matrices(adjust()),[])
 })
+
+test('the filters of a short layer rest outside its time',()=>{
+ const adjustLayer=require('../src/server/layers/adjust.cjs'),graph=[]
+ adjustLayer({l:adjust({at:100,duration:1,brightness:.2,blur:.5,sharpen:.4,vignette:.5}),i:0,video:'[v]',at:100,d:1,total:300,w:W,h:H,fps:FPS,dir:home,media,graph})
+ const all=graph.join(';'),costly=all.match(/(?<![a-z])(?:gblur|convolution|premultiply|eq|blend)=[^;[]*/g)||[]
+ assert.ok(all.includes('gblur='),all)
+ for(const part of costly)assert.ok(part.includes("enable='gte(t,100)*lt(t,101)'"),part)
+})

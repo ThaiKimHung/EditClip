@@ -104,14 +104,15 @@ function clean(raw){
  if(object(raw.output))out.output=use.Track.output(raw.output)
  return out
 }
-// text keeps the titles of the clips and the words of the text layers; spoken keeps subtitle layers. The captions
+// text keeps the titles of the clips and the words of the text layers; spoken keeps subtitle layers
+// and recorded voice-overs, which are the audio layers that lower the music. The captions
 // of the clips, their transcripts and cuts always stay behind: they belong to the footage.
 function fromProject(data,{text=true,spoken=false}={}){
  const {Auto}=uses()
  if(!data.clips?.length)throw Error('Thêm video vào timeline trước khi lưu làm mẫu.')
  if(data.clips.length>SLOTS)throw Error('Mẫu chứa tối đa '+SLOTS+' đoạn.')
  const slots=data.clips.map((c,i)=>({...c,length:Auto.plan(c,c.auto||data.opt,i).length,title:text?c.title:'',effects:c.auto}))
- const layers=(data.layers||[]).filter(l=>l.kind!=='subtitle'||spoken).map(l=>l.kind==='text'&&!text?{...l,text:PLACEHOLDER}:l)
+ const layers=(data.layers||[]).filter(l=>spoken||l.kind!=='subtitle'&&!(l.kind==='audio'&&l.lowersMusic===true)).map(l=>l.kind==='text'&&!text?{...l,text:PLACEHOLDER}:l)
  const used=new Set([data.opt?.music,...layers.flatMap(l=>[l.id,l.lut])])
  return clean({v:1,slots,layers,assets:(data.assets||[]).filter(m=>used.has(m.id)),opt:data.opt,output:data.output,
   markers:(data.markers||[]).map(m=>text?m:{...m,label:''})})

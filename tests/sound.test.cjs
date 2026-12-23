@@ -52,7 +52,7 @@ async function render(clipId,seconds,opt){
 
 test('a project without the new fields renders with the same filters as before',()=>{
  const l={kind:'audio',volume:.9,fadeIn:0,fadeOut:0,voice:'',denoise:0,enhance:false,pan:0,keepPitch:true,duck:0,volKeys:[]}
- const old='asetpts=PTS-STARTPTS,aresample=48000,adelay=1024S:all=1,atempo=0.5,adelay=1024S:all=1,atempo=0.5,atrim=duration=1,volume=0.9,adelay=9600S:all=1'
+ const old='aresample=48000:async=1:first_pts=0,adelay=1024S:all=1,atempo=0.5,adelay=1024S:all=1,atempo=0.5,atrim=duration=1,volume=0.9,adelay=9600S:all=1'
  assert.equal(sound.layer({l:{kind:'audio',volume:.9},at:.2,d:1,speed:.25}),old)
  assert.equal(sound.layer({l,at:.2,d:1,speed:.25}),old)
  assert.deepEqual(sound.music('m.mp3',{level:'0.18',layers:[l]},5),['-stream_loop','-1','-i','m.mp3','-filter_complex','[1:a]volume=0.18[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]','-map','0:v','-map','[a]','-c:a','aac'])

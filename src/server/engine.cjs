@@ -158,7 +158,8 @@ async function render(clips,opt,dir,j,reserve){
  // Without cuts or time-based cropping the speed is applied first, which keeps every source frame for slow motion.
  const early=retimed&&!plan.gaps.length&&!follow
  const inputFps=plan.gaps.length||plan.zoom?30:fps
- let vf=(early?'settb=AVTB,'+(plan.ramp?effects.warp(plan.ramp,'(PTS-STARTPTS)*TB'):'setpts=(PTS-STARTPTS)/'+speed)+',':'')+'fps='+inputFps+','+effects.picture(c,opt,m,w,h,follow)
+ // A picture that starts after the sound keeps its place: its first frame fills the time before.
+ let vf=(early?'settb=AVTB,'+(plan.ramp?effects.warp(plan.ramp,'PTS*TB'):'setpts=PTS/'+speed)+',':'')+'fps='+inputFps+(retimed||plan.gaps.length?':start_time=0':'')+','+effects.picture(c,opt,m,w,h,follow)
  if(opt.fade){
  // Fades run before cuts and speed unless those came first, so their times are scaled to match.
  const span=early?seconds:d,k=early?1:speed,len=Math.min(.35*k,span/2)

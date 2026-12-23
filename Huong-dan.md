@@ -58,7 +58,7 @@ Tạo phụ đề trước, sau đó mở thẻ **Lời thoại**. Bôi chọn c
 ### Phiên bản và mẫu dự án
 
 - Mở **Dự án** rồi bấm **Phiên bản** để xem các bản cũ. Ứng dụng tự giữ bản trước khoảng 10 phút một lần khi bạn sửa. **Lưu phiên bản** giữ một bản đến khi bạn xóa. Khôi phục luôn tạo dự án mới, dự án đang mở không đổi. Phiên bản không chứa video, vì vậy đừng xóa tệp trong Media.
-- **Lưu làm mẫu** giữ kiểu, nhịp dựng, chuyển cảnh, lớp phủ và nhạc. Lời thoại đã nhận dạng không được lưu vào mẫu. **Dùng mẫu** cho bạn chọn video mới theo thứ tự rồi tạo dự án mới. Video ngắn hơn chỗ trống sẽ làm đoạn đó ngắn lại.
+- **Lưu làm mẫu** giữ kiểu, nhịp dựng, chuyển cảnh, lớp phủ và nhạc. Lời thoại đã nhận dạng không được lưu vào mẫu, giọng thu âm chỉ được lưu khi bạn chọn. **Dùng mẫu** cho bạn chọn video mới theo thứ tự rồi tạo dự án mới. Video ngắn hơn chỗ trống sẽ làm đoạn đó ngắn lại.
 - Khi sao lưu, giữ cả thư mục Templates.
 
 ### Xuất
