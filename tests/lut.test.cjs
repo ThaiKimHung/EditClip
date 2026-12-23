@@ -49,11 +49,12 @@ test('a table is read and applied as FFmpeg does it',()=>{
  for(const [name,text] of Object.entries({
   mark:'\uFEFF'+two,indented:two.replace('LUT_','  LUT_'),'indented rows':two.replace(/\n(?=\d)/g,'\n\t '),'indented title':two.replace('\n','\n TITLE "x"\n'),
   tabs:two.replace(/ /g,(s,i)=>i<12?s:'\t'),exponents:two.replace('1.000000','1e0'),'text behind':two.replace(/\n$/,' # end\n'),'text between':two.replace('0.000000 ','0.000000abc '),
+  'long comment':'# '+'1 2 3 '.repeat(200)+'\n'+two,'fixed spaces':two.replace(/ (?=1)/g,'\u00a0'),'commas between':two.replace('0.000000 0.000000 ','0.0, 0.0, '),
   'input range':two.replace('\n','\nLUT_3D_INPUT_RANGE 0.0 1.0\n'),'unknown domain':two.replace('\n','\nDOMAIN_MID 0 0 0\n')
  })){
-  assert.equal(!!Lut.parse(text),!!ffmpeg(text),name)
+  if(!/^(long|fixed)/.test(name))assert.equal(!!Lut.parse(text),!!ffmpeg(text),name)
   // What was imported can be used, unless it is really broken.
-  if(!/between|unknown|indented title/.test(name)){assert.ok(ffmpeg(Lut.tidy(text)),name+' after import');assert.deepEqual(Lut.parse(Lut.tidy(text)).data,Lut.parse(two).data,name)}
+  if(!/between|unknown/.test(name)){assert.ok(ffmpeg(Lut.tidy(text)),name+' after import');assert.deepEqual(Lut.parse(Lut.tidy(text)).data,Lut.parse(two).data,name)}
  }
  assert.equal(Lut.parse(two.replace('1.000000','1e39')),null)
  for(const [name,text] of Object.entries({short:'LUT_3D_SIZE 2\n0 0 0\n',words:cube(2,c=>c).replace('1.000000','x'),empty:'',big:'LUT_3D_SIZE 999\n'}))assert.equal(Lut.parse(text),null,name)

@@ -23,9 +23,9 @@
   if(n<data.length)return null
   return {size,data,scale:[0,1,2].map(c=>{const s=1/(domain.MAX[c]-domain.MIN[c]);return Number.isFinite(s)?clamp(s,0,1):1})}
  }
- // An imported file in the form that FFmpeg reads: no mark at the start, no indentation, and no line of other
- // programs that only says that the range is the usual one.
- const tidy=text=>text.replace(/^\uFEFF/,'').replace(/^[ \t]+/gm,'').replace(/^LUT_3D_INPUT_RANGE\s+0(?:\.0*)?\s+1(?:\.0*)?[ \t]*\r?\n/gm,'')
+ // An imported file in the form that FFmpeg reads: no mark at the start, no indentation, no comments (it takes long
+ // ones for several lines), and no line of other programs that only says that the range is the usual one.
+ const tidy=text=>text.replace(/^\uFEFF/,'').replace(/\u00a0/g,' ').replace(/^[ \t]+/gm,'').replace(/^(?:#|TITLE).*\r?\n/gm,'').replace(/^LUT_3D_INPUT_RANGE\s+0(?:\.0*)?\s+1(?:\.0*)?[ \t]*\r?\n/gm,'')
  // Changes `out`, three numbers from 0 to 255, by looking them up between the four nearest points of the table.
  function apply(lut,out){
   const {size,data,scale}=lut,top=size-1
