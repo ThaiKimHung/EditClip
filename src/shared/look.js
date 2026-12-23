@@ -427,7 +427,12 @@
   svg(filter,'feComposite',{in:'dot',in2:'dot',operator:'over',...part})
   svg(filter,'feTile',{result:'dots'})
   svg(filter,'feComposite',{in:after,in2:'dots',operator:'in'})
-  svg(filter,'feMorphology',{operator:'dilate',radius:half})
+  svg(filter,'feMorphology',{operator:'dilate',radius:half,result:'squares'})
+  // A square cut by the right or bottom edge may have lost its point. Its neighbour then goes on there.
+  for(const [way,from,to] of [['dx','squares','wide'],['dy','wide','all']]){
+   svg(filter,'feOffset',{in:from,[way]:half+1,result:'next'})
+   svg(filter,'feComposite',{in:from,in2:'next',operator:'over',result:to})
+  }
  }
  let filters=0
  // The preview of an adjustment layer: an element over the frame that filters what lies behind it. p is the

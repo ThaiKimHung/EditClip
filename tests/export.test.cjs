@@ -395,3 +395,15 @@ test('a look at a joint after a short clip shows the end of the transition into 
  for(let k=-34;k<45;k++){const a=quick[Math.round((at+1.2)*30)+k].rgb,b=full[270+k].rgb;assert.ok(Math.max(...a.map((x,i)=>Math.abs(x-b[i])))<=15,'frame '+k)}
  await assert.rejects(task({mode:'preview',clips,opt:{...opt,joint:-1}},{gpu:false}),/đoạn nối sau/)
 })
+
+test('a look at a joint after several short clips shows all their transitions',async()=>{
+ const id=await source('testsrc2=s=320x180:r=30',12),c=(start,end,type,duration)=>({id,start,end,volume:1,...type&&{trans:{type,duration}}})
+ const read=()=>frames(path.join(home,'Preview.mp4'),'iw:ih:0:0',24),opt={ratio:'16:9'},Auto=require('../src/shared/auto.js')
+ for(const clips of [[c(0,8,'fade',1),c(5,5.6,'wipeleft',.5),c(8,8.5,'slideup',.5),c(1,9)],[c(0,8,'fade',1),c(5,5.6,'wipeleft',.6),c(8,8.4,'circleopen',.4),c(3,3.5,'fade',.5),c(1,9)]]){
+  const joint=clips.length-2,place=Math.round(clips.slice(0,-1).reduce((n,x,i)=>n+Auto.plan(x,{},i).length,0)*30)
+  const {at}=await task({mode:'preview',clips:structuredClone(clips),opt:{...opt,joint}},{gpu:false}),quick=await read()
+  await task({mode:'preview',clips:structuredClone(clips),opt:{...opt,multitrack:true,draft:true}},{gpu:false});const full=await read()
+  assert.ok(quick.length<200)
+  for(let k=-35;k<45;k++){const a=quick[Math.round((at+1.2)*30)+k].rgb,b=full[place+k].rgb;assert.ok(Math.max(...a.map((x,i)=>Math.abs(x-b[i])))<=15,clips.length+' clips, frame '+k)}
+ }
+})

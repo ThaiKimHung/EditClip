@@ -214,5 +214,6 @@ test('the export holds the frozen frame for two seconds and then continues',asyn
 test('the look of an adjustment of everything does not take the area away from one that hides something',()=>{
  const all={uid:'a',kind:'adjust',at:0,duration:2,fx:'warm'},area={uid:'b',kind:'adjust',at:0,duration:2,mosaic:.5,area:{shape:'rect',tall:1,feather:0},x:.2}
  assert.deepEqual(Edits.pasteLook([all,area],new Set(['b']),all)[1],area)
+ assert.deepEqual(Edits.pasteLook([{...all,area:{shape:'zzz'}},area],new Set(['b']),{...all,area:{shape:'zzz'}})[1],area)
  const other={...area,uid:'c',mosaic:.9,x:.7};assert.equal(Edits.pasteLook([area,other],new Set(['c']),area)[1].mosaic,.5)
 })

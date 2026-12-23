@@ -96,8 +96,8 @@ function joint(clips,opt,index){
  if(!(Number.isInteger(index)&&index>=0&&clips[index+1]))throw Error('Chọn đoạn có một đoạn nối sau.')
  const plans=clips.map((c,i)=>Auto.plan(c,c.auto||opt,i)),lengths=plans.map(x=>x.length),at=lengths.slice(0,index+1).reduce((a,b)=>a+b,0)
  const seconds=Math.min(Track.trans(clips[index])?.duration||0,lengths[index],lengths[index+1])
- // Only these two clips show, even when they are short, and the end of the one before in its own transition.
- const from=Math.max(at-1.2,at-lengths[index]+.05,0),to=Math.min(at+seconds+1.2,at+lengths[index+1]-.05)
+ // Short clips before the joint show with their own transitions; after it only the next clip does.
+ const from=Math.max(at-1.2,0),to=Math.min(at+seconds+1.2,at+lengths[index+1]-.05)
  const part=parts(clips,opt,from,to),first=part.index
  const shown=part.clips.slice(0,index+2-first).map((c,i)=>{
   const {clean,sounds}=plans[first+i],lost=part.skips[i]

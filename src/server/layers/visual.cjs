@@ -3,7 +3,7 @@ const fs=require('node:fs'),path=require('node:path')
 const Motion=require('../../shared/motion.js'),Look=require('../../shared/look.js')
 const {num}=Motion
 const even=x=>Math.max(2,Math.round(x/2)*2)
-const sizeExpr=l=>Motion.expression(l,'scale',.01,2,.5)
+const sizeExpr=(l,clock)=>Motion.expression(l,'scale',.01,2,.5,clock)
 // A size that changes over time is rendered at its largest keyed value and shrunk at the very end,
 // in place(). The filters in between only ever see frames of one size.
 function baseScale(l){
@@ -185,15 +185,17 @@ function fade(src,i,opacity,d,fps,graph){
  return '[held'+i+'][faded'+i+']alphamerge'
 }
 // Applies opacity, rotation and position to any visible layer, text included, and draws it on `video`.
-// Pushes graph lines and returns the label of the new picture.
-function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
- const opacity=Motion.expression(l,'opacity',0,1,1,'T'),rotation=Motion.expression(l,'rotation',-3600,3600,0)
+// Pushes graph lines and returns the label of the new picture. first is the number of the first frame of the video that
+// shows the layer, for one that must be right on every frame: its clock then starts as late as that frame does.
+function place({l,i,src,scale,video,at,d,w,h,fps,graph,first}){
+ const exact=first!==undefined,late=exact?(first/fps-at).toFixed(9):0,since=t=>exact?'('+t+'+'+late+')':t
+ const opacity=Motion.expression(l,'opacity',0,1,1,since('T')),rotation=Motion.expression(l,'rotation',-3600,3600,0,since('t'))
  const pictured=l.kind==='image'||l.kind==='video',blend=pictured?Look.blends[Look.spec(l).blend][1]:''
  if(pictured||l.kind==='adjust')scale=baseScale(l)
  src+=',format=rgba'
  if(opacity!=='1'){
   if(Number.isFinite(+opacity))src+=',colorchannelmixer=aa='+opacity
-  else src=fade(src,i,opacity,d,fps,graph)
+  else src=fade(src,i,opacity,exact?d+3/fps:d,fps,graph)
  }
  // The corners are cleared: without a colour they would keep what an earlier frame had there.
  if(rotation!=='0')src+=",rotate=angle='("+rotation+")*PI/180':ow='ceil(hypot(iw,ih)/2)*2':oh=ow:c=black@0"
@@ -207,16 +209,16 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  const shrink=shrunk.get(l)
  if(shrink){
   // perspective keeps the size of its input, so zooming inside a canvas of fixed size never makes a huge frame.
-  const size='('+Motion.expression(l,'scale',.01,2,.5,'(max(0,on-1)/'+fps+')')+')/'+scale.value
+  const size='('+Motion.expression(l,'scale',.01,2,.5,since('(max(0,on-1)/'+fps+')'))+')/'+scale.value
   const half=(side,zoom)=>side+'/2/max(0.001,'+size+'*'+zoom+')'
   const dx=half('W',shrink.x),dy=half('H',shrink.y)
   const left="'W/2-"+dx+"'",right="'W/2+"+dx+"'",top="'H/2-"+dy+"'",bottom="'H/2+"+dy+"'"
   resize=',pad=w='+2*even(w)+':h='+2*even(h)+':x=(ow-iw)/2:y=(oh-ih)/2:color=black@0,perspective=sense=source:eval=frame:x0='+left+':y0='+top+':x1='+right+':y1='+top+':x2='+left+':y2='+bottom+':x3='+right+':y3='+bottom
  }else if(scale?.moving){
-  const factor='('+(scale.size||sizeExpr(l))+')/'+scale.value
+  const factor='('+(scale.size||sizeExpr(l,since('t')))+')/'+scale.value
   resize=',scale=w=\'max(2,round(iw*'+factor+'/2)*2)\':h=\'max(2,round(ih*'+factor+'/2)*2)\':eval=frame'
  }
- const delay=',setpts=PTS-STARTPTS+'+at+'/TB'
+ const delay=exact?",setpts='round(PTS-STARTPTS+"+first/fps+"/TB)'":',setpts=PTS-STARTPTS+'+at+'/TB'
  const local='(t-'+at+')',x=Motion.expression(l,'x',0,1,.5,local),y=Motion.expression(l,'y',0,1,.5,local),output='[mix'+i+']'
  const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\'gte(t,'+at+')*lt(t,'+(at+d)+')\':eof_action=pass:repeatlast=1'
  if(!blend){

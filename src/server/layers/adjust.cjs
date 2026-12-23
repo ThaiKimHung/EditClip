@@ -32,7 +32,7 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph}){
   const n='area'+i
   graph.push(src+',format=yuv420p[plain'+i+']')
   graph.push('color=black:s='+w+'x'+h+':r='+fps+':d='+total+',format=yuv420p[void'+n+']')
-  const drawn=visual.place({l,i:n,src:visual.cover({l,area,w,h,d,fps}),scale:null,video:'[void'+n+']',at,d,w,h,fps,graph})
+  const drawn=visual.place({l,i:n,src:visual.cover({l,area,w,h,d,fps}),scale:null,video:'[void'+n+']',at,d,w,h,fps,graph,first:Math.ceil(at*fps-1e-9)})
   // The brightness of that picture runs from 16 to 235, transparency from 0 to 255.
   graph.push(drawn+'extractplanes=y,lut=c0=\'clip((val-16)*255/219,0,255)\'[veil'+i+']')
   src='[plain'+i+'][veil'+i+']alphamerge'

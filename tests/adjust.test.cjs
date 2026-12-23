@@ -234,3 +234,27 @@ test('a turning picture leaves no trace either',async()=>{
   assert.ok(got.in>.9&&got.out<.004,JSON.stringify([extra,got]))
  }
 })
+
+test('an area jumps, fades and turns on the same frame as in the preview',async()=>{
+ const Motion=require('../src/shared/motion.js'),thin={shape:'rect',tall:.2,feather:0},wrong=[]
+ for(const fps of [24,30,60]){
+  const plain=await render([],{...fine,fps})
+  for(const at of [.5,10/fps,.4137])for(const [name,extra] of Object.entries({
+   size:{scale:.4,keys:[{t:0,scale:.4,ease:'hold'},{t:.5,scale:.1}]},
+   strength:{scale:.4,keys:[{t:0,opacity:1,ease:'hold'},{t:.5,opacity:0}]},
+   turn:{scale:.5,area:thin,keys:[{t:0,rotation:0,ease:'hold'},{t:.5,rotation:90}]},
+   place:{scale:.3,keys:[{t:0,x:.3,ease:'hold'},{t:.5,x:.7}]},
+   huge:{scale:2,area:{shape:'rect',tall:5,feather:0},keys:[{t:0,scale:2,ease:'hold'},{t:.5,scale:.1}]}
+  })){
+   const l=hide({at,duration:1,...extra}),made=await render([l],{...fine,fps}),jump=Math.round((at+.5)*fps)
+   for(let n=jump-2;n<=jump+2;n++){
+    // Exactly on the jump either side is right.
+    if(Math.abs(n/fps-at-.5)<1e-6)continue
+    const p=Motion.animated(l,n/fps-at),w=p.scale*W,h=w*l.area.tall,turned=p.rotation===90
+    const t=(n-.3)/fps,got=covered(await made(t),await plain(t),p.opacity?box(p.x*W,p.y*H,turned?h:w,turned?w:h):()=>99)
+    if(p.opacity&&!(got.in>.9)||got.out>.004)wrong.push([fps,at.toFixed(4),name,n-jump,JSON.stringify(got)].join(' '))
+   }
+  }
+ }
+ assert.deepEqual(wrong,[])
+})
