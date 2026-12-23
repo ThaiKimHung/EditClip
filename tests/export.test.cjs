@@ -370,3 +370,28 @@ test('every colour look of a main clip has the colours that the page shows',asyn
  }
  assert.equal(Track.look('__proto__'),'');assert.equal(Track.trans({trans:{type:'constructor'}}),null)
 })
+
+test('cuts of the user, silence cuts and automatic sounds work together, in the export and in the look at a joint',async()=>{
+ const id=await source('testsrc2=s=320x180:r=30',12,'sine=f=300:r=48000')
+ const auto={sfx:true,sfxLevel:35},clip=extra=>({id,start:0,end:10,volume:1,auto,trans:{type:'fade',duration:.5},...extra})
+ const Auto=require('../src/shared/auto.js')
+ const level=(data,t)=>{let sum=0;const a=Math.round(t*8000);for(let i=a;i<a+400;i++)sum+=data[i]**2;return Math.sqrt(sum/400)}
+ for(const [name,extra] of Object.entries({none:{},'cut by the user':{removed:[[2,3]]},'cut at both ends':{removed:[[0,1],[9.5,10]]},'fast':{removed:[[2,3]],speed:1.5},silence:{auto:{...auto,silence:true},quiet:[[2,4]]},'silence, sound at the joint':{auto:{...auto,silence:true},quiet:[[2,4]],story:{peak:{s:9.2}}}})){
+  const clips=[clip(extra),{id,start:0,end:8,volume:1}],plan=Auto.plan(clips[0],clips[0].auto,0)
+  const out=await samples(await merge(structuredClone(clips)));assert.ok(plan.sounds.length,name)
+  for(const at of plan.sounds)if(at<plan.length-.1)assert.ok(level(out,at)>level(out,at-.1)*1.05,name+' sound at '+at+': '+level(out,at-.1)+' '+level(out,at))
+  const {at}=await task({mode:'preview',clips:structuredClone(clips),opt:{ratio:'16:9',joint:0}},{gpu:false}),look=await samples(path.join(home,'Preview.mp4'))
+  const shift=plan.length-(at+1.2)
+  for(let t=at+.1;t<at+2;t+=.05)assert.ok(Math.abs(level(look,t)-level(out,t+shift))<=.15*level(out,t+shift)+200,name+' level at '+t+': '+level(look,t)+' '+level(out,t+shift))
+ }
+})
+
+test('a look at a joint after a short clip shows the end of the transition into it',async()=>{
+ const id=await source('testsrc2=s=320x180:r=30',12),clips=[{id,start:0,end:8,volume:1,trans:{type:'fade',duration:1}},{id,start:5,end:6,volume:1,trans:{type:'wipeleft',duration:.5}},{id,start:1,end:9,volume:1}]
+ const opt={ratio:'16:9'},read=()=>frames(path.join(home,'Preview.mp4'),'iw:ih:0:0',24)
+ const {at}=await task({mode:'preview',clips:structuredClone(clips),opt:{...opt,joint:1}},{gpu:false}),quick=await read()
+ await task({mode:'preview',clips:structuredClone(clips),opt:{...opt,multitrack:true,draft:true,joint:1}},{gpu:false});const full=await read()
+ assert.ok(full.length>480,'a whole draft ignores the joint')
+ for(let k=-34;k<45;k++){const a=quick[Math.round((at+1.2)*30)+k].rgb,b=full[270+k].rgb;assert.ok(Math.max(...a.map((x,i)=>Math.abs(x-b[i])))<=15,'frame '+k)}
+ await assert.rejects(task({mode:'preview',clips,opt:{...opt,joint:-1}},{gpu:false}),/đoạn nối sau/)
+})

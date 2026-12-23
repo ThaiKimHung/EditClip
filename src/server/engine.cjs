@@ -224,9 +224,8 @@ async function task(req,j){
  for(const id of new Set(clips.map(c=>c.id))){j.status='Whisper • Đang nghe tệp '+(Object.keys(map).length+1);map[id]=await speech(id,opt.lang,dir,j)}
  return map
  }
- if(mode==='preview'&&opt.joint!==undefined){
- // The level of a whole video cannot be measured on a few seconds of it.
- const {music,layers,loudness,...rest}=opt,part=require('./follow.cjs').joint(clips,rest,opt.joint)
+ if(mode==='preview'&&opt.joint!==undefined&&!opt.multitrack){
+ const {music,layers,...rest}=opt,part=require('./follow.cjs').joint(clips,rest,opt.joint)
  const file=await render(part.clips,{...rest,music:'',fade:false,preview:true,draft:true,multitrack:true,previewIndex:part.index},dir,j)
  return {file,at:part.at}
  }

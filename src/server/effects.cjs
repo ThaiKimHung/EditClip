@@ -197,8 +197,9 @@ async function stretch(from,to,curve,j){
 // one 1600 sample chunk per source frame, so no length changes.
 function joints(plan){
  const ramp=(chunks,gain)=>chunks.length?",aeval=exprs='val(0)*"+gain+"|val(1)*"+gain+"':c=same:enable='"+sum(chunks.map(k=>'eq(n,'+k+')'))+"'":''
+ // The ramped chunks do not say that they are stereo, which stops amix. A change of format writes it down again.
  return ramp(plan.gaps.filter(g=>g.a>0).map(g=>g.a-1),'min(1,(1599-mod(n,1600))/240)')+
-  ramp(plan.gaps.filter(g=>g.b<plan.frames).map(g=>g.b),'min(1,mod(n,1600)/240)')+
+  ramp(plan.gaps.filter(g=>g.b<plan.frames).map(g=>g.b),'min(1,mod(n,1600)/240)')+',aformat=sample_fmts=fltp:channel_layouts=stereo'+
   // After a cut that ends the clip, what the source holds past the planned frames is silenced.
   (plan.gaps.at(-1).b===plan.frames?",volume=0:enable='gte(n,"+plan.frames+")'":'')
 }

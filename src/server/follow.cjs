@@ -93,17 +93,18 @@ function parts(clips,opt,from,to){
 // transition. at is where to start watching: a clip that cannot be shortened is there as a whole. Words, title and
 // sounds stay those of the whole clips.
 function joint(clips,opt,index){
- if(!(Number.isInteger(index)&&clips[index+1]))throw Error('Chọn đoạn có một đoạn nối sau.')
+ if(!(Number.isInteger(index)&&index>=0&&clips[index+1]))throw Error('Chọn đoạn có một đoạn nối sau.')
  const plans=clips.map((c,i)=>Auto.plan(c,c.auto||opt,i)),lengths=plans.map(x=>x.length),at=lengths.slice(0,index+1).reduce((a,b)=>a+b,0)
  const seconds=Math.min(Track.trans(clips[index])?.duration||0,lengths[index],lengths[index+1])
- // Only these two clips show, even when they are short.
+ // Only these two clips show, even when they are short, and the end of the one before in its own transition.
  const from=Math.max(at-1.2,at-lengths[index]+.05,0),to=Math.min(at+seconds+1.2,at+lengths[index+1]-.05)
- const part=parts(clips,opt,from,to),skip=index-part.index
- const two=part.clips.slice(skip,skip+2).map((c,i)=>{
-  const {clean,sounds}=plans[index+i],lost=part.skips[skip+i]
-  return {...c,...(i?{trans:undefined}:{}),...(lost===undefined?{}:{[KEPT]:{skip:lost,clean,sounds,opts:clips[index+i].auto||opt}})}
+ const part=parts(clips,opt,from,to),first=part.index
+ const shown=part.clips.slice(0,index+2-first).map((c,i)=>{
+  const {clean,sounds}=plans[first+i],lost=part.skips[i]
+  return {...c,...(first+i>index?{trans:undefined}:{}),...(lost===undefined?{}:{[KEPT]:{skip:lost,clean,sounds,opts:clips[first+i].auto||opt}})}
  })
- return {index,clips:two,at:Math.max(0,Auto.plan(two[0],two[0].auto||opt,index).length-1.2)}
+ const until=shown.slice(0,-1).reduce((n,c,i)=>n+Auto.plan(c,c.auto||opt,first+i).length,0)
+ return {index:first,clips:shown,at:Math.max(0,until-1.2)}
 }
 // One grey picture, read at positions between its pixels.
 class Frame{
