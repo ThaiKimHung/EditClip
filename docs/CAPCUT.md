@@ -20,7 +20,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 | Chức năng | Khác biệt |
 |---|---|
 | Xem trước | Một số hiệu ứng chỉ thấy hoặc nghe được trong **Dựng thử MP4** |
-| Chuyển cảnh và hiệu ứng | 16 chuyển cảnh và một số hiệu ứng, ít hơn nhiều so với thư viện của CapCut |
+| Chuyển cảnh và hiệu ứng | 49 chuyển cảnh có xem thử, 11 bộ màu và một số hiệu ứng, vẫn ít hơn thư viện của CapCut |
 | Giọng đọc | Một giọng tiếng Việt chạy trên máy |
 | Bám theo vật thể | Bám vị trí và cỡ trong video gốc, chưa xoay theo vật, tối đa 2 phút |
 | Tốc độ | Đường cong dùng cho video gốc, lớp phủ chỉ có một tốc độ |

@@ -53,7 +53,11 @@ function curveFor(next,c){
 function btn(text,cls,fn){let b=document.createElement('button');b.textContent=text;b.className=cls;b.onclick=fn;b.title=text;return b}
 function addClip(m){d.clips.push({id:m.id,start:0,end:m.len,title:'',volume:1,fx:'',lines:[]});idx=d.clips.length-1}
 for(const ratio of Object.keys(Track.ratios))$('ratio').add(new Option(ratio,ratio))
-for(const [id,name] of Object.entries(Track.transitions))$('trans').add(new Option(name,id))
+for(const [label,list] of Object.entries(Track.transitionGroups)){
+ const group=document.createElement('optgroup')
+ group.label=label;group.append(...Object.entries(list).map(([id,name])=>new Option(name,id)));$('trans').append(group)
+}
+for(const id of Track.looks)$('fx').add(new Option(Look.presets[id].label,id))
 function resize(){
  let [a,b]=d.opt.ratio.split(':').map(Number),s=$('screen'),w=Math.min(s.clientWidth,s.clientHeight*a/b)
  Object.assign($('frame').style,{width:w+'px',height:w*b/a+'px'})
@@ -127,7 +131,7 @@ function clipControls(){
  if(m.stable)$('steadyLevel').value=m.stable.strength
  const last=idx===d.clips.length-1,t=Track.trans(c)
  $('trans').value=t?.type||'';$('transTime').value=t?.duration??.5
- $('trans').disabled=last;$('transTime').disabled=last||!t
+ $('trans').disabled=last;$('transTime').disabled=$('transTry').disabled=last||!t;$('transAll').disabled=d.clips.length<2
  // The renderer only follows faces in pictures wider than the frame.
  $('faceNote').hidden=!(Track.follows(c,d.opt)&&m.w/m.h>9/16)
 }
@@ -202,6 +206,14 @@ for(const id of ['trans','transTime'])$(id).onchange=()=>edit(c=>{
  if(type)c.trans=Track.trans({trans:{type,duration:$('transTime').value}})
  else delete c.trans
 })
+on('transAll',()=>{
+ const t=Track.trans(cur()),last=d.clips.length-1
+ remember()
+ // The last clip has nothing to go over into, but keeps what it has for when it is moved.
+ d.clips.forEach((c,i)=>{if(i===last)return;if(t)c.trans={...t};else delete c.trans})
+ refresh();status(t?'Đã dùng “'+Track.transitions[t.type]+'” cho '+last+' chỗ nối.':'Đã bỏ chuyển cảnh ở '+last+' chỗ nối.')
+})
+on('transTry',()=>run('preview'))
 function saveFile(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 on('still',()=>{
  const c=cur()
@@ -398,13 +410,17 @@ async function run(mode){
  try{
  if(!await Projects.flush())return
  const layers=mode==='merge'&&d.layers?.length?{layers:d.layers,multitrack:true}:{}
- await api('run',{mode,clips:d.clips,opt:{...d.opt,...Track.output(d.output),...layers}})
+ await api('run',{mode,clips:d.clips,opt:{...d.opt,...Track.output(d.output),...layers,...(mode==='preview'?{joint:idx}:{})}})
  for(;;){
  let r=await api('status')
  window.resourceProgress?.(r)
  if(r.error)throw Error(r.error)
  if(!r.busy){
  if(mode==='speech'){remember();for(let c of d.clips)c.lines=structuredClone(r.result[c.id].filter(x=>x.e>c.start&&x.s<c.end));refresh();status('Đã nhận diện '+d.clips.reduce((n,c)=>n+c.lines.length,0)+' câu. Kiểm tra lời trước khi xuất.')}
+ else if(mode==='preview'){
+ const box=$('mlResult'),player=box.querySelector('video')
+ player.src=Projects.route('preview.mp4');player.load();box.showModal();player.play().catch(()=>{});status('Đã dựng chỗ nối để xem thử.')
+ }
  else status('Đã xuất '+r.result.length+' tệp vào Renders • '+r.result[0])
  break
  }

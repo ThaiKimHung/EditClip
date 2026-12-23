@@ -13,7 +13,7 @@
 <div id="edit"><h3 id="clipname">Chưa chọn đoạn</h3>
 <fieldset id="params"><div class="pair"><label>Vào (giây)<input id="start" type="number" step=".01" min="0"></label><label>Ra (giây)<input id="end" type="number" step=".01" min="0"></label></div>
 <label>Tiêu đề trên video<input id="title" placeholder="Nhập tiêu đề…" maxlength="150"></label>
-<label>Màu sắc<select id="fx"><option value="">Nguyên bản</option><option value="warm">Nắng ấm</option><option value="bold">Rực rỡ</option><option value="mono">Đen trắng</option></select></label>
+<label>Màu sắc<select id="fx"><option value="">Nguyên bản</option></select></label>
 <label>Âm lượng gốc <span id="vol"></span><input type="range" id="volume" min="0" max="2" step=".01"><small>Trên 100% chỉ nghe được ở tệp xuất.</small></label>
 <div class="speed" role="group" aria-labelledby="speedTitle"><span id="speedTitle">Tốc độ</span>
 <div class="pair"><button type="button" id="speedFlat" aria-pressed="true">Tốc độ đều</button><button type="button" id="speedCurve" aria-pressed="false">Đường cong</button></div>
@@ -42,7 +42,8 @@
 <details class="group"><summary>Chuyển cảnh sang đoạn sau</summary>
 <label>Kiểu<select id="trans"><option value="">Không chuyển cảnh</option></select></label>
 <label>Thời lượng (giây)<input type="number" id="transTime" min=".1" max="2" step=".1"></label>
-<p>Xem trước chỉ là mờ dần; bản xuất mới đúng kiểu đã chọn.</p></details>
+<div class="pair"><button type="button" id="transTry">▶ Xem thử chỗ nối</button><button type="button" id="transAll">Dùng cho mọi chỗ nối</button></div>
+<p id="transNote">Khi phát chỉ thấy mờ dần. Xem thử dựng nhanh vài giây quanh chỗ nối, không gồm nhạc nền và lớp phủ.</p></details>
 <button type="button" id="still" class="wide">Lưu ảnh khung hình</button></fieldset>
 <h3>Nhạc nền</h3><select id="music"></select><label>Âm lượng nhạc<input type="range" id="level" min="0" max="1" step=".01"></label><div id="musicOptions"></div>
 </div>
@@ -92,7 +93,7 @@
 <label><input type="checkbox" id="fade"> Mờ dần đầu và cuối mỗi đoạn</label>
 <p id="exInfo" role="status"></p><p id="exNote"></p>
 <button id="merge" class="primary wide">Ghép thành một video</button><button id="batch" class="wide">Xuất từng đoạn hàng loạt</button><button id="close" class="wide">Quay lại</button></dialog>
-<script src="projects.js"></script><script src="template.js"></script><script src="templates.js"></script><script src="words.js"></script><script src="ramp.js"></script><script src="track.js"></script><script src="auto.js"></script><script src="motion.js"></script><script src="textstyle.js"></script><script src="captionstyle.js"></script><script src="caplines.js"></script><script src="history.js"></script><script src="ramp-editor.js"></script><script src="app.js"></script><script src="captions.js"></script><script src="transcript.js"></script><script src="resources.js"></script><script src="workspace.js"></script><link rel="stylesheet" href="timeline.css"><link rel="stylesheet" href="inspector.css"><link rel="stylesheet" href="layers.css"><link rel="stylesheet" href="transcript.css">
+<script src="projects.js"></script><script src="template.js"></script><script src="templates.js"></script><script src="words.js"></script><script src="ramp.js"></script><script src="track.js"></script><script src="auto.js"></script><script src="motion.js"></script><script src="lut.js"></script><script src="look.js"></script><script src="textstyle.js"></script><script src="captionstyle.js"></script><script src="caplines.js"></script><script src="history.js"></script><script src="ramp-editor.js"></script><script src="app.js"></script><script src="captions.js"></script><script src="transcript.js"></script><script src="resources.js"></script><script src="workspace.js"></script><link rel="stylesheet" href="timeline.css"><link rel="stylesheet" href="inspector.css"><link rel="stylesheet" href="layers.css"><link rel="stylesheet" href="transcript.css">
 <dialog id="layersWindow" aria-label="Trình dựng nhiều lớp">
 <div class="ml-top">
 <button id="mlClose">← Trở về</button><strong>Nhiều lớp</strong><button id="mlUndo" title="Hoàn tác" aria-label="Hoàn tác">↶</button><button id="mlRedo" title="Làm lại" aria-label="Làm lại">↷</button>
@@ -124,6 +125,6 @@
 <div id="mlTimeline"></div>
 </dialog>
 <dialog id="mlResult"><video controls playsinline></video><button>Đóng bản dựng thử</button></dialog>
-<link rel="stylesheet" href="panel-text.css"><link rel="stylesheet" href="panel-sound.css"><script src="lut.js"></script><script src="look.js"></script><script src="sound.js"></script><script src="timeline.js"></script><script src="edits.js"></script><script src="stage.js"></script><script src="follow.js"></script><script src="inspector.js"></script><script src="panel-follow.js"></script><script src="panel-visual.js"></script><script src="panel-adjust.js"></script><script src="panel-text.js"></script><script src="beats.js"></script><script src="recorder.js"></script><script src="panel-sound.js"></script><script src="music.js"></script><script src="layers.js"></script>
+<link rel="stylesheet" href="panel-text.css"><link rel="stylesheet" href="panel-sound.css"><script src="sound.js"></script><script src="timeline.js"></script><script src="edits.js"></script><script src="stage.js"></script><script src="follow.js"></script><script src="inspector.js"></script><script src="panel-follow.js"></script><script src="panel-visual.js"></script><script src="panel-adjust.js"></script><script src="panel-text.js"></script><script src="beats.js"></script><script src="recorder.js"></script><script src="panel-sound.js"></script><script src="music.js"></script><script src="layers.js"></script>
 </body></html>
 

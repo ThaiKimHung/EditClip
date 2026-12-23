@@ -44,7 +44,18 @@ function facePosition(c,opt,t){
  const u=Math.min(pts.length-1,Math.max(0,(t-track.start)*track.rate)),k=Math.floor(u)
  return pts[k]+((pts[k+1]??pts[k])-pts[k])*(u-k)
 }
-const transitions={fade:'Mờ chồng',fadeblack:'Tối dần qua đen',fadewhite:'Lóe trắng',dissolve:'Tan hạt',wipeleft:'Quét sang trái',wiperight:'Quét sang phải',slideleft:'Đẩy sang trái',slideright:'Đẩy sang phải',slideup:'Đẩy lên',slidedown:'Đẩy xuống',circleopen:'Mở vòng tròn',zoomin:'Phóng to',pixelize:'Vỡ điểm ảnh',hblur:'Nhòe ngang',radial:'Quét vòng',smoothleft:'Quét mềm sang trái'}
+// The names are those of the xfade filter of FFmpeg.
+const transitionGroups={
+ 'Mờ và nhòe':{fade:'Mờ chồng',fadeblack:'Tối dần qua đen',fadewhite:'Lóe trắng',fadegrays:'Mờ qua đen trắng',dissolve:'Tan hạt',pixelize:'Vỡ điểm ảnh',hblur:'Nhòe ngang',zoomin:'Phóng to'},
+ 'Quét':{wipeleft:'Quét sang trái',wiperight:'Quét sang phải',wipeup:'Quét lên',wipedown:'Quét xuống',smoothleft:'Quét mềm sang trái',smoothright:'Quét mềm sang phải',smoothup:'Quét mềm lên',smoothdown:'Quét mềm xuống',diagtl:'Quét chéo lên',diagbr:'Quét chéo xuống',radial:'Quét vòng'},
+ 'Đẩy, phủ, kéo':{slideleft:'Đẩy sang trái',slideright:'Đẩy sang phải',slideup:'Đẩy lên',slidedown:'Đẩy xuống',coverleft:'Phủ sang trái',coverright:'Phủ sang phải',coverup:'Phủ lên',coverdown:'Phủ xuống',revealleft:'Kéo đi sang trái',revealright:'Kéo đi sang phải',revealup:'Kéo đi lên',revealdown:'Kéo đi xuống'},
+ 'Mở và khép':{circleopen:'Mở vòng tròn',circleclose:'Khép vòng tròn',circlecrop:'Thu rồi mở vòng tròn',rectcrop:'Thu rồi mở khung',vertopen:'Mở sang hai bên',vertclose:'Khép từ hai bên',horzopen:'Mở lên và xuống',horzclose:'Khép từ trên và dưới',squeezeh:'Ép dẹt',squeezev:'Ép hẹp'},
+ 'Lát cắt và gió':{hlslice:'Lát cắt sang trái',hrslice:'Lát cắt sang phải',vuslice:'Lát cắt lên',vdslice:'Lát cắt xuống',hlwind:'Gió cuốn sang trái',hrwind:'Gió cuốn sang phải',vuwind:'Gió cuốn lên',vdwind:'Gió cuốn xuống'}
+}
+const transitions=Object.assign({},...Object.values(transitionGroups))
+// Colour looks of a main clip. The first three have their own filters here, the others are those of layers, see Look.
+const looks=['warm','bold','mono','cinema','vintage','cool','faded','contrast','soft','noir','sunset']
+const look=id=>looks.includes(id)?id:''
 function trans(c){
  const t=c.trans
  return t&&Object.hasOwn(transitions,t.type)?{type:t.type,duration:clamp(t.duration,.1,2,.5)}:null
@@ -111,7 +122,7 @@ function friendly(error,quiet){
  if(!quiet)console.error(error)
  return causes.find(([pattern])=>pattern.test(text))?.[1]||'Chưa thực hiện được. Hãy thử lại, nếu vẫn lỗi thì tải lại trang.'
 }
-const api={friendly,ratios,size,fill,covers,bg,speed,slowest,smooth,rotate,zoom,cx,cy,manual,adj,view,follows,facePosition,transitions,trans,resolutions,rates,output,presets,gifSeconds,estimate,sourceAt,gapEnd,matrix}
+const api={friendly,ratios,size,fill,covers,bg,speed,slowest,smooth,rotate,zoom,cx,cy,manual,adj,view,follows,facePosition,transitions,trans,transitionGroups,looks,look,resolutions,rates,output,presets,gifSeconds,estimate,sourceAt,gapEnd,matrix}
 if(typeof module!=='undefined'){module.exports=api;return}
 
 const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
@@ -121,18 +132,21 @@ document.body.append(svg)
 const fx={mono:'grayscale(1)',warm:'sepia(.22)',bold:'saturate(1.35) contrast(1.1)'}
 // The CSS filter for one clip. id names the SVG matrix, one per preview.
 function css(c,id){
- const a=adj(c),look=Object.hasOwn(fx,c.fx)?fx[c.fx]:''
- if(!a)return look||'none'
- let node=svg.querySelector('#'+id+' feColorMatrix')
- if(!node){
-  const filter=document.createElementNS(svg.namespaceURI,'filter')
-  filter.id=id;filter.setAttribute('color-interpolation-filters','sRGB')
-  node=document.createElementNS(svg.namespaceURI,'feColorMatrix')
-  filter.append(node);svg.append(filter)
+ const a=adj(c),own=Object.hasOwn(fx,c.fx)?fx[c.fx]:'',steps=!own&&look(c.fx)?window.Look.matrices({fx:c.fx}):[]
+ if(a)steps.push(matrix(a))
+ if(!steps.length)return own||'none'
+ let filter=svg.querySelector('#'+id)
+ if(!filter){
+  filter=document.createElementNS(svg.namespaceURI,'filter')
+  filter.id=id;filter.setAttribute('color-interpolation-filters','sRGB');svg.append(filter)
  }
- const values=matrix(a).flat().join(' ')
- if(node.getAttribute('values')!==values)node.setAttribute('values',values)
- return (look+' url(#'+id+')').trim()
+ while(filter.children.length>steps.length)filter.lastChild.remove()
+ while(filter.children.length<steps.length)filter.append(document.createElementNS(svg.namespaceURI,'feColorMatrix'))
+ steps.forEach((m,i)=>{
+  const values=m.flat().join(' '),node=filter.children[i]
+  if(node.getAttribute('values')!==values)node.setAttribute('values',values)
+ })
+ return (own+' url(#'+id+')').trim()
 }
 // Width and height of the picture after turning, and the clip values that really apply to it.
 function framed(video,c,opt,m,t){

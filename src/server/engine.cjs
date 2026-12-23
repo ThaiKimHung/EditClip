@@ -224,6 +224,10 @@ async function task(req,j){
  for(const id of new Set(clips.map(c=>c.id))){j.status='Whisper • Đang nghe tệp '+(Object.keys(map).length+1);map[id]=await speech(id,opt.lang,dir,j)}
  return map
  }
+ if(mode==='preview'&&opt.joint!==undefined){
+ const {music,layers,...rest}=opt,part=require('./follow.cjs').joint(clips,rest,opt.joint)
+ return await render(part.clips,{...rest,music:'',fade:false,preview:true,draft:true,multitrack:true,previewIndex:part.index},dir,j)
+ }
  if(mode==='preview')return await render(opt.multitrack?clips:[clips[0]],{...opt,preview:true},dir,j)
  opt.preview=false
  if(!['batch','merge'].includes(mode))throw Error('Chế độ sai')

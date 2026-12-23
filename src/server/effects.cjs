@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path')
-const Auto=require('../shared/auto.js'),Track=require('../shared/track.js')
+const Auto=require('../shared/auto.js'),Track=require('../shared/track.js'),Look=require('../shared/look.js')
 const {clock,cacheName}=require('./clock.cjs')
 async function quiet(file,m,c,dir,j,ff){
  if(!m.a)return []
@@ -46,7 +46,7 @@ function prepare(c,opt,i){
 function picture(c,opt,m,w,h,follow){
  const fill=Track.fill(opt.fill),podcast=c.splitScreen===true&&opt.ratio==='9:16'
  const presets={mono:',hue=s=0',warm:',colorbalance=rs=.12:bs=-.1',bold:',eq=saturation=1.35:contrast=1.1'}
- const fx=Object.hasOwn(presets,c.fx)?presets[c.fx]:''
+ const more=Track.look(c.fx),fx=Object.hasOwn(presets,c.fx)?presets[c.fx]:more?','+Look.preset(more).ff:''
  const a=Track.adj(c)
  let color=fx
  if(a?.temperature)color+=',colorchannelmixer=rr='+(1+.25*a.temperature)+':bb='+(1-.25*a.temperature)

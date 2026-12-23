@@ -31,7 +31,8 @@ Các chức năng dưới đây đã qua bài thử tự động trên macOS, ch
 - **Đường cong tốc độ.** Bấm **Đường cong** trong mục Tốc độ, chọn mẫu như Montage, Anh hùng hoặc Đạn bay, rồi kéo các điểm để chỉnh. Có thể chọn điểm và dùng phím mũi tên. Khi tách hoặc cắt đoạn, mỗi cảnh giữ gần đúng tốc độ cũ. Khung xem trước đổi tốc độ gần đúng, tệp xuất mới khớp từng khung.
 - **Chuyển động mượt.** Chỉ có tác dụng với đoạn chậm hơn 1×. Khung xem trước chưa làm mượt, hãy xem ở tệp xuất. Cảnh chuyển động nhanh có thể bị méo.
 - **Chống rung.** Chọn mức rồi bấm **Chống rung đoạn này**. Ứng dụng xử lý cả tệp nguồn, tạo một bản mới trong Media và hơi phóng to để giấu viền. **Dùng lại bản gốc** đổi về tệp cũ. Nếu tải lại trang giữa chừng, chờ báo xong rồi bấm lại nút này để dùng bản vừa tạo.
-- **Chuyển cảnh.** Có 16 kiểu. Khung xem trước chỉ mờ dần, bản xuất mới đúng kiểu đã chọn.
+- **Màu sắc.** 11 bộ màu cho video gốc, giống bộ màu của lớp phủ.
+- **Chuyển cảnh.** Có 49 kiểu chia thành 5 nhóm. Khi phát chỉ thấy mờ dần, bấm **Xem thử chỗ nối** để dựng nhanh vài giây đúng kiểu đã chọn. **Dùng cho mọi chỗ nối** áp dụng cùng kiểu và thời lượng cho cả video.
 
 ### Cắt theo lời thoại
 

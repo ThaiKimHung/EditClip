@@ -165,7 +165,7 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 
 **Dựng phim, đã viết mã và chờ thử trên Windows**
 
-- [ ] Tốc độ, khung hình, màu, 16 chuyển cảnh, nền mờ và tám tỷ lệ cho đoạn video gốc.
+- [ ] Tốc độ, khung hình, màu, 49 chuyển cảnh có xem thử, nền mờ và tám tỷ lệ cho đoạn video gốc.
 - [ ] Hoàn tác và làm lại, chọn nhiều lớp, sao chép thuộc tính, mốc, phím tắt và chỉnh trực tiếp trên hình.
 - [ ] Hiệu ứng vào và ra, mặt nạ, phông xanh, hòa trộn, kiểu chữ và hiệu ứng chữ.
 - [ ] Lọc ồn, đổi giọng, điểm âm lượng, tìm nhịp, thu âm và tự hạ nhạc khi có lời.

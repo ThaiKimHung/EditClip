@@ -83,6 +83,17 @@ function parts(clips,opt,from,to){
  return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index}
 }
 
+// The place where clip `index` goes over into the next one, with a little before and after, for a quick look at the
+// transition. The first clip starts later than it does in the project, so it does not bring its title.
+function joint(clips,opt,index){
+ if(!(Number.isInteger(index)&&clips[index+1]))throw Error('Chọn đoạn có một đoạn nối sau.')
+ const lengths=clips.map((c,i)=>Auto.plan(c,c.auto||opt,i).length),at=lengths.slice(0,index+1).reduce((a,b)=>a+b,0)
+ const seconds=Math.min(Track.trans(clips[index])?.duration||0,lengths[index],lengths[index+1])
+ // Only these two clips show, even when they are short.
+ const from=Math.max(at-1.2,at-lengths[index]+.05,0),to=Math.min(at+seconds+1.2,at+lengths[index+1]-.05)
+ const part=parts(clips,opt,from,to),skip=index-part.index
+ return {index,clips:part.clips.slice(skip,skip+2).map((c,i)=>i?{...c,trans:undefined}:c.start===clips[index].start?c:{...c,title:''})}
+}
 // One grey picture, read at positions between its pixels.
 class Frame{
  constructor(data,w,h){this.data=data;this.w=w;this.h=h}
@@ -257,4 +268,4 @@ async function track({clips,opt,box,at,from,to},dir,job,{render,ff,home}){
   }
  }finally{fs.closeSync(file)}
 }
-module.exports={track,follow,parts,Frame}
+module.exports={track,follow,parts,joint,Frame}

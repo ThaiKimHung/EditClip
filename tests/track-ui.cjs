@@ -121,6 +121,29 @@ async function test(){
   assert.deepEqual(clips.map(c=>!!c.trans),[false,true,false])
   await click('#undo');await ready()
 
+  // A quick look at the joint: a short draft of both clips in a dialog. One button gives every joint the same transition.
+  await click('#track .clip >> nth=0')
+  await click('#transTry')
+  await page.waitForFunction(()=>document.querySelector('#mlResult').open&&document.querySelector('#mlResult video').readyState>=1,null,{timeout:60000})
+  const seconds=await page.evaluate(()=>document.querySelector('#mlResult video').duration)
+  assert.ok(seconds>2&&seconds<5,'length of the look '+seconds)
+  await shot('transition.png')
+  await click('#mlResult button');await ready()
+  await click('#copy');await ready()
+  await click('#track .clip >> nth=0')
+  await page.selectOption('#trans','coverup');await set('#transTime',.4);await ready()
+  await click('#transAll');await ready()
+  assert.deepEqual((await state()).clips.map(c=>c.trans),[{type:'coverup',duration:.4},{type:'coverup',duration:.4},undefined].map((x,i)=>i===2?(clips.at(-1).trans):x))
+  await click('#undo');await click('#undo');await click('#undo');await click('#undo');await ready()
+  assert.equal(await page.locator('#trans optgroup').count(),5)
+  // The looks of layers for main clips, on screen as in the still that the page draws.
+  const natural=await look(.25,.5)
+  await page.selectOption('#fx','noir');await ready()
+  const grey=await look(.25,.5);assert.ok(Math.max(...grey)-Math.min(...grey)<=6,'noir '+natural+' → '+grey)
+  await page.selectOption('#fx','sunset');await ready()
+  const sunset=await look(.25,.5);assert.ok(sunset[0]-sunset[2]>natural[0]-natural[2]+10,'sunset '+natural+' → '+sunset)
+  await page.selectOption('#fx','');await ready();near(await look(.25,.5),natural,3,'no look')
+
   // Export fields, fade included, survive a reload, as do the keyword and seconds fields.
   await click('#export')
   await click('[data-preset=youtube]')

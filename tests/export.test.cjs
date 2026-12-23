@@ -308,3 +308,28 @@ test('when the hardware encoder fails part way, every clip is made again on the 
  assert.equal(made.length,5)
  assert.ok(Math.abs((await probe(out)).len-4.5)<.05)
 })
+
+test('a quick look at a joint shows both clips and the transition as the export does',async()=>{
+ const red=await source('color=red:s=320x180:r=30',30),blue=await source('color=blue:s=320x180:r=30',30)
+ const clips=[{id:blue,start:0,end:5,volume:1},{id:red,start:0,end:20,volume:1,removed:[[2,3]],title:'Mở đầu',trans:{type:'wipeleft',duration:1}},{id:blue,start:0,end:20,volume:1,trans:{type:'fade',duration:1}},{id:red,start:0,end:5,volume:1}]
+ const look=async joint=>{await task({mode:'preview',clips:structuredClone(clips),opt:{ratio:'16:9',joint,fade:true,layers:[{kind:'text',text:'x',at:0,duration:1}]}},{gpu:false});return frames(path.join(home,'Preview.mp4'),'40:40:'+(joint===1?'600':'40')+':200')}
+ const row=await look(1),length=row.length/30,first=row.findIndex(x=>x.rgb[2]>150)/30
+ assert.ok(length>3&&length<5.5,'length '+length)
+ assert.ok(row[0].rgb[0]>200&&row.at(-1).rgb[2]>200,'from red to blue without a fade at the ends')
+ // The right side changes soon after the joint, which is at least a second from both ends.
+ assert.ok(first>1&&first<2.5,'joint at '+first)
+ const next=await look(2);assert.ok(next[0].rgb[2]>200&&next.at(-1).rgb[0]>200)
+ await assert.rejects(look(3),/đoạn nối sau/);await assert.rejects(look('1'),/đoạn nối sau/)
+})
+
+test('every colour look of a main clip has the colours that the page shows',async()=>{
+ const Look=require('../src/shared/look.js'),Track=require('../src/shared/track.js'),id=await source('color=0xa07050:s=320x180:r=30',1)
+ const plain=(await frames(await merge([{id,start:0,end:1,volume:1}])))[5].rgb
+ for(const fx of Track.looks.slice(3)){
+  const got=(await frames(await merge([{id,start:0,end:1,volume:1,fx}])))[5].rgb
+  const want=Look.matrices({fx}).reduce((c,m)=>[0,1,2].map(r=>Math.max(0,Math.min(255,m[r][0]*c[0]+m[r][1]*c[1]+m[r][2]*c[2]+m[r][4]*255))),plain)
+  assert.ok(got.every((v,i)=>Math.abs(v-want[i])<=9),fx+' '+got+' / '+want.map(Math.round))
+  assert.ok(Look.presets[fx].label)
+ }
+ assert.equal(Track.look('__proto__'),'');assert.equal(Track.trans({trans:{type:'constructor'}}),null)
+})

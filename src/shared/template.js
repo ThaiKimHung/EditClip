@@ -36,7 +36,7 @@ function order(slots,videos,mode){
 
 // One main clip without its footage. Only values that differ from the default are kept.
 function slot(raw,{Track,Words,Ramp}){
- const out={length:num(raw.length,.04,LONGEST,1),volume:num(raw.volume,0,2,1),title:str(raw.title,150),fx:['warm','bold','mono'].includes(raw.fx)?raw.fx:''}
+ const out={length:num(raw.length,.04,LONGEST,1),volume:num(raw.volume,0,2,1),title:str(raw.title,150),fx:Track.look(raw.fx)}
  if(Track.speed(raw)!==1)out.speed=Track.speed(raw)
  const ramp=Ramp.clean(raw.ramp)
  if(ramp)out.ramp=ramp
