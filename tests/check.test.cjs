@@ -76,7 +76,8 @@ test('the words of the report stay readable whatever the user is called, and sto
  const child=require('node:child_process').spawn(process.execPath,[path.join(root,'src/server/check.cjs')],{env,stdio:['ignore','pipe','inherit']})
  let said='';child.stdout.setEncoding('utf8').on('data',x=>said+=x)
  const gone=new Promise(ok=>child.once('exit',ok)),running=()=>spawnSync('pgrep',['-f','luma-left-over'],{encoding:'utf8'}).stdout.trim()
- for(let i=0;i<600&&!(said.includes('a.test.cjs')&&running());i++)await new Promise(ok=>setTimeout(ok,100))
+ // The checks before the test files take minutes on a slow or busy computer.
+ for(let i=0;i<4000&&child.exitCode===null&&!(said.includes('a.test.cjs')&&running());i++)await new Promise(ok=>setTimeout(ok,100))
  assert.ok(running(),said)
  child.kill('SIGINT');setTimeout(()=>child.kill('SIGINT'),5)
  assert.equal(await gone,130)
