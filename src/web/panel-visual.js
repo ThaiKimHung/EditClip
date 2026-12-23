@@ -1,7 +1,7 @@
 'use strict'
 ;(()=>{
  // Sections stay open or closed while the page is open, across redraws and layers.
- const opened=new Set(['color'])
+ const opened=new Set(['color','cover'])
  const strengths={light:'Nhẹ',medium:'Vừa',strong:'Mạnh'}
  let strength='medium'
  // Shared by the two panels below: collapsible sections and sliders that keep the focus.
@@ -36,7 +36,7 @@
   return {refocus,group,remove,slider,field,note}
  }
  // The colour and effect controls. Pictures, videos and adjustment layers have the same ones.
- function tone(ui,l){
+ function tone(ui,l,area){
   const {ctx,el,edit,button,choose}=ui,s=Look.spec(l)
   const {refocus,group,remove,field,note}=tools(ui,l)
   const colour=group('color','Màu sắc',remove('fx','brightness','contrast','saturation','temperature','hue','blur','sharpen','vignette','lut'))
@@ -48,7 +48,7 @@
   field(colour.inside,'hue','Sắc độ (°)',s.hue,-180,180,1)
   field(colour.inside,'blur','Làm mờ',s.blur,0,100)
   field(colour.inside,'sharpen','Làm nét',s.sharpen,0,100)
-  field(colour.inside,'vignette','Tối bốn góc',s.vignette,0,100)
+  if(!area)field(colour.inside,'vignette','Tối bốn góc',s.vignette,0,100)
   if(l.lut)el(colour.inside,'p',ctx.get().assets.find(m=>m.id===l.lut)?.name||l.lut)
   const bar=el(colour.inside,'div','','li-options')
   button(bar,'Chọn LUT .cube',async()=>{
@@ -66,7 +66,7 @@
   colour.done()
  }
  const panels=window.LayerPanels??={}
- panels.tone=tone
+ panels.tone=tone;panels.tools=tools
  panels.visual=(ui,l)=>{
   const {body,ctx,el,edit,button,numeric,choose,color,toggle}=ui,s=Look.spec(l)
   const {refocus,group,remove,slider,field,note}=tools(ui,l)

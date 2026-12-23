@@ -223,7 +223,7 @@ window.LayerTimeline=function(host,ctx){
   if(bar.dataset.kind!==kind)strip.replaceChildren()
   bar.dataset.kind=kind
   bar.classList.toggle('lt-dim',!!l.hidden)
-  const text=l.kind==='adjust'?'Lớp điều chỉnh':l.text||m?.name||names[l.kind]
+  const text=l.kind==='adjust'?Look.area(l)?'Che mờ vùng':'Lớp điều chỉnh':l.text||m?.name||names[l.kind]
   if(caption.textContent!==text)caption.textContent=text
   bar.title=text+' · '+clock(l.at)+' – '+clock(end(l))
   showBar(bar,l)

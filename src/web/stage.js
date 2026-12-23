@@ -26,8 +26,8 @@
    const a=frame.getBoundingClientRect(),b=layer.getBoundingClientRect()
    return {x:a.left-b.left,y:a.top-b.top,w:frame.clientWidth,h:frame.clientHeight}
   }
-  // Sound has no place on the picture, and an adjustment layer always covers all of it.
-  const positioned=l=>l.kind!=='audio'&&l.kind!=='adjust'
+  // Sound has no place on the picture, nor has an adjustment layer that covers all of it.
+  const positioned=l=>l.kind!=='audio'&&(l.kind!=='adjust'||!!Look.area(l))
   const visible=(l,time)=>positioned(l)&&!l.hidden&&time>=l.at&&time<l.at+l.duration
   // Where a layer is drawn. The preview gives layer i the z-index i+1.
   function place(l,index,time,f){

@@ -60,7 +60,7 @@
    border:borderWidth?{w:borderWidth,color:hex(l.border.color)||'#ffffff'}:null,
    shadow:num(l.shadow,0,1,0),
    temperature:num(l.temperature,-1,1,0),hue:num(l.hue,-180,180,0),
-   blur:num(l.blur,0,1,0),sharpen:num(l.sharpen,0,1,0),vignette:num(l.vignette,0,1,0),
+   mosaic:num(l.mosaic,0,1,0),blur:num(l.blur,0,1,0),sharpen:num(l.sharpen,0,1,0),vignette:num(l.vignette,0,1,0),
    blend:Object.hasOwn(blends,l.blend||'')?l.blend||'':'',
    mask:m&&m.type&&Object.hasOwn(masks,m.type)?{
     type:m.type,x:num(m.x,0,1,.5),y:num(m.y,0,1,.5),w:num(m.w,.01,2,.6),h:num(m.h,.01,2,.6),
@@ -69,6 +69,15 @@
    chroma:c&&hex(c.color)?{color:hex(c.color),similarity:num(c.similarity,.01,1,.15),smooth:num(c.smooth,0,1,.05)}:null
   }
  }
+ // The part of the picture an adjustment layer covers, or null for all of it: its place, size and turn are those of
+ // other layers, `tall` is its height in widths and `feather` how soft its edge is.
+ const shapes={circle:'Hình tròn',rect:'Chữ nhật'}
+ function area(l){
+  const a=l.area
+  return l.kind==='adjust'&&a&&Object.hasOwn(shapes,a.shape)?{shape:a.shape,tall:num(a.tall,.1,5,1),feather:num(a.feather,0,1,0)}:null
+ }
+ // The side of the squares of the mosaic in a frame of this width.
+ const tile=(mosaic,width)=>Math.max(2,Math.round(width*(.004+.076*mosaic)))
  const cropped=s=>!!(s.crop.l||s.crop.t||s.crop.r||s.crop.b)
  // Features that change the shape or need the picture as a whole, after the colour grading.
  const shaped=s=>!!(s.blur||s.sharpen||s.vignette||s.mask||s.radius||s.border||s.shadow)
@@ -411,11 +420,21 @@
   add(name(0),name(1));add('',name(2))
   transfer(tables,{})
  }
+ // Squares of `side` pixels: one point of each square is kept and spread over it.
+ function squares(filter,side,after){
+  const half=Math.floor(side/2),part={x:0,y:0,width:side,height:side}
+  svg(filter,'feFlood',{x:half,y:half,width:1,height:1,'flood-color':'#fff',result:'dot'})
+  svg(filter,'feComposite',{in:'dot',in2:'dot',operator:'over',...part})
+  svg(filter,'feTile',{result:'dots'})
+  svg(filter,'feComposite',{in:after,in2:'dots',operator:'in'})
+  svg(filter,'feMorphology',{operator:'dilate',radius:half})
+ }
  let filters=0
  // The preview of an adjustment layer: an element over the frame that filters what lies behind it. p is the
- // animated pose, whose opacity is the strength, and box the preview size in pixels.
+ // animated pose, whose opacity is the strength, and box the preview size in pixels. With an area it is as large as that.
  function backdrop(node,l,p,box){
-  const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),key=JSON.stringify([steps.map(x=>x===lut?l.lut:x),s.sharpen])
+  const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),part=area(l),side=s.mosaic?tile(s.mosaic,box.width):0,key=JSON.stringify([steps.map(x=>x===lut?l.lut:x),s.sharpen,side])
+  if(part)s.vignette=0
   if(node.adjust?.key!==key){
    const id=node.adjust?.id||'adjust'+ ++filters
    node.replaceChildren()
@@ -430,15 +449,27 @@
    }
    const a=s.sharpen
    if(a)svg(filter('s'),'feConvolveMatrix',{order:3,kernelMatrix:[0,-a,0,-a,1+4*a,-a,0,-a,0].join(' '),preserveAlpha:'true',edgeMode:'duplicate'})
-   node.adjust={id,key,colour:steps.length?'url(#'+id+'c)':'',sharpen:a?'url(#'+id+'s)':''}
+   // The picture under the squares is blurred first, so that a square has the colour of its place and not of one point.
+   if(side)squares(filter('m'),side,'SourceGraphic')
+   node.adjust={id,key,mosaic:side?'blur('+(side/4).toFixed(1)+'px) url(#'+id+'m)':'',colour:steps.length?'url(#'+id+'c)':'',sharpen:a?'url(#'+id+'s)':''}
   }
   const sigma=s.blur*box.width*.03
-  put(node,'backdropFilter',[l.fx==='warm'?preset(l.fx).css:'',node.adjust.colour,sigma>.05?'blur('+sigma.toFixed(2)+'px)':'',node.adjust.sharpen].filter(Boolean).join(' '))
+  put(node,'backdropFilter',[l.fx==='warm'?preset(l.fx).css:'',node.adjust.colour,node.adjust.mosaic,sigma>.05?'blur('+sigma.toFixed(2)+'px)':'',node.adjust.sharpen].filter(Boolean).join(' '))
   // Black laid over the filtered picture with the strength of the vignette, which reaches the corners at 100 %.
   const stops=Array.from({length:11},(x,i)=>{const u=i/10;return 'rgba(0,0,0,'+(s.vignette*u*u*(3-2*u)).toFixed(4)+') '+(30+70*u)+'%'})
   put(node,'backgroundImage',s.vignette?'radial-gradient(ellipse farthest-corner,'+stops.join(',')+')':'')
   put(node,'opacity',p.opacity)
+  const W=p.scale*box.width,H=part?W*part.tall:0,soft=part?.feather*Math.min(W,H)/2||0
+  put(node,'inset',part?'auto':'');put(node,'width',part?W+'px':'');put(node,'height',part?H+'px':'')
+  put(node,'left',part?p.x*100+'%':'');put(node,'top',part?p.y*100+'%':'')
+  put(node,'transform',part?'translate(-50%,-50%) rotate('+p.rotation+'deg)':'')
+  // Hard edges are cut by the box itself, soft ones by a mask that ends half its width inside and is cut outside.
+  put(node,'borderRadius',part?.shape==='circle'?'50%':'')
+  const ramp=way=>'linear-gradient(to '+way+',rgba(0,0,0,.5),#000 '+(soft/2).toFixed(1)+'px,#000 calc(100% - '+(soft/2).toFixed(1)+'px),rgba(0,0,0,.5))'
+  const inner=100*(1-soft/Math.max(1,Math.min(W,H)))
+  put(node,'maskImage',soft<1?'':part.shape==='circle'?'radial-gradient(closest-side,#000 '+inner.toFixed(1)+'%,rgba(0,0,0,.5))':ramp('right')+','+ramp('bottom'))
+  put(node,'maskComposite',soft<1?'':'intersect')
  }
- const api={lutFailed,matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
+ const api={area,shapes,tile,lutFailed,matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
  if(typeof module!=='undefined')module.exports=api;else window.Look=api
 })()

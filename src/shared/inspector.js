@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
- const names={video:'Video',image:'Ảnh',text:'Chữ',subtitle:'Phụ đề',audio:'Âm thanh',adjust:'Lớp điều chỉnh'}
+ const names={video:'Video',image:'Ảnh',text:'Chữ',subtitle:'Phụ đề',audio:'Âm thanh',adjust:'Lớp điều chỉnh'},title=l=>Look.area(l)?'Che mờ một vùng':names[l.kind]
  const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const {pose,putKey,animated,textLayer,sameKey,eases}=motion
  const local=(l,time)=>clamp(time-l.at,0,l.duration)
@@ -138,7 +138,7 @@
     if(node.hidden!==hidden)node.hidden=hidden
     if(hidden){Look.hide(node);return}
     const p=animated(l,t)
-    // It covers the whole frame and has no position of its own.
+    // It covers the whole frame or an area, which has a position as other layers do.
     if(l.kind==='adjust'){Look.backdrop(node,l,p,box);return}
     Look.put(node,'left',p.x*100+'%')
     Look.put(node,'top',p.y*100+'%')
@@ -202,9 +202,9 @@
     el(host,'p','Chọn một lớp trên timeline để chỉnh vị trí, âm thanh hoặc hiệu ứng.')
     return
    }
-   const title=el(host,'div','','li-heading')
-   el(title,'strong',names[l.kind])
-   el(title,'small',round(l.duration)+' giây')
+   const heading=el(host,'div','','li-heading')
+   el(heading,'strong',title(l))
+   el(heading,'small',round(l.duration)+' giây')
    if(l.locked)el(host,'p','Mở khóa lớp trên timeline để chỉnh sửa.')
    if(l.hidden)el(host,'p','Lớp này đang ẩn.')
    if(Edits.members(layers,l.uid).length>1)el(host,'p','Lớp thuộc một nhóm. Bảng này chỉ chỉnh lớp đang hiện.')
@@ -286,9 +286,10 @@
     input.onchange=()=>edit(row=>row.text=input.value)
     panels.text?.(ui,l)
    }
+   if(Look.area(l))panels.cover?.(ui,l)
    if(l.kind!=='audio'){
-    // An adjustment layer covers the whole frame: only its strength can change over time.
-    const adjust=l.kind==='adjust'
+    // An adjustment layer without an area covers the whole frame: only its strength can change over time.
+    const adjust=l.kind==='adjust'&&!Look.area(l),blend=l.kind==='adjust'
     section(adjust?'Cường độ':'Biến đổi')
     const keyBar=el(body,'div','','li-options')
     const keys=l.keys||[]
@@ -306,7 +307,7 @@
     back.title='Mốc trước';next.title='Mốc sau'
     const grid=el(body,'div','','li-grid')
     const fields={}
-    for(const [prop,label,min,max,mult] of adjust?[['opacity','Cường độ (%)',0,100,100]]:[['x','X (%)',0,100,100],['y','Y (%)',0,100,100],['scale',textLayer(l)?'Cỡ chữ (%)':'Chiều rộng (%)',1,textLayer(l)?30:200,100],['rotation','Xoay (°)',-360,360,1],['opacity','Độ mờ (%)',0,100,100]]){
+    for(const [prop,label,min,max,mult] of adjust?[['opacity','Cường độ (%)',0,100,100]]:[['x','X (%)',0,100,100],['y','Y (%)',0,100,100],['scale',textLayer(l)?'Cỡ chữ (%)':'Chiều rộng (%)',1,textLayer(l)?30:200,100],['rotation','Xoay (°)',-360,360,1],['opacity',blend?'Cường độ (%)':'Độ mờ (%)',0,100,100]]){
      const input=numeric(grid,label,0,min,max,.1,(row,value)=>{
       if(keys.length)putKey(row,local(l,ctx.get().time),{[prop]:value/mult})
       else row[prop]=value/mult

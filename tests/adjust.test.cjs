@@ -21,9 +21,9 @@ test.before(async()=>{
 const probe=async f=>({len:5,a:false,video:true,image:/\.png$/.test(f)})
 // A picture with detail everywhere, so that a shift of colour, brightness or position shows.
 const busy='testsrc2'
-async function render(layers,{total=2,source=busy}={}){
+async function render(layers,{total=2,source=busy,filter='null'}={}){
  const dir=fs.mkdtempSync(path.join(home,'job-'))
- await ff(['-f','lavfi','-i',source+(source.includes('=')?':':'=')+'s='+W+'x'+H+':r='+FPS+':d='+total,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(total),'-c:v','libx264','-qp','0','-pix_fmt','yuv420p','-c:a','aac','base.mp4'],dir)
+ await ff(['-f','lavfi','-i',source+(source.includes('=')?':':'=')+'s='+W+'x'+H+':r='+FPS+':d='+total+','+filter,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(total),'-c:v','libx264','-qp','0','-pix_fmt','yuv420p','-c:a','aac','base.mp4'],dir)
  // Lossless, so that frames of two renders can be compared exactly.
  await composite({layers,w:W,h:H,fps:FPS,total,dir,j:{gpu:false},ff,media,probe,choice:{cpu:['-c:v','libx264','-qp','0'],audio:'160k',tag:[]}})
  return async time=>{
@@ -129,4 +129,57 @@ test('the filters of a short layer rest outside its time',()=>{
  const all=graph.join(';'),costly=all.match(/(?<![a-z])(?:gblur|convolution|premultiply|eq|blend)=[^;[]*/g)||[]
  assert.ok(all.includes('gblur='),all)
  for(const part of costly)assert.ok(part.includes("enable='gte(t,100)*lt(t,101)'"),part)
+})
+
+// How far a pixel is from the plain picture.
+const off=(a,b,x,y)=>Math.max(...a(x,y).map((v,i)=>Math.abs(v-b(x,y)[i])))
+// Fine squares everywhere: whatever hides them changes every pixel.
+const fine={source:'color=gray',filter:"geq=lum='if(mod(floor(X/2)+floor(Y/2),2),235,16)':cb=128:cr=128"}
+const hide=extra=>adjust({x:.5,y:.5,scale:.25,rotation:0,mosaic:.5,area:{shape:'rect',tall:1,feather:0},...extra})
+// The share of changed pixels inside and outside of a shape; pixels near its edge do not count.
+function covered(a,b,inside){
+ const sum={in:[0,0],out:[0,0]}
+ for(let y=1;y<H;y+=2)for(let x=1;x<W;x+=2){
+  const d=inside(x,y);if(Math.abs(d)<4)continue
+  const row=sum[d<0?'in':'out'];row[0]++;if(off(a,b,x,y)>12)row[1]++
+ }
+ return {in:sum.in[1]/sum.in[0],out:sum.out[1]/Math.max(1,sum.out[0]),size:sum.in[0]}
+}
+const box=(cx,cy,w,h)=>(x,y)=>Math.max(Math.abs(x-cx)-w/2,Math.abs(y-cy)-h/2)
+const round=(cx,cy,w,h)=>(x,y)=>(Math.hypot((x-cx)/w*2,(y-cy)/h*2)-1)*Math.min(w,h)/2
+
+test('an area hides only what lies in it, wherever it is, and follows its keys',async()=>{
+ const plain=await render([],fine)
+ const cases=[
+  ['rect',hide(),1,box(160,90,80,80)],
+  ['circle',hide({area:{shape:'circle',tall:1.5,feather:0},x:.3,y:.6}),1,round(96,108,80,120)],
+  ['partly outside',hide({x:.02,y:0,scale:.4}),1,box(6.4,0,128,128)],
+  ['larger than the picture',hide({scale:2,area:{shape:'rect',tall:5,feather:0}}),1,box(160,90,640,3200)],
+  ['turned',hide({scale:.5,rotation:90,area:{shape:'rect',tall:.4,feather:0}}),1,box(160,90,64,160)],
+  ['moving',hide({keys:[{t:0,x:.2,y:.3,scale:.2},{t:1,x:.8,y:.7,scale:.4}]}),1,box(160,90,96,96)],
+  ['blurred instead',hide({mosaic:0,blur:1}),1,box(160,90,80,80)]
+ ]
+ for(const [name,layer,t,inside] of cases){
+  const at=await render([layer],fine),got=covered(await at(t),await plain(t),inside)
+  assert.ok(got.in>.6&&got.out<.004&&got.size>150,name+' '+JSON.stringify(got))
+  for(const rest of [.3,1.7])assert.equal(difference(await at(rest),await plain(rest)),0,name+' rests at '+rest)
+ }
+})
+
+test('an area at full strength leaves nothing of the picture, at half strength half, and a soft edge fades',async()=>{
+ // Fine stripes: their mean is grey, so what remains of them is what was not hidden.
+ const source={source:'color=gray',filter:"geq=lum='if(mod(floor(X/2),2),235,16)':cb=128:cr=128"}
+ const full={at:0,duration:2,scale:.6},stripes=async extra=>{const p=await (await render([hide({...full,...extra})],source))(1);return x=>Math.abs(p(x,90)[0]-p(x+2,90)[0])}
+ const hard=await stripes(),half=await stripes({opacity:.5}),soft=await stripes({area:{shape:'rect',tall:.9,feather:.6}})
+ const mean=(f,a,b)=>{let n=0,sum=0;for(let x=a;x<b;x+=2){sum+=f(x);n++}return sum/n}
+ assert.ok(mean(hard,70,250)<45,'hidden '+mean(hard,70,250));assert.ok(mean(hard,2,60)>200)
+ assert.ok(mean(half,70,250)>90&&mean(half,70,250)<150,'half '+mean(half,70,250))
+ assert.ok(mean(soft,140,180)<45);assert.ok(mean(soft,68,76)>mean(soft,140,180)+40,'soft edge '+mean(soft,68,76))
+})
+
+test('odd values of an area from a project file are made safe',()=>{
+ assert.equal(Look.area({kind:'adjust',area:{shape:'__proto__'}}),null);assert.equal(Look.area({kind:'adjust',area:7}),null)
+ assert.equal(Look.area({kind:'image',area:{shape:'rect'}}),null)
+ assert.deepEqual(Look.area({kind:'adjust',area:{shape:'rect',tall:'x',feather:-3}}),{shape:'rect',tall:1,feather:0})
+ assert.equal(Look.area({kind:'adjust',area:{shape:'rect',tall:1e9}}).tall,5)
 })

@@ -177,6 +177,7 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Nhóm lớp và lớp điều chỉnh màu cho mọi lớp bên dưới.
 - [ ] Lịch sử phiên bản dự án, khôi phục thành bản sao.
 - [ ] Chữ, hình hoặc video phủ bám theo một vật thể trong video gốc.
+- [ ] Che mờ một vùng hình tròn hoặc chữ nhật bằng ô vuông hay làm mờ, có thể bám theo vật thể.
 - [ ] Tệp Kiem-tra.cmd xem máy, bộ mã hóa, trang web, chạy bài thử và ghi báo cáo.
 
 Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).

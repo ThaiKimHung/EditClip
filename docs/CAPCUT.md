@@ -8,7 +8,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 |---|---|
 | Timeline | Nhiều lớp, nhóm lớp, bám theo vật thể, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
 | Hình | Tốc độ, đường cong tốc độ, đảo ngược, giữ khung hình, xoay, cắt, lật, keyframe có nhịp chuyển động, chống rung, chuyển động chậm mượt |
-| Màu và ghép | Chỉnh màu, lớp điều chỉnh, LUT, mặt nạ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
+| Màu và ghép | Chỉnh màu, lớp điều chỉnh, che mờ một vùng, LUT, mặt nạ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
 | Chữ | Mẫu, hiệu ứng từng chữ, kiểu tự lưu, phụ đề karaoke, nhập và xuất SRT hoặc VTT |
 | Tiếng | Thu âm, lọc ồn, làm rõ giọng, đổi giọng, tìm nhịp, điểm âm lượng, tự hạ nhạc, tách giọng và nhạc |
 | AI | Phụ đề tự động, cắt theo lời thoại, bỏ khoảng lặng và từ đệm, chọn cảnh hay, bám mặt, dịch, lồng tiếng Việt |

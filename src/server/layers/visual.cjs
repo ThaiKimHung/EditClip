@@ -228,4 +228,4 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph}){
  graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output
 }
-module.exports={picture,place,huge,limits,colours,shape}
+module.exports={baseScale,even,picture,place,huge,limits,colours,shape}

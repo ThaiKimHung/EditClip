@@ -299,14 +299,17 @@
  on('mlAdd',()=>addAsset(asset($('mlAsset').value)))
  on('mlText',()=>add('text'));on('mlSub',()=>add('subtitle'))
  // An adjustment layer has no media. It changes the look of everything below it while it lasts.
- on('mlAdjust',()=>{
+ function adjustment(extra){
   play(false)
   const at=time>duration-.05?0:time
   const layer={uid:newId(),kind:'adjust',at,duration:Math.min(duration-at,4),locked:false,hidden:false,opacity:1,keys:[],
-   fx:'',brightness:0,contrast:1,saturation:1}
+   fx:'',brightness:0,contrast:1,saturation:1,...extra}
   time=at;selected=layer.uid
   change(rows=>rows.push(layer))
- })
+ }
+ on('mlAdjust',()=>adjustment())
+ // An adjustment layer for one area only, which hides what lies under it.
+ on('mlHide',()=>adjustment({x:.5,y:.5,scale:.25,rotation:0,mosaic:.4,area:{shape:'circle',tall:1.25,feather:0}}))
  // Editing commands. Each one is a single undo step and leaves locked layers alone.
  function removeSelected(){
   const groups=Edits.groups(layers())
