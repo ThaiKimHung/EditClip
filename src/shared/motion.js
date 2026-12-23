@@ -27,6 +27,8 @@
    const start=a[prop]??initial(l,prop)
    result[prop]=start+((b[prop]??initial(l,prop))-start)*fraction
   }
+  // The part of the size that came from a followed object, see follow.js. It stays with the keys through every cut.
+  if((a.grow??b.grow)!==undefined)result.grow=(a.grow??1)+((b.grow??1)-(a.grow??1))*fraction
   return result
  }
  function putKey(l,t,values){

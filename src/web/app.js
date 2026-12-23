@@ -308,8 +308,7 @@ async function steady(id,strength,progress){
  // Lets this tab, and only this one, find the job again after a reload.
  try{sessionStorage.setItem(steadyMark(),JSON.stringify([source.id,strength]))}catch{}
  try{
-  await api('run',{mode:'stabilize',id:source.id,strength})
-  const m=await steadied(progress)
+  const job=await api('run',{mode:'stabilize',id:source.id,strength}),m=await steadied(progress,job)
   forgetSteady();takeSteady(m)
   return m
  }catch(e){forgetSteady(e);throw e}
@@ -326,10 +325,17 @@ function takeSteady(m){
 }
 // A lost connection, which is also how a reload ends the last request, says nothing about the job.
 const forgetSteady=e=>{if(!(e instanceof TypeError))try{sessionStorage.removeItem(steadyMark())}catch{}}
+// Another tab of the project may start its own job as soon as this one has ended, and only the last one is known.
+function sameJob(r,job){
+ if(!r.id)throw Error('Dịch vụ đã khởi động lại nên việc này dừng giữa chừng. Hãy chạy lại.')
+ if(r.id!==job.id)throw Error('Một tab khác của dự án vừa chạy việc mới nên không nhận được kết quả ở đây. Nếu đang xuất, hãy xem trong thư mục Renders. Nếu không, hãy thử lại.')
+}
 // Waits for the running job and returns its new video.
-async function steadied(progress){
+async function steadied(progress,job){
  for(;;){
   const r=await api('status')
+  // After a reload the job that is found first is the one to wait for.
+  sameJob(r,job??=r)
   window.resourceProgress?.(r)
   if(r.error)throw Error(r.error)
   if(!r.busy)return {...r.result,name:'Chống rung · '+(asset(r.result.stable.id)?.name||''),enabled:false}

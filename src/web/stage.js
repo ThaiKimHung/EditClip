@@ -292,6 +292,9 @@
     const end=value=>{
      document.removeEventListener('keydown',keys,true);view.removeEventListener('pointerdown',beside,true);view.removeEventListener('mousedown',beside,true);view.removeEventListener('dblclick',beside,true)
      watch.disconnect();cover.remove();bar.remove();view.classList.remove('st-picking')
+     // A key that is still held down would press the button that gets the focus next.
+     const hush=e=>{if(e.type==='keydown'&&e.repeat){e.preventDefault();e.stopPropagation()}else for(const n of ['keydown','keyup'])document.removeEventListener(n,hush,true)}
+     for(const n of ['keydown','keyup'])document.addEventListener(n,hush,true)
      view.focus({preventScroll:true});resolve(value)
     }
     go.onclick=()=>end({...box});no.onclick=()=>end(null)
@@ -320,6 +323,8 @@
     // Keys work wherever the focus is.
     const keys=e=>{
      if(e.isComposing)return
+     // The key that opened this may still be down.
+     if(e.repeat&&(e.key==='Enter'||e.key===' ')){e.preventDefault();e.stopPropagation();return}
      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end(null);return}
      // The buttons keep their own keys, and no shortcut may change the project meanwhile.
      e.stopPropagation()

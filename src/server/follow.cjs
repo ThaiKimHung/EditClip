@@ -152,8 +152,9 @@ function tracker(first,box){
   if(!missing){vx=.6*(found.x-x);vy=.6*(found.y-y)}
   missing=0;x=found.x;y=found.y
   v=score(frame,model,x,y,s)
-  usual+=.15*(v-usual)
-  if(v>.7&&x>w*s*.3&&y>h*s*.3&&x<frame.w-w*s*.3&&y<frame.h-h*s*.3){
+  usual+=.05*(v-usual)
+  // While something slides over the object the pattern waits, or it would learn what covers it.
+  if(v>Math.max(.7,usual-.06)&&x>w*s*.3&&y>h*s*.3&&x<frame.w-w*s*.3&&y<frame.h-h*s*.3){
    const now=patch(frame,x,y,w*s,h*s,n,m)
    if(now){
     for(let k=0;k<model.length;k++)model[k]=model[k]*.92+now[k]*.08
@@ -186,7 +187,7 @@ async function follow(read,count,start,box,job={},report=()=>{}){
 // of the layer.
 async function track({clips,opt,box,at,from,to},dir,job,{render,ff,home}){
  for(const n of [box?.x,box?.y,box?.w,box?.h,at,from,to])if(!Number.isFinite(n))throw Error('Vùng chọn không hợp lệ.')
- if(to-from>LONGEST)throw Error('Bám được tối đa '+LONGEST/60+' phút. Hãy rút ngắn hoặc tách lớp.')
+ if(to-from>LONGEST+.001)throw Error('Bám được tối đa '+LONGEST/60+' phút. Hãy rút ngắn hoặc tách lớp.')
  if(!(to-from>.1)||at<from-.01||at>to+.01)throw Error('Đặt đầu phát trong thời gian của lớp.')
  job.status='Bám vật thể · Chuẩn bị khung hình'
  const part=parts(clips,opt,from,to)

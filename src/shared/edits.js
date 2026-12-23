@@ -29,7 +29,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   const all=groups(layers)
   return layers.map(l=>{
    // Without its path a layer no longer follows anything.
-   if('follow' in l&&!l.keys?.length){const {follow,...rest}=l;l=rest}
+   if(('follow' in l||'grow' in l)&&!l.keys?.length){const {follow,grow,...rest}=l;l=rest}
    return 'group' in l&&!all.has(groupOf(l))?ungrouped(l):l
   })
  }

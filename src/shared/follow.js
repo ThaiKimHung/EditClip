@@ -4,8 +4,9 @@
 ;(()=>{
  const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
- // How many keys a followed layer gets at most, which keeps the timeline and the export quick.
- const MOST=240,FRAME=1/30
+ const FRAME=1/30
+ // How many keys the path gets at most, which keeps the timeline and the export quick. Longer layers need more.
+ const most=l=>Math.max(240,Math.round(l.duration*8))
  // Averages out the last fraction of a pixel, which would make a still layer tremble. The size needs more of it.
  function smooth(samples,column,reach){
   return samples.map(([t],i)=>{
@@ -36,7 +37,7 @@
   return [...keep].sort((a,b)=>a-b).map(i=>rows[i])
  }
  // What the layer does besides moving: rows of turning, opacity and size, with eased parts as short straight steps.
- // Empty when none of them changes. The size does not count when it came from an object.
+ // Empty when none of them changes. The part of the size that came from an object is taken out.
  function own(l){
   const keys=[...l.keys||[]].sort((a,b)=>a.t-b.t),times=new Set([0,l.duration])
   keys.forEach((key,i)=>{
@@ -47,42 +48,45 @@
    else for(let n=1;n<8;n++)times.add(key.t+length*n/8)
   })
   const rows=[...times].filter(t=>t>=0&&t<=l.duration).sort((a,b)=>a-b).map(t=>{
-   const {rotation,opacity,scale}=Motion.pose(l,t)
-   return {t,rotation,opacity,scale:l.follow==='size'?0:scale}
+   const {rotation,opacity,scale,grow=1}=Motion.pose(l,t)
+   return {t,rotation,opacity,scale:scale/grow}
   })
   const out=reduce(rows,.0005,{rotation:.01,opacity:1,scale:1})
   return out.length<3&&['rotation','opacity','scale'].every(p=>Math.abs(out[0][p]-out.at(-1)[p])<1e-6)?[]:out
  }
  // The keys that keep the layer where it is on the object at time `start`. size also lets it grow with the object.
- function keys(l,samples,start,size=false){
+ // told.off becomes how far, in parts of the frame, the layer may be from the path when that needs too many keys.
+ function keys(l,samples,start,size=false,told={}){
   if(samples.length<2)return null
   const xs=smooth(samples,1,2),ys=smooth(samples,2,2),sizes=smooth(samples,3,6)
   const from=samples.reduce((best,row,i)=>Math.abs(row[0]-start)<Math.abs(samples[best][0]-start)?i:best,0)
-  const base=Motion.pose(l,start),text=Motion.textLayer(l),most=text?.3:2
-  // The size the layer has of its own at t. One that came from an object stays as it is now.
-  const scaleAt=t=>l.follow==='size'?base.scale:Motion.pose(l,t).scale
+  const base=Motion.pose(l,start),largest=Motion.textLayer(l)?.3:2,seen=base.grow??1
   const rows=samples.map(([t],i)=>{
    const k=size?sizes[i]/sizes[from]:1
    return {t,k,x:clamp(xs[i]+(base.x-xs[from])*k,0,1),y:clamp(ys[i]+(base.y-ys[from])*k,0,1)}
   }).filter(row=>row.t<=l.duration+.001)
-  const mine=own(l).map(r=>r.t),scales={x:1,y:1,k:base.scale}
+  const scales={x:1,y:1,k:base.scale}
   let limit=.0015,out=reduce(rows,limit,scales)
-  while(out.length>Math.max(24,MOST-mine.length))out=reduce(rows,limit*=1.4,scales)
+  while(out.length>most(l))out=reduce(rows,limit*=1.15,scales)
+  told.off=limit
   const at=t=>{
    const b=out.find(r=>r.t>=t)||out.at(-1),a=out.findLast(r=>r.t<=t)||out[0],u=a===b?0:(t-a.t)/(b.t-a.t),mix=p=>a[p]+(b[p]-a[p])*u
-   const {rotation,opacity}=Motion.pose(l,t)
-   return {t,x:+mix('x').toFixed(5),y:+mix('y').toFixed(5),scale:+clamp(scaleAt(t)*mix('k'),.01,most).toFixed(5),rotation,opacity}
+   // The layer's own size goes on from what is seen at the start; a size from an earlier object ends here.
+   const {rotation,opacity,scale,grow=1}=Motion.pose(l,t),own=scale/grow*seen,now=clamp(own*mix('k'),.01,largest)
+   return {t,x:+mix('x').toFixed(5),y:+mix('y').toFixed(5),scale:now,rotation,opacity,...size&&{grow:now/own}}
   }
-  const times=out.map(r=>r.t)
-  for(const t of mine)if(!times.some(x=>Math.abs(x-t)<.001))times.push(t)
+  // The layer's own times come first: next to a jump a moment earlier is a different value.
+  const times=own(l).map(r=>r.t),mine=[...times]
+  for(const {t} of out)if(!mine.some(x=>Math.abs(x-t)<.001))times.push(t)
   return times.sort((a,b)=>a-b).map(at)
  }
- // Back to one place, the one at time t. Turning, opacity and the layer's own changes of size go on.
+ // Back to one place, the one at time t, with the size seen there. Turning, opacity and the layer's own changes of
+ // size go on.
  function stop(l,t=l.duration/2){
-  const {x,y,scale,...rest}=Motion.pose(l,clamp(t,0,l.duration)),size=l.follow==='size'
-  const keys=own(l).map(row=>({...row,x,y,scale:size?scale:row.scale}))
-  Object.assign(l,keys.length?{x,y}:{x,y,scale,...rest});l.keys=keys;delete l.follow
+  const {grow=1,...place}=Motion.pose(l,clamp(t,0,l.duration)),{x,y}=place
+  const keys=own(l).map(row=>({...row,x,y,scale:clamp(row.scale*grow,.01,Motion.textLayer(l)?.3:2)}))
+  Object.assign(l,keys.length?{x,y}:place);l.keys=keys;delete l.follow
  }
- const api={keys,stop,MOST}
+ const api={keys,stop,most}
  if(typeof module!=='undefined')module.exports=api;else window.Follow=api
 })()

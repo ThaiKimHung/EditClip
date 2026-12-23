@@ -91,6 +91,23 @@ async function test(){
   while((await (await fetch(url+'status')).json()).busy)await page.waitForTimeout(100)
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),'follow')
 
+  // Neither is a steadied video of another tab, nor the empty answer of a service that has started again.
+  for(const [id,words] of [['other','Một tab khác'],[undefined,'khởi động lại']]){
+   await page.route(/status(\?|$)/,async route=>{const r=await route.fetch();await route.fulfill({response:r,json:{id,busy:false,mode:'stabilize',result:{id:'x.mp4',stable:{id:'y.mp4',strength:'light'}}}})})
+   const said=await page.evaluate(()=>steady(d.assets[0].id,'light',()=>{}).then(()=>'taken',e=>e.message))
+   assert.ok(said.includes(words),said)
+   await page.unroute(/status(\?|$)/)
+   while((await (await fetch(url+'status')).json()).busy)await page.waitForTimeout(100)
+  }
+  // A key that is held down neither confirms the box it has just opened nor opens a new one after "Hủy".
+  await button('Chọn vật thể…').focus()
+  for(let i=0;i<4;i++)await page.keyboard.down('Enter')
+  assert.equal(await target.count(),1);await page.keyboard.up('Enter')
+  await page.getByRole('button',{name:'Hủy',exact:true}).focus()
+  for(let i=0;i<4;i++)await page.keyboard.down('Enter')
+  assert.equal(await target.count(),0);await page.keyboard.up('Enter')
+  await still()
+
   // Draw a box around the badge.
   await click(button('Chọn vật thể…'));await target.waitFor()
   const frame=await page.locator('#mlFrame').boundingBox(),p=place(3)
@@ -114,6 +131,21 @@ async function test(){
   }
   await seek(5);await shot('follow-made')
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),'follow')
+
+  // The same outcome once more changes nothing and still says that it is finished.
+  let asked=0
+  await page.route(/status(\?|$)/,async route=>{
+   const r=await route.fetch(),json=await r.json(),result={samples:[[0,.4,.4,1],[2,.4,.4,1],[5,.4,.4,1]],start:4,length:5}
+   await route.fulfill({response:r,json:{...json,busy:asked++%2===0,status:'Bám vật thể · Khung hình 1 / 150',result}})
+  })
+  for(let i=0;i<2;i++){
+   await click(button('Bám lại'));await target.waitFor();await page.keyboard.press('Enter')
+   await status('Khung hình');await status('Đã bám theo vật thể')
+   while((await (await fetch(url+'status')).json()).busy)await page.waitForTimeout(100)
+  }
+  await page.unroute(/status(\?|$)/)
+  await click('#mlUndo');assert.equal((await layer()).keys.length,made.keys.length)
+  await page.locator('.lt-block[data-uid="txt"]').click({position:{x:12,y:8},delay:80})
 
   // One undo step, and stopping keeps the layer where it is.
   await click('#mlUndo');assert.deepEqual((await layer()).keys,[])

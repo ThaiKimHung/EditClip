@@ -80,6 +80,22 @@ test('a short gap is bridged and following ends when the object is gone or the s
   late+=(await follow(read,60,0,{x,y,w:40,h:40})).filter(row=>row[0]>=20).length
  }
  assert.equal(late,0)
+ // Something sliding over the object is not learned as the object.
+ for(let q=0;q<4;q++){
+  seed=[1077,2077,6077,28077][q]
+  const wall=texture(W,H,14),own=texture(60,60,7),mask=texture(60,60,9),X=i=>90+1.4*i,y=90
+  const read=i=>{
+   const cover=Math.max(0,Math.min(1,(i-20)/36)),data=new Uint8Array(W*H)
+   for(let b=0,k=0;b<H;b++)for(let a=0;a<W;a++,k++){
+    const u=a-X(i),v=b-y,c=u*u+v*v<484?((u+22)/44<cover?mask:own)(u+30,v+30):wall(a,b)
+    data[k]=Math.max(0,Math.min(255,c+(random()-.5)*8))
+   }
+   return new Frame(data,W,H)
+  }
+  const rows=await follow(read,100,0,{x:X(0),y,w:40,h:40})
+  for(const [i,x,yy] of rows)assert.ok(Math.hypot(x-X(i),yy-y)<6,'covered '+q+' at '+i)
+  assert.ok(rows.length>20&&rows.at(-1)[0]<90,'rows '+rows.at(-1)[0])
+ }
  const job={cancel:true}
  await assert.rejects(follow(scene(move),10,0,{x:80,y:100,w:40,h:40},job),/Đã hủy/)
 })
@@ -107,7 +123,7 @@ test('keys keep the distance to the object, stay few and leave turning and opaci
  // A trembling path never makes more keys than allowed, and the layer never leaves the frame.
  const wild=Array.from({length:3600},(_,i)=>[i/30,random(),random(),.2+random()*3])
  const many=Follow.keys(layer({duration:120}),wild,0,true)
- assert.ok(many.length<=Follow.MOST&&many.every(k=>k.x>=0&&k.x<=1&&k.y>=0&&k.y<=1&&k.scale<=.3))
+ assert.ok(many.length<=Follow.most({duration:120})&&many.every(k=>k.x>=0&&k.x<=1&&k.y>=0&&k.y<=1&&k.scale<=.3))
  assert.equal(Follow.keys(l,samples.slice(0,1),0),null)
  const still=layer({keys,follow:true});Follow.stop(still,2)
  assert.deepEqual([still.keys.length,'follow' in still,Math.abs(still.x-.5)<.004],[0,false,true])
@@ -139,6 +155,43 @@ test('eased and held turning, opacity and size go on as they were',()=>{
  }
 })
 
+test('a jump on any frame stays a jump, whatever the path does there',()=>{
+ for(let f=2;f<118;f++){
+  const path=Array.from({length:120},(_,i)=>[+(i/30).toFixed(4),.3+.004*(i<=f?i:2*f-i),.5,1])
+  const l=layer({keys:[{t:0,x:.3,y:.5,scale:.1,rotation:0,opacity:0,ease:'hold'},{t:f/30,x:.3,y:.5,scale:.1,rotation:0,opacity:1}]})
+  const followed={...l,follow:true,keys:Follow.keys(l,path,0)},twice={...l,follow:true,keys:Follow.keys(followed,path,0)}
+  for(const [t,want] of [[(f-.1)/30,0],[(f+.02)/30,1],[(f+1)/30,1]])for(const x of [followed,twice])assert.ok(Math.abs(Motion.pose(x,t).opacity-want)<1e-6,f+' at '+t)
+ }
+})
+
+test('a size of its own comes back after a size from the object, through cuts too',()=>{
+ const l=layer({keys:[{t:0,x:.5,y:.3,scale:.05,rotation:0,opacity:1},{t:2,x:.5,y:.3,scale:.15,rotation:0,opacity:1},{t:4,x:.5,y:.3,scale:.05,rotation:0,opacity:1}]})
+ const grown={...l,follow:'size',keys:Follow.keys(l,samples,1,true)}
+ const k=t=>samples[Math.min(119,Math.round(t*30))][3]/samples[30][3]
+ const again={...l,follow:true,keys:Follow.keys(grown,samples,1)},stopped=structuredClone(grown);Follow.stop(stopped,1)
+ const right=structuredClone({...grown,keys:Motion.cut(grown,1,4),duration:3});Follow.stop(right,0)
+ for(let t=0;t<3.95;t+=.1){
+  const was=Motion.pose(l,t).scale
+  assert.ok(Math.abs(Motion.pose(grown,t).scale-was*k(t))<.002,'grown '+t)
+  assert.ok(Math.abs(Motion.pose(again,t).scale-was)<.002&&Math.abs(Motion.pose(stopped,t).scale-was)<.002,'own '+t)
+  if(t<2.95)assert.ok(Math.abs(Motion.pose(right,t).scale-Motion.pose(l,t+1).scale)<.002,'cut '+t)
+ }
+ assert.ok(![...again.keys,...stopped.keys].some(x=>'grow' in x)&&!('grow' in stopped))
+ assert.equal('grow' in Edits.tidy([{...grown,grow:1.2,keys:[]}])[0],false)
+})
+
+test('long layers and layers with many keys stay on the object, or the user is told',()=>{
+ for(const [duration,own] of [[20,30],[120,0],[120,60]]){
+  const path=Array.from({length:duration*30},(_,i)=>[+(i/30).toFixed(4),.5+.2*Math.sin(i/30*2.1)+.05*Math.sin(i/30*7),.5+.15*Math.cos(i/30*1.7),1])
+  const l=layer({duration,x:path[0][1],y:path[0][2],keys:Array.from({length:own},(_,i)=>({t:i*duration/own,x:path[0][1],y:path[0][2],scale:.1,rotation:0,opacity:i%2,ease:'inout'}))}),told={}
+  const followed={...l,keys:Follow.keys(l,path,0,false,told)}
+  for(let i=0;i<path.length;i+=7){const p=Motion.pose(followed,path[i][0]);assert.ok(Math.hypot(p.x-path[i][1],p.y-path[i][2])<told.off*1.5+.002,[duration,own,i].join(' '))}
+  assert.ok(told.off<.006,duration+' off '+told.off)
+ }
+ const told={};Follow.keys(layer({duration:60}),Array.from({length:1800},(_,i)=>[i/30,random(),random(),1]),0,false,told)
+ assert.ok(told.off>.006)
+})
+
 test('following again starts afresh: no size left from before, no pile of keys',()=>{
  const l=layer(),base=Motion.pose(l,0).scale
  l.keys=Follow.keys(l,samples,0,true);l.follow='size'
@@ -151,7 +204,7 @@ test('following again starts afresh: no size left from before, no pile of keys',
  const busy=layer({duration:120,follow:true})
  for(let i=0;i<4;i++){
   busy.keys=Follow.keys(busy,Array.from({length:3600},(_,i)=>[i/30,random(),random(),1]),60)
-  assert.ok(busy.keys.length<=Follow.MOST,'keys '+busy.keys.length)
+  assert.ok(busy.keys.length<=Follow.most(busy),'keys '+busy.keys.length)
  }
 })
 
@@ -227,6 +280,8 @@ test('a job follows real video through cuts and speed, and leaves nothing behind
  // At double speed one frame is up to four pixels of movement, and the drawn frame may be the one next to it.
  assert.ok(worst<8,'off by '+worst+' pixels of 640')
  assert.deepEqual(fs.readdirSync(home).filter(f=>f.startsWith('tmp-')||f==='Preview.mp4'),[])
+ // Exactly two minutes from 8.3 s is a little more than 120 in floating point.
+ await assert.rejects(task({mode:'follow',clips,opt:{ratio:'16:9'},box:{...start,w:.1,h:.1},at:200,from:8.3,to:128.3},{}),/đầu phát/)
  for(const bad of [{box:{x:.5}},{at:9},{to:200}])await assert.rejects(task({mode:'follow',clips,opt:{ratio:'16:9'},box:{...start,w:.1,h:.1},at,from,to,...bad},{}))
 })
 
@@ -263,7 +318,7 @@ test('a layer with as many keys as allowed still exports, in the places the prev
  await ff(['-f','lavfi','-i','color=black:s=320x180:r=30:d=8','-c:v','libx264','-pix_fmt','yuv420p',media(id)])
  await ff(['-f','lavfi','-i','color=white:s=40x40','-frames:v','1',media(image)])
  const l={uid:'i',kind:'image',id:image,at:0,duration:8,x:.5,y:.5,scale:.1,rotation:0,opacity:1,speed:1,volume:1,offset:0,fx:'',transition:'',brightness:0,contrast:1,saturation:1}
- l.keys=Array.from({length:Follow.MOST},(_,i)=>({t:i*8/(Follow.MOST-1),x:.5+.3*Math.sin(i/9),y:.5+.25*Math.cos(i/11),scale:.1+.03*Math.sin(i/7),rotation:0,opacity:1}))
+ l.keys=Array.from({length:480},(_,i)=>({t:i*8/479,x:.5+.3*Math.sin(i/9),y:.5+.25*Math.cos(i/11),scale:.1+.03*Math.sin(i/7),rotation:0,opacity:1}))
  const [f]=await task({mode:'merge',clips:[{id,start:0,end:8,volume:1,title:'',lines:[]}],opt:{ratio:'16:9',resolution:480,layers:[l],multitrack:true}},{})
  const dir=fs.mkdtempSync(path.join(home,'read-'))
  for(const t of [1,3.7,6.5]){

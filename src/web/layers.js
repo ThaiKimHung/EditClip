@@ -28,9 +28,9 @@
   joined=false
   fn(d.layers??=[])
   put(d.layers,Edits.tidy(d.layers))
-  const saved=note||'Đã lưu'
+  const told=note,saved=told||'Đã lưu'
   note=''
-  if(pushed&&!historyStack.settle(d,idx))return redraw()
+  if(pushed&&!historyStack.settle(d,idx)){if(told)message(told);return redraw()}
   if(!active())selected=null
   redraw()
   save().then(ok=>message(ok?saved:'Chưa lưu. Kiểm tra kết nối và phiên đang mở.'))
@@ -68,8 +68,7 @@
  // The state of this window's job. Another tab of the project may have started its own as soon as this one ended.
  async function progress(job){
   const r=await api('status')
-  if(r.id!==job.id)throw Error('Một tab khác của dự án vừa chạy việc mới nên không nhận được kết quả. Hãy thử lại.')
-  return r
+  sameJob(r,job);return r
  }
  const ctx={
   get:()=>({layers:drafts?layers().map(l=>drafts.get(l.uid)||l):layers(),assets:d.assets,selected,selection,time,duration,clips,markers:d.markers,fps:d.output?.fps||30,ripple}),
@@ -116,10 +115,11 @@
     }
     if(r.error)throw Error(r.error)
     same()
-    const {samples,start,length}=r.result,keys=Follow.keys(l,samples,start,size)
+    const {samples,start,length}=r.result,told={},keys=Follow.keys(l,samples,start,size,told)
     if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
     const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
+    if(told.off>.006)note+=' Vật di chuyển phức tạp nên lớp có thể lệch một chút. Tách lớp thành phần ngắn hơn để bám sát hơn.'
     change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:size?'size':true})})
    }catch(e){message(Track.friendly(e))}
    finally{lockLayer(false);window.resourceProgress?.();focusFollow()}
