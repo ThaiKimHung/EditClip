@@ -198,9 +198,8 @@ test('sound that starts after or before the picture stays in step at every speed
  const starts=f=>Object.fromEntries(probed(media(f)).map(s=>[s.codec_type,Number(s.start_time)]))
  assert.ok(starts(late).audio>.4&&starts(late).video<.1,JSON.stringify(starts(late)))
  assert.ok(starts(early).video>.4&&starts(early).audio<.1,JSON.stringify(starts(early)))
- // At .5 rubberband turns a pure tone down so far, depending on where it starts, that its onset cannot be measured.
  for(const [name,id] of Object.entries({late,early}))
-  for(const more of [{ramp:Ramp.flat(1)},{ramp:curves.hero},{speed:.75},{removed:[[4.3,5.6]]},{speed:2,removed:[[4.3,5.6]]},{ramp:curves.bullet,removed:[[4.3,5.6]]}]){
+  for(const more of [{ramp:Ramp.flat(1)},{ramp:curves.hero},{speed:.5},{speed:.75},{removed:[[4.3,5.6]]},{speed:2,removed:[[4.3,5.6]]},{ramp:curves.bullet,removed:[[4.3,5.6]]}]){
    const clips=[await base({...more,id})]
    await sync(await render(clips),clips,{},name+' '+JSON.stringify(more).slice(0,60))
   }

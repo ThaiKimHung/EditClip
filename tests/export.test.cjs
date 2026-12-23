@@ -147,6 +147,17 @@ test('a transition starts at the cut, keeps the length and hides the click',asyn
  }
 })
 
+test('speech is as loud at any speed as it was recorded',async()=>{
+ // A voice made of overtones whose pitch and strength move, as in speech.
+ const id=await source('color=gray:s=160x90:r=30',6,"aevalsrc='(.4+.3*sin(2*PI*4*t))*("+[1,2,3,5,8,13].map(k=>'sin(2*PI*'+k+'*(140*t+6*sin(2*PI*.7*t)))/'+k).join('+')+")*.4':s=48000")
+ const loud=async c=>{const x=await samples(await merge([{id,start:0,end:6,volume:1,...c}]));return rms(x,.2,x.length/8000-.2)}
+ const plain=await loud({})
+ for(const c of [{speed:.5},{speed:.9},{speed:1.5},{speed:3},{speed:1.5,removed:[[2,3]]}]){
+  const off=20*Math.log10(await loud(c)/plain)
+  assert.ok(Math.abs(off)<.7,JSON.stringify(c)+' '+off.toFixed(2)+' dB')
+ }
+})
+
 test('fades leave the transition bright and speed keeps the pitch',async()=>{
  const white=await source('color=white:s=320x180:r=30',4,'aevalsrc=0.5*sin(2*PI*1000*t):s=48000')
  const clips=[{id:white,start:0,end:2,volume:1,speed:2,trans:{type:'fade',duration:.5}},{id:white,start:0,end:2,volume:1,speed:.5}]

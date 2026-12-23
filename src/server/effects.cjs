@@ -92,19 +92,21 @@ function cutSound(plan){
  const skip=plan.manual?sum(terms):terms.join('+')
  return ",apad"+(skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":'')
 }
-// Sound of a clip with a speed curve: the kept sound is written out, then stretched along the curve.
+// Sound of a clip at another speed: the kept sound is written out, then stretched along the curve. A constant speed
+// is a flat curve; rubberband makes speech 2 to 4 dB quieter there, atempo starts late.
 // The file it returns replaces the sound of the source in graph. input selects the clip in the source file.
 async function voice(plan,volume,input,dir,j,ff){
  fs.writeFileSync(p.join(dir,'voice.txt'),'[0:a:0]'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+'[a]')
+ const {speed,length}=plan,curve=plan.ramp||{length,whole:length*speed,src:t=>t*speed,speedAt:()=>speed}
  // A little more than is kept, for the last windows.
- await ff([...input,'-/filter_complex','voice.txt','-map','[a]','-t',String(plan.ramp.whole+.1),'-f','f32le','-ar','48000','-ac','2','voice.raw'],dir,j)
- await stretch(p.join(dir,'voice.raw'),p.join(dir,'voice.f32'),plan.ramp,j)
+ await ff([...input,'-/filter_complex','voice.txt','-map','[a]','-t',String(curve.whole+.1),'-f','f32le','-ar','48000','-ac','2','voice.raw'],dir,j)
+ await stretch(p.join(dir,'voice.raw'),p.join(dir,'voice.f32'),curve,j)
  fs.rmSync(p.join(dir,'voice.raw'))
  return 'voice.f32'
 }
 // Time stretching that keeps the pitch and follows the curve: 20 ms windows of the source are laid 10 ms apart,
 // each taken within 6 ms of where the curve wants it, at the place that best continues the one before.
-// Rubberband and atempo drift by several frames when their tempo changes while running.
+// Rubberband and atempo also drift by several frames when their tempo changes while running.
 // Stereo float samples at 48 kHz, read and written in blocks so that long clips need little memory.
 async function stretch(from,to,curve,j){
  const rate=48000,size=960,hop=480,reach=288,total=Math.round(curve.length*rate)
@@ -173,7 +175,7 @@ function joints(plan){
 }
 // seconds: length on the output timeline. early: vf already applied the speed. into: transition from the
 // previous clip ({file,type,duration}). dipIn/dipOut: 10 ms sound ramps that hide the click at a transition.
-// stretched: the sound already following the speed curve, see voice.
+// stretched: the sound already at the speed of the clip, see voice.
 function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut,stretched}={}){
  const inputs=[],filters=[],a=m.a?'0:a:0':'1:a:0'
  let input=m.a?1:2
@@ -205,7 +207,7 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  if(stretched){
   inputs.push('-f','f32le','-ar','48000','-ac','2','-i',stretched)
   filters.push('['+(input++)+':a:0]apad[voice]')
- }else filters.push('['+a+']'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+(curve||speed===1?'':(skip?'':',asetpts=N/SR/TB')+',rubberband=tempo='+speed+':transients=smooth:window=short')+'[voice]')
+ }else filters.push('['+a+']'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+'[voice]')
  let v='v0'
  for(const [i,r] of plan.rolls.entries()){
  const duration=r.e-r.s

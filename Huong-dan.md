@@ -204,6 +204,12 @@ Whisper Base nhận diện lời nói theo các khối tối đa 10 phút. Multi
 
 Điểm dùng để xếp hạng tương đối giữa các cảnh. Khả năng giữ chân và tương tác là ước lượng, chưa đối chiếu với lượt xem thực tế. Với video ít lời, nên hạ ngưỡng hoặc duyệt thủ công.
 
+## Kiểm tra máy
+
+Bấm đúp **Kiem-tra.cmd** khi ứng dụng chạy lạ hoặc sau khi cập nhật. Tệp này xem cấu hình máy, chương trình, mô hình AI, bộ mã hóa và trang web, rồi chạy các bài thử tự động. Việc này mất khoảng 5 đến 15 phút, không đụng tới dự án của bạn. Nên lưu và đóng LumaCut trước.
+
+Kết quả nằm trong **Bao-cao-kiem-tra.txt** cùng thư mục. Báo cáo không chứa tên dự án, video hay tên tài khoản Windows và không tự gửi đi đâu. Khi cần hỗ trợ, bạn có thể gửi tệp này.
+
 ## Lưu trữ và kiểm tra
 
 - Whisper và E5 chạy CPU. Bộ mã hóa H.264 ưu tiên NVIDIA NVENC và chuyển sang CPU nếu lỗi. Bản xuất có âm thanh AAC. AI Clips dùng 30 fps. Tác vụ chạy tuần tự để hạn chế dùng bộ nhớ. Nếu hủy, MP4 đã ghi xong vẫn còn.

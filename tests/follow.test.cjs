@@ -230,8 +230,24 @@ test('only the clips and seconds that are needed are drawn, and their place on t
  assert.ok(clip.end-clip.start<12&&Math.abs(at(1000)-(100+(1000-10)*2))<1e-6,JSON.stringify(long))
  assert.ok(clip.end>=100+(1004-10)*2)
  // A clip that is planned as a whole stays whole.
- const cut=parts([c(0,60,{removed:[[1,3]]})],opt,30,32)
+ const cut=parts([c(0,60,{auto:{zoom:true}})],opt,30,32)
  assert.deepEqual([cut.at,cut.clips[0].start,cut.clips[0].end],[0,0,60])
+ // Cuts of the user, silence and the first or last kept frame at a cut: every moment shows the same source frame.
+ const quiet=Array.from({length:150},(_,i)=>[10+i*23.37,11.5+i*23.37])
+ const from=(x,plan,t)=>{let k=Math.round(t*plan.speed*30);for(const g of plan.gaps)if(g.a<=k)k+=g.b-g.a;return x.start+k/30}
+ for(const speed of [1,2,.85])for(const more of [{removed:[[100,130],[500,500.5]]},{quiet,auto:{silence:true}},{quiet,auto:{silence:true},removed:[[0,4],[700,1900],[3590,3600.02]]}]){
+  const x=c(.02,3600.02,{speed,...more}),plan=Auto.plan(x,x.auto||opt,0)
+  for(const at of [0,20,95/speed,100/speed,130/speed,700/speed,plan.length/2,plan.length-3]){
+   const got=parts([x],opt,at,at+3),[clip]=got.clips,now=Auto.plan(clip,clip.auto||opt,0),label=JSON.stringify([speed,Object.keys(more),at,got])
+   assert.ok(clip.end-clip.start<1300&&now.length<6,label)
+   for(let t=0;t<2.95;t+=.1){
+    // Along whole frames of the timeline, away from rounding.
+    const f=Math.round((at+t-got.at)*30)/30
+    if(f>=0&&f<now.length-.04)assert.ok(Math.abs(from(clip,now,f)-from(x,plan,got.at+f))<(speed===.85?.04:1e-4),t+' '+from(clip,now,f)+' '+from(x,plan,got.at+f)+' '+label)
+   }
+   assert.ok(got.at<=at&&got.at+now.length>=Math.min(at+3,plan.length)-1e-6,label)
+  }
+ }
  // The clip before still shows in a transition.
  const list=[c(0,10,{trans:{type:'fade',duration:1}}),c(0,10)],two=parts(list,opt,10.2,12)
  assert.equal(two.clips.length,2)

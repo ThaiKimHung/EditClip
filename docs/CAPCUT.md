@@ -22,13 +22,13 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 | Xem trước | Một số hiệu ứng chỉ thấy hoặc nghe được trong **Dựng thử MP4** |
 | Chuyển cảnh và hiệu ứng | 16 chuyển cảnh và một số hiệu ứng, ít hơn nhiều so với thư viện của CapCut |
 | Giọng đọc | Một giọng tiếng Việt chạy trên máy |
+| Bám theo vật thể | Bám vị trí và cỡ trong video gốc, chưa xoay theo vật, tối đa 2 phút |
 | Tốc độ | Đường cong dùng cho video gốc, lớp phủ chỉ có một tốc độ |
 
 ## Chưa có
 
 | Chức năng | Hướng xử lý |
 |---|---|
-| Bám theo vật thể | Bám vị trí và cỡ trong video gốc, chưa xoay theo vật, tối đa 2 phút |
 | Ảnh động | WebP động chưa dùng được, cần đổi sang MP4 |
 | Kho mẫu của cộng đồng | Chỉ có mẫu bạn tự lưu trên máy |
 | Kho nhạc, nhãn dán, hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |

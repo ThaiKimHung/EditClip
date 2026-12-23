@@ -17,8 +17,21 @@ function frames(limit,speed){
  }
  return best/speed/FPS
 }
-// The clips that show in [from,to] and the time their first frame has on the timeline. A clip that plays as it was
-// filmed is shortened to what is needed; cuts, curves, zoom, inserts and face framing are planned over a whole clip.
+// The clip without `skip` seconds of its output at the start and `rest` at the end. What was cut out in between, by
+// the user or for being silent, is written down as cuts of the user, so that the same frames stay out.
+function shorten(c,plan,skip,rest){
+ if(!skip&&!rest)return c
+ const {gaps,speed}=plan,kept=x=>Math.round(x*speed*FPS)
+ // The source frame of a kept frame.
+ const source=k=>{for(const g of gaps)if(g.a<=k)k+=g.b-g.a;return k}
+ const count=Math.max(1,Math.round((c.end-c.start)*FPS))-gaps.reduce((s,g)=>s+g.b-g.a,0)
+ const first=skip?source(kept(skip)):0,last=rest?source(count-kept(rest)-1)+1:Infinity,time=n=>c.start+n/FPS
+ const start=time(first),end=rest?time(last):c.end
+ const removed=gaps.filter(g=>g.b>first&&g.a<last).map(g=>[Math.max(start,time(g.a)),Math.min(end,time(g.b))])
+ return {...c,start,end,...gaps.length&&{removed,auto:{}}}
+}
+// The clips that show in [from,to] and the time their first frame has on the timeline. A clip is shortened to what is
+// needed; curves, zoom, inserts and face framing are planned over a whole clip.
 function parts(clips,opt,from,to){
  let at=0
  const rows=clips.map((c,index)=>{
@@ -31,11 +44,11 @@ function parts(clips,opt,from,to){
  if(first<0||last<first)throw Error('Lớp nằm ngoài video gốc.')
  const shown=rows.slice(first,last+1)
  const out=shown.map(({c,at,end,plan},i)=>{
-  if(plan.gaps.length||plan.zoom||plan.ramp||plan.rolls.length||Track.follows(c,opt))return {c,at}
+  if(plan.zoom||plan.ramp||plan.rolls.length||Track.follows(c,opt))return {c,at}
   // What stays is longer than the transitions at its ends, which a shorter clip would shorten too.
   const spare=(wish,fade)=>frames(Math.min(wish-.5,plan.length-fade-.5),plan.speed)
   const skip=i?0:spare(from-at,shown.length>1?fades[first]:0),rest=i<shown.length-1?0:spare(end-to,i?fades[first+i-1]:0)
-  return {c:{...c,start:c.start+skip*plan.speed,end:c.end-rest*plan.speed},at:at+skip}
+  return {c:shorten(c,plan,skip,rest),at:at+skip}
  })
  return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index}
 }
