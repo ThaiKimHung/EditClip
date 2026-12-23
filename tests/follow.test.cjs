@@ -229,9 +229,13 @@ test('only the clips and seconds that are needed are drawn, and their place on t
  const [clip]=long.clips,at=t=>clip.start+(t-long.at)*2
  assert.ok(clip.end-clip.start<12&&Math.abs(at(1000)-(100+(1000-10)*2))<1e-6,JSON.stringify(long))
  assert.ok(clip.end>=100+(1004-10)*2)
- // A clip that is planned as a whole stays whole.
- const cut=parts([c(0,60,{auto:{zoom:true}})],opt,30,32)
- assert.deepEqual([cut.at,cut.clips[0].start,cut.clips[0].end],[0,0,60])
+ // A clip stays whole where its zoom (here around 39 s) or an insert shows, and with a curve or a followed face.
+ const span=(more,a,b,o=opt)=>{const cut=parts([c(0,60,more)],o,a,b);return [cut.at,cut.clips[0].start,cut.clips[0].end]}
+ assert.deepEqual(span({auto:{zoom:true}},38,39),[0,0,60]);assert.deepEqual(span({auto:{zoom:true}},39.8,41),[0,0,60])
+ assert.deepEqual(span({auto:{zoom:true}},30,32),[29.5,29.5,32.5])
+ const rolls={roll:true,rolls:[{id:'y',name:'y',len:9}]},insert=Auto.plan(c(0,60),rolls,0).rolls
+ assert.ok(insert.length);assert.deepEqual(span({auto:rolls},insert[0].s+.2,insert[0].e-.2),[0,0,60])
+ assert.deepEqual(span({ramp:[{p:0,v:1},{p:1,v:1.5}]},30,32),[0,0,60])
  // Cuts of the user, silence and the first or last kept frame at a cut: every moment shows the same source frame.
  const quiet=Array.from({length:150},(_,i)=>[10+i*23.37,11.5+i*23.37])
  const from=(x,plan,t)=>{let k=Math.round(t*plan.speed*30);for(const g of plan.gaps)if(g.a<=k)k+=g.b-g.a;return x.start+k/30}

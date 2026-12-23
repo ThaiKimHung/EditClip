@@ -69,7 +69,7 @@ function captions(c,w,h,opt={},fonts=[]){
  }
  ass+='[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
  function line(a,b,t,style,styled=false){if(b>a&&t)ass+='Dialogue: 0,'+stamp(a)+','+stamp(b)+','+style+',,0,0,0,,'+(styled?t:String(t).replace(/[{}\\\r\n]/g,' '))+'\n'}
- if(!title)line(0,Math.min(c.end-c.start,c.headlineSeconds||Infinity),c.title,'Title')
+ if(!title)line(0,Math.min(c.end-c.start,CaptionStyle.headlineEnd(c)),c.title,'Title')
  for(const x of look?[]:c.lines||[]){
  if(Words.palette[c.karaoke]){
  for(const cue of Words.cues(x))line(Math.max(0,cue.s-c.start),Math.min(c.end,cue.e)-c.start,Words.ass(cue,c.karaoke),'Sub',true)
@@ -225,8 +225,10 @@ async function task(req,j){
  return map
  }
  if(mode==='preview'&&opt.joint!==undefined){
- const {music,layers,...rest}=opt,part=require('./follow.cjs').joint(clips,rest,opt.joint)
- return await render(part.clips,{...rest,music:'',fade:false,preview:true,draft:true,multitrack:true,previewIndex:part.index},dir,j)
+ // The level of a whole video cannot be measured on a few seconds of it.
+ const {music,layers,loudness,...rest}=opt,part=require('./follow.cjs').joint(clips,rest,opt.joint)
+ const file=await render(part.clips,{...rest,music:'',fade:false,preview:true,draft:true,multitrack:true,previewIndex:part.index},dir,j)
+ return {file,at:part.at}
  }
  if(mode==='preview')return await render(opt.multitrack?clips:[clips[0]],{...opt,preview:true},dir,j)
  opt.preview=false

@@ -2,7 +2,7 @@
 // "Bám theo vật thể": finds where a chosen part of the main video goes, so that a layer can move with it.
 // The clips are drawn as in a draft, without words and layers, and the part is looked for in small grey frames.
 const fs=require('node:fs'),p=require('node:path')
-const Auto=require('../shared/auto.js'),Track=require('../shared/track.js')
+const Auto=require('../shared/auto.js'),Track=require('../shared/track.js'),{KEPT}=require('./effects.cjs')
 const FPS=30,LONGEST=120,SIDE=384
 const yieldNow=()=>new Promise(ok=>setImmediate(ok))
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
@@ -59,7 +59,8 @@ function shorten(c,plan,skip,rest){
  return null
 }
 // The clips that show in [from,to] and the time their first frame has on the timeline. A clip is shortened to what is
-// needed; curves, zoom, inserts and face framing are planned over a whole clip.
+// needed; curves and face framing are planned over a whole clip, and so are a zoom and inserts that show in what stays.
+// skips has the seconds that each clip lost at its start.
 function parts(clips,opt,from,to){
  let at=0
  const rows=clips.map((c,index)=>{
@@ -72,27 +73,37 @@ function parts(clips,opt,from,to){
  if(first<0||last<first)throw Error('Lớp nằm ngoài video gốc.')
  const shown=rows.slice(first,last+1)
  const out=shown.map(({c,at,end,plan},i)=>{
-  if(plan.zoom||plan.ramp||plan.rolls.length||Track.follows(c,opt))return {c,at}
+  if(plan.ramp||Track.follows(c,opt))return {c,at}
   // What stays is longer than the transitions at its ends, which a shorter clip would shorten too.
   // It also has more source frames than a clip needs to be allowed.
   const least=Math.max(.5,12/FPS/plan.speed),spare=(wish,fade)=>Math.max(0,Math.min(wish,plan.length-fade)-least)
   const skip=i?0:spare(from-at,shown.length>1?fades[first]:0),rest=i<shown.length-1?0:spare(end-to,i?fades[first+i-1]:0)
   const less=shorten(c,plan,skip,rest)
-  return less?{c:less.c,at:at+less.skip}:{c,at}
+  if(less){
+   // The end of the clip also shows in the transition after it.
+   const until=less.skip+Auto.plan(less.c,{},0).length+(shown[i+1]?fades[first+i]:0),shows=(a,b)=>b>less.skip-.1&&a<until+.1
+   if(plan.zoom&&shows(plan.zoomAt-.85,plan.zoomAt+.85)||plan.rolls.some(r=>shows(r.s,r.e)))return {c,at}
+  }
+  return less?{c:less.c,at:at+less.skip,skip:less.skip}:{c,at}
  })
- return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index}
+ return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index,skips:out.map(x=>x.skip)}
 }
 
 // The place where clip `index` goes over into the next one, with a little before and after, for a quick look at the
-// transition. The first clip starts later than it does in the project, so it does not bring its title.
+// transition. at is where to start watching: a clip that cannot be shortened is there as a whole. Words, title and
+// sounds stay those of the whole clips.
 function joint(clips,opt,index){
  if(!(Number.isInteger(index)&&clips[index+1]))throw Error('Chọn đoạn có một đoạn nối sau.')
- const lengths=clips.map((c,i)=>Auto.plan(c,c.auto||opt,i).length),at=lengths.slice(0,index+1).reduce((a,b)=>a+b,0)
+ const plans=clips.map((c,i)=>Auto.plan(c,c.auto||opt,i)),lengths=plans.map(x=>x.length),at=lengths.slice(0,index+1).reduce((a,b)=>a+b,0)
  const seconds=Math.min(Track.trans(clips[index])?.duration||0,lengths[index],lengths[index+1])
  // Only these two clips show, even when they are short.
  const from=Math.max(at-1.2,at-lengths[index]+.05,0),to=Math.min(at+seconds+1.2,at+lengths[index+1]-.05)
  const part=parts(clips,opt,from,to),skip=index-part.index
- return {index,clips:part.clips.slice(skip,skip+2).map((c,i)=>i?{...c,trans:undefined}:c.start===clips[index].start?c:{...c,title:''})}
+ const two=part.clips.slice(skip,skip+2).map((c,i)=>{
+  const {clean,sounds}=plans[index+i],lost=part.skips[skip+i]
+  return {...c,...(i?{trans:undefined}:{}),...(lost===undefined?{}:{[KEPT]:{skip:lost,clean,sounds,opts:clips[index+i].auto||opt}})}
+ })
+ return {index,clips:two,at:Math.max(0,Auto.plan(two[0],two[0].auto||opt,index).length-1.2)}
 }
 // One grey picture, read at positions between its pixels.
 class Frame{

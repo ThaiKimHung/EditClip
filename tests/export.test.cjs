@@ -16,11 +16,11 @@ async function source(filter,seconds,sound='aevalsrc=0:s=48000'){
 const merge=async(clips,opt={})=>(await task({mode:'merge',clips,opt:{ratio:'16:9',resolution:480,...opt}},{gpu:false})).map(n=>path.join(home,'Renders',n))[0]
 const streams=f=>JSON.parse(execFileSync(tool('ffprobe'),['-v','error','-show_entries','stream=codec_type,codec_name,codec_tag_string,width,height,r_frame_rate,nb_frames,duration','-of','json',f])).streams
 // Frame times with the mean of a cropped area, in rgb.
-async function frames(f,crop='iw:ih:0:0'){
- await ff(['-i',f,'-an','-vf','crop='+crop+',scale=1:1','-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','frames.raw'],home)
+async function frames(f,crop='iw:ih:0:0',size=1){
+ await ff(['-i',f,'-an','-vf','crop='+crop+',scale='+size+':'+size,'-fps_mode','passthrough','-pix_fmt','rgb24','-f','rawvideo','frames.raw'],home)
  const data=fs.readFileSync(file('frames.raw'))
  const times=execFileSync(tool('ffprobe'),['-v','error','-select_streams','v','-show_entries','frame=pts_time','-of','csv=p=0',f]).toString().trim().split('\n').map(parseFloat)
- return times.map((t,i)=>({t,rgb:[...data.subarray(i*3,i*3+3)]}))
+ return times.map((t,i)=>({t,rgb:[...data.subarray(i*3*size*size,(i+1)*3*size*size)]}))
 }
 async function samples(f){
  await ff(['-i',f,'-vn','-ac','1','-ar','8000','-f','s16le','sound.raw'],home)
@@ -320,6 +320,43 @@ test('a quick look at a joint shows both clips and the transition as the export 
  assert.ok(first>1&&first<2.5,'joint at '+first)
  const next=await look(2);assert.ok(next[0].rgb[2]>200&&next.at(-1).rgb[0]>200)
  await assert.rejects(look(3),/đoạn nối sau/);await assert.rejects(look('1'),/đoạn nối sau/)
+})
+
+test('a quick look at a joint has the words, title, zoom and sounds of the whole clips',async()=>{
+ const id=await source('testsrc2=s=320x180:r=30',24),line=(s,e,t)=>({s,e,t})
+ const words='một hai ba bốn năm sáu bảy tám'
+ const draft=async(clips,opt)=>{
+  const result=await task({mode:'preview',clips:structuredClone(clips),opt:{ratio:'16:9',...opt}},{gpu:false})
+  return {at:result.at,rows:await frames(path.join(home,'Preview.mp4'),'iw:ih:0:0',24)}
+ }
+ const far=(a,b)=>Math.max(...a.map((x,i)=>Math.abs(x-b[i])))
+ // auto.zoom has its peak at .65 of the clip unless the story has one.
+ const cases={
+  plain:[{},{}],
+  'title that ended':[{headlineSeconds:3},{}],
+  'title with two seconds left of it':[{headlineSeconds:19.5},{}],
+  karaoke:[{karaoke:'mint'},{karaoke:'mint'}],
+  'zoom elsewhere':[{auto:{zoom:true,zoomPct:30}},{}],
+  'zoom at the joint':[{auto:{zoom:true,zoomPct:30},story:{peak:{s:19.4}}},{}],
+  curve:[{ramp:[{p:0,v:1},{p:1,v:2}]},{}]
+ }
+ for(const [name,extra] of Object.entries(cases)){
+  const clips=[{id,start:0,end:20,volume:1,title:'Mở đầu',lines:[line(16,20,words)],trans:{type:'wipeleft',duration:.5},...extra[0]},{id,start:2,end:22,volume:1,lines:[line(2.2,9,words)],...extra[1]}]
+  const quick=await draft(clips,{joint:0}),full=await draft(clips,{multitrack:true,draft:true})
+  const Auto=require('../src/shared/auto.js'),joint=Math.round(Auto.plan(clips[0],clips[0].auto||{},0).length*30),mine=Math.round((quick.at+1.2)*30)
+  let worst=0,n=0
+  for(let k=-34;k<=45;k++){const a=quick.rows[mine+k],b=full.rows[joint+k];if(a&&b){n++;worst=Math.max(worst,far(a.rgb,b.rgb))}}
+  assert.ok(n>75,name+' frames '+n);assert.ok(worst<=15,name+' differs by '+worst)
+  if(name!=='curve'&&name!=='zoom at the joint')assert.ok(quick.rows.length<160&&quick.at<.5,name+' is short: '+quick.rows.length+' '+quick.at)
+ }
+})
+
+test('a look that lifts black leaves black bars black',async()=>{
+ const id=await source('color=0xa07050:s=180x320:r=30',1)
+ for(const fx of ['faded','soft','vintage','']){
+  const bar=(await frames(await merge([{id,start:0,end:1,volume:1,...(fx?{fx}:{})}],{ratio:'16:9'}),'40:40:10:100'))[5].rgb
+  assert.ok(Math.max(...bar)<6,fx+' '+bar)
+ }
 })
 
 test('every colour look of a main clip has the colours that the page shows',async()=>{

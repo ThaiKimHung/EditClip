@@ -122,7 +122,8 @@ function titleScene(text,title,w,h){
   stroke:outline(title.background?0:.5),box:title.background?plate(title.background,1):plate('#000000',0),shade:title.background?0:.5,
   position:title.position,offset:0,upper:false},w,h):null
 }
-const headlineEnd=(c,title)=>title?.seconds||c.headlineSeconds||Infinity
+// skipped is what a shortened clip lost at its start.
+const headlineEnd=(c,title)=>(title?.seconds||c.headlineSeconds||Infinity)-(c.skipped||0)
 
 // ---- Export ----
 const stamp=x=>{const n=Math.round(x*100);return Math.floor(n/360000)+':'+String(Math.floor(n/6000)%60).padStart(2,'0')+':'+String(Math.floor(n/100)%60).padStart(2,'0')+'.'+String(n%100).padStart(2,'0')}

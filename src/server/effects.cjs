@@ -37,10 +37,19 @@ function chime(dir,plan,opts){
  }}
  fs.writeFileSync(p.join(dir,'sfx.raw'),buf)
 }
+// What a shortened clip keeps of the plan of the whole one: {skip,clean,sounds,opts}, the times still those of the whole
+// clip. A symbol, so that a project cannot bring it.
+const KEPT=Symbol('kept')
 function prepare(c,opt,i){
  const opts=c.auto||opt,plan=Auto.plan(c,opts,i)
  if(plan.refused)throw Error(plan.refused)
- return {opts,plan,smooth:Track.smooth(c),captionClip:{...c,start:0,end:plan.length,lines:c.lines?.length?plan.clean:[]}}
+ const kept=c[KEPT]
+ if(kept){
+ const move=t=>t-kept.skip
+ plan.clean=kept.clean.map(x=>({...x,s:move(x.s),e:move(x.e),times:x.times.map(move)}))
+ plan.sounds=kept.sounds.map(move).filter(t=>t>=0&&t<plan.length)
+ }
+ return {opts:kept?.opts||opts,plan,smooth:Track.smooth(c),captionClip:{...c,start:0,end:plan.length,skipped:kept?.skip||0,lines:c.lines?.length?plan.clean:[]}}
 }
 // Framing and colour of one clip. follow is the face tracking crop, which replaces manual framing.
 function picture(c,opt,m,w,h,follow){
@@ -68,7 +77,8 @@ function picture(c,opt,m,w,h,follow){
  }
  const bg=Track.bg(opt.bg),pad='pad='+size+':(ow-iw)/2:(oh-ih)/2'+(bg==='#000000'?'':':color=0x'+bg.slice(1))
  // Coloured bars and the new colour sliders must not tint each other, so grade before padding.
- if(a||bg!=='#000000')return pre+scale+'decrease,setsar=1'+color+','+pad
+ // So do the looks of layers, some of which lift black. The first three stay as they were in older projects.
+ if(a||bg!=='#000000'||fx&&!Object.hasOwn(presets,c.fx))return pre+scale+'decrease,setsar=1'+color+','+pad
  return pre+scale+'decrease,'+pad+',setsar=1'+color
 }
 function zoomFilter(plan,w,h,from=0){
@@ -255,4 +265,4 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  fs.writeFileSync(p.join(dir,'graph.txt'),filters.join(';\n'))
  return [...inputs,'-/filter_complex','graph.txt','-map','[outv]','-map','[outa]','-t',String(seconds)]
 }
-module.exports={quiet,prepare,graph,picture,zoomFilter,warp,voice,stretch,gain}
+module.exports={KEPT,quiet,prepare,graph,picture,zoomFilter,warp,voice,stretch,gain}

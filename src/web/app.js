@@ -131,7 +131,7 @@ function clipControls(){
  if(m.stable)$('steadyLevel').value=m.stable.strength
  const last=idx===d.clips.length-1,t=Track.trans(c)
  $('trans').value=t?.type||'';$('transTime').value=t?.duration??.5
- $('trans').disabled=last;$('transTime').disabled=$('transTry').disabled=last||!t;$('transAll').disabled=d.clips.length<2
+ $('trans').disabled=last;$('transTime').disabled=$('transTry').disabled=last||!t;$('transAll').disabled=last
  // The renderer only follows faces in pictures wider than the frame.
  $('faceNote').hidden=!(Track.follows(c,d.opt)&&m.w/m.h>9/16)
 }
@@ -419,14 +419,16 @@ async function run(mode){
  if(mode==='speech'){remember();for(let c of d.clips)c.lines=structuredClone(r.result[c.id].filter(x=>x.e>c.start&&x.s<c.end));refresh();status('Đã nhận diện '+d.clips.reduce((n,c)=>n+c.lines.length,0)+' câu. Kiểm tra lời trước khi xuất.')}
  else if(mode==='preview'){
  const box=$('mlResult'),player=box.querySelector('video')
- player.src=Projects.route('preview.mp4');player.load();box.showModal();player.play().catch(()=>{});status('Đã dựng chỗ nối để xem thử.')
+ player.src=Projects.route('preview.mp4')+'#t='+r.result.at;player.load();box.showModal()
+ box.addEventListener('close',()=>$('transTry').focus({preventScroll:true}),{once:true})
+ player.play().catch(()=>{});status('Đã dựng chỗ nối để xem thử.')
  }
  else status('Đã xuất '+r.result.length+' tệp vào Renders • '+r.result[0])
  break
  }
  status((r.batch||'')+'   '+r.status);await new Promise(resolve=>setTimeout(resolve,400))
  }
- }catch(e){status(Track.friendly(e))}finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false)}
+ }catch(e){status(Track.friendly(e))}finally{window.resourceProgress?.();busy=false;$('cancel').hidden=true;document.querySelectorAll('[inert]').forEach(el=>el.inert=false);if(mode==='preview'&&!$('mlResult').open)$('transTry').focus({preventScroll:true})}
 }
 function replaceCuts(cuts){cuts=cuts.filter(c=>!c.removed||!Auto.plan(c,c.auto||d.opt).refused);if(!cuts.length)return status('Không tìm thấy câu phù hợp. Kiểm tra phụ đề và từ khóa.');remember();d.clips=cuts;idx=0;refresh();status('Đã tạo '+cuts.length+' đoạn • Có thể hoàn tác bằng ↶')}
 // Only the part that still ends at the old cut keeps its transition.
