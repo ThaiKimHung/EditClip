@@ -1,0 +1,199 @@
+'use strict'
+// "Bám theo vật thể": finds where a chosen part of the main video goes, so that a layer can move with it.
+// The clips are drawn as in a draft, without words and layers, and the part is looked for in small grey frames.
+const fs=require('node:fs'),p=require('node:path')
+const Auto=require('../shared/auto.js'),Track=require('../shared/track.js')
+const FPS=30,LONGEST=120,SIDE=384
+const yieldNow=()=>new Promise(ok=>setImmediate(ok))
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+
+// The clips that show in [from,to] and the time their first frame has on the timeline. A clip that plays as it was
+// filmed is shortened to what is needed; cuts, curves, zoom, inserts and face framing are planned over a whole clip.
+function parts(clips,opt,from,to){
+ let at=0
+ const rows=clips.map((c,index)=>{
+  const plan=Auto.plan(c,c.auto||opt,index),row={c,index,at,end:at+plan.length,plan}
+  at=row.end;return row
+ })
+ // A transition shows the end of the clip before.
+ const shown=rows.filter((r,i)=>r.at<to&&r.end+(rows[i+1]&&Track.trans(r.c)?.duration||0)>from)
+ if(!shown.length)throw Error('Lớp nằm ngoài video gốc.')
+ const out=shown.map(({c,at,end,plan},i)=>{
+  if(plan.gaps.length||plan.zoom||plan.ramp||plan.rolls.length||Track.follows(c,opt))return {c,at}
+  const skip=i?0:Math.max(0,Math.floor((from-at-.5)*FPS))/FPS,rest=i<shown.length-1?0:Math.max(0,Math.floor((end-to-.5)*FPS))/FPS
+  return {c:{...c,start:c.start+skip*plan.speed,end:c.end-rest*plan.speed},at:at+skip}
+ })
+ return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index}
+}
+
+// One grey picture, read at positions between its pixels.
+class Frame{
+ constructor(data,w,h){this.data=data;this.w=w;this.h=h}
+ at(x,y){
+  x=clamp(x,0,this.w-1.001);y=clamp(y,0,this.h-1.001)
+  const i=x|0,j=y|0,u=x-i,v=y-j,d=this.data,k=j*this.w+i
+  return (d[k]*(1-u)+d[k+1]*u)*(1-v)+(d[k+this.w]*(1-u)+d[k+this.w+1]*u)*v
+ }
+ // A quarter as many pixels in each direction, for the wide search.
+ small(){
+  if(this.reduced)return this.reduced
+  const w=this.w>>2,h=this.h>>2,out=new Uint8Array(w*h)
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+   let sum=0
+   for(let j=0;j<4;j++)for(let i=0;i<4;i++)sum+=this.data[(y*4+j)*this.w+x*4+i]
+   out[y*w+x]=sum>>4
+  }
+  return this.reduced=new Frame(out,w,h)
+ }
+}
+// The middle of the box counts most: its corners usually show what is behind the object.
+const weights=new Map()
+function weight(n,m){
+ const key=n*100+m
+ if(!weights.has(key)){
+  const w=Float32Array.from({length:n*m},(_,k)=>Math.max(0,1-((k%n+.5)/n*2-1)**2-(((k/n|0)+.5)/m*2-1)**2)),sum=w.reduce((a,b)=>a+b)
+  weights.set(key,w.map(x=>x/sum))
+ }
+ return weights.get(key)
+}
+// n by m samples of the box, without their mean and with length one, so that light changes do not matter.
+// null when the box is a plain area. Samples outside the picture repeat its edge.
+function patch(frame,x,y,w,h,n,m,into=new Float32Array(n*m)){
+ const share=weight(n,m)
+ let mean=0
+ for(let j=0,k=0;j<m;j++)for(let i=0;i<n;i++,k++)mean+=share[k]*(into[k]=frame.at(x+((i+.5)/n-.5)*w-.5,y+((j+.5)/m-.5)*h-.5))
+ let sum=0
+ for(let k=0;k<into.length;k++){into[k]=(into[k]-mean)*Math.sqrt(share[k]);sum+=into[k]*into[k]}
+ if(sum<4)return null
+ const f=1/Math.sqrt(sum)
+ for(let k=0;k<into.length;k++)into[k]*=f
+ return into
+}
+const dot=(a,b)=>{let s=0;for(let k=0;k<a.length;k++)s+=a[k]*b[k];return s}
+// Where a parabola through three neighbouring scores has its top, from -.5 to .5.
+const top=(a,b,c)=>{const d=a-2*b+c;return d<0?clamp((a-c)/(2*d),-.5,.5):0}
+
+// Follows the box from one frame on. next(frame) returns {x,y,s,score}, or null while the part is not found.
+function tracker(first,box){
+ const {w,h}=box,n=clamp(Math.round(w/2),8,24),m=clamp(Math.round(h/2),8,24)
+ const cn=clamp(Math.round(w/4),4,16),cm=clamp(Math.round(h/4),4,16)
+ const original=patch(first,box.x,box.y,w,h,n,m)
+ if(!original)throw Error('Vùng chọn quá trơn để bám theo. Chọn chỗ có chi tiết hoặc cạnh rõ hơn.')
+ // Along a straight edge every place looks the same.
+ const slide=[[1,0],[0,1],[.7,.7],[.7,-.7]].map(([a,b])=>patch(first,box.x+a*w*.12,box.y+b*h*.12,w,h,n,m)).map(q=>q?dot(q,original):1)
+ if(Math.max(...slide)>.985)throw Error('Vùng chọn chỉ có cạnh thẳng nên không giữ được vị trí. Chọn chỗ có góc hoặc nhiều chi tiết hơn.')
+ let near=patch(first.small(),box.x/4,box.y/4,w/4,h/4,cn,cm),model=original.slice()
+ const work=new Float32Array(n*m),coarse=new Float32Array(cn*cm)
+ let {x,y}=box,s=1,vx=0,vy=0,missing=0
+ const score=(frame,to,px,py,ps)=>{
+  const q=patch(frame,px,py,w*ps,h*ps,n,m,work)
+  return q?dot(q,to):-1
+ }
+ // The best place within `reach` pixels in steps of one, then between the pixels.
+ function refine(frame,to,px,py,ps,reach){
+  let best={v:-2}
+  const seen=new Map(),value=(a,b)=>{
+   const key=a+','+b
+   if(!seen.has(key))seen.set(key,score(frame,to,px+a,py+b,ps))
+   return seen.get(key)
+  }
+  for(let b=-reach;b<=reach;b++)for(let a=-reach;a<=reach;a++){const v=value(a,b);if(v>best.v)best={v,a,b}}
+  const {a,b,v}=best
+  return {v,x:px+a+top(value(a-1,b),v,value(a+1,b)),y:py+b+top(value(a,b-1),v,value(a,b+1))}
+ }
+ return frame=>{
+  const little=frame.small(),wide=missing?1:0
+  const guessX=x+vx,guessY=y+vy
+  // The wide search looks a sixth of the picture around the expected place, and everywhere once the part is lost.
+  const rx=wide?little.w:Math.ceil(Math.max(little.w/6,w/8)),ry=wide?little.h:Math.ceil(Math.max(little.w/6,h/8))
+  const spots=[{x:guessX,y:guessY,v:0}]
+  if(near)for(let j=Math.max(0,Math.round(guessY/4)-ry),J=Math.min(little.h,Math.round(guessY/4)+ry);j<=J;j++)
+   for(let i=Math.max(0,Math.round(guessX/4)-rx),I=Math.min(little.w,Math.round(guessX/4)+rx);i<=I;i++){
+    const q=patch(little,i,j,w*s/4,h*s/4,cn,cm,coarse)
+    if(!q)continue
+    // Of two equal places the nearer one is right.
+    const v=dot(q,near)-.15*Math.hypot(i*4-guessX,j*4-guessY)/frame.w
+    const same=spots.findIndex((o,k)=>k&&Math.abs(o.x-i*4)<9&&Math.abs(o.y-j*4)<9)
+    if(same>0){if(v>spots[same].v)spots[same]={x:i*4,y:j*4,v}}
+    else if(spots.length<6)spots.push({x:i*4,y:j*4,v})
+    else{const low=spots.reduce((l,o,k)=>k&&o.v<spots[l].v?k:l,1);if(v>spots[low].v)spots[low]={x:i*4,y:j*4,v}}
+   }
+  let found={v:-2}
+  for(const o of spots){
+   const r=refine(frame,model,o.x,o.y,s,3)
+   r.v-=.15*Math.hypot(r.x-guessX,r.y-guessY)/frame.w
+   if(r.v>found.v)found=r
+  }
+  let v=score(frame,model,found.x,found.y,s)
+  // Something alike far away is only believed when it looks nearly the same.
+  const far=Math.hypot((found.x-guessX)/w,(found.y-guessY)/h)>s
+  if(v<(far?.85:missing?.75:.6)){missing++;vx=vy=0;return null}
+  // The part as it was chosen has the last word while it is recognised, so that small errors do not add up.
+  const anchor=refine(frame,original,found.x,found.y,s,2),sure=anchor.v>.6
+  if(sure)found=anchor
+  // Size, from slightly smaller and larger boxes.
+  const step=.04,[less,same,more]=[1-step,1,1+step].map(q=>score(frame,sure?original:model,found.x,found.y,s*q))
+  s=clamp(s*(1+step*(same>=less&&same>=more?top(less,same,more):more>less?1:-1)),.2,5)
+  if(!missing){vx=.6*(found.x-x);vy=.6*(found.y-y)}
+  missing=0;x=found.x;y=found.y
+  v=score(frame,model,x,y,s)
+  if(v>.7&&x>w*s*.3&&y>h*s*.3&&x<frame.w-w*s*.3&&y<frame.h-h*s*.3){
+   const now=patch(frame,x,y,w*s,h*s,n,m)
+   if(now){
+    for(let k=0;k<model.length;k++)model[k]=model[k]*.92+now[k]*.08
+    const f=1/Math.sqrt(dot(model,model));for(let k=0;k<model.length;k++)model[k]*=f
+   }
+   const wideNow=patch(little,x/4,y/4,w*s/4,h*s/4,cn,cm)
+   if(wideNow)near=near?near.map((q,k)=>q*.92+wideNow[k]*.08):wideNow
+  }
+  return {x,y,s,v}
+ }
+}
+// Rows [frame, x, y, size] in order. Following stops after a second without the part; a shorter gap is bridged.
+async function follow(read,count,start,box,job={},report=()=>{}){
+ const first=read(start),rows=[[start,box.x,box.y,1]]
+ let done=0
+ for(const way of [1,-1]){
+  const next=tracker(first,box)
+  let missing=0
+  for(let i=start+way;i>=0&&i<count;i+=way){
+   if(job.cancel)throw Error('Đã hủy')
+   const r=next(read(i))
+   if(r){rows.push([i,r.x,r.y,r.s]);missing=0}
+   else if(++missing>FPS)break
+   if(++done%10===0){report(done);await yieldNow()}
+  }
+ }
+ return rows.sort((a,b)=>a[0]-b[0])
+}
+// box has its middle and size as parts of the frame. at is the timeline time where it was drawn, from and to the time
+// of the layer.
+async function track({clips,opt,box,at,from,to},dir,job,{render,ff,home}){
+ for(const n of [box?.x,box?.y,box?.w,box?.h,at,from,to])if(!Number.isFinite(n))throw Error('Vùng chọn không hợp lệ.')
+ if(to-from>LONGEST)throw Error('Bám được tối đa '+LONGEST/60+' phút. Hãy rút ngắn hoặc tách lớp.')
+ if(!(to-from>.1)||at<from-.01||at>to+.01)throw Error('Đặt đầu phát trong thời gian của lớp.')
+ job.status='Bám vật thể · Chuẩn bị khung hình'
+ const part=parts(clips,opt,from,to)
+ const {music,loudness,captions,titles,layers,...rest}=opt
+ await render(part.clips,{...rest,plain:true,music:'',fade:false,preview:true,draft:true,multitrack:true,previewIndex:part.index},dir,job)
+ // The draft has a fixed place; it is taken away before the page can show it as the user's own.
+ fs.renameSync(p.join(home,'Preview.mp4'),p.join(dir,'seen.mp4'))
+ const [a,b]=Track.size(opt.ratio,480),k=SIDE/Math.max(a,b),w=4*Math.round(a*k/4),h=4*Math.round(b*k/4)
+ const skip=Math.max(0,Math.round((from-part.at)*FPS)),length=Math.round((to-from)*FPS)
+ await ff(['-i','seen.mp4','-an','-vf','fps='+FPS+':start_time=0,trim=start_frame='+skip+':end_frame='+(skip+length)+',scale='+w+':'+h+':flags=area,format=gray','-fps_mode','passthrough','-f','rawvideo','seen.raw'],dir,job)
+ const size=w*h,total=Math.floor(fs.statSync(p.join(dir,'seen.raw')).size/size)
+ if(!total)throw Error('Lớp nằm ngoài video gốc.')
+ const start=clamp(Math.round((at-from)*FPS),0,total-1),file=fs.openSync(p.join(dir,'seen.raw'))
+ try{
+  const read=i=>{const data=new Uint8Array(size);fs.readSync(file,data,0,size,i*size);return new Frame(data,w,h)}
+  const area={x:clamp(box.x,0,1)*w,y:clamp(box.y,0,1)*h,w:clamp(box.w,.02,1)*w,h:clamp(box.h,.02,1)*h}
+  const rows=await follow(read,total,start,area,job,frame=>{
+   job.status='Bám vật thể · Khung hình '+frame+' / '+total
+  })
+  return {
+   samples:rows.map(([i,x,y,s])=>[+(i/FPS).toFixed(4),+(x/w).toFixed(5),+(y/h).toFixed(5),+s.toFixed(4)]),
+   start:+(start/FPS).toFixed(4),length:total/FPS
+  }
+ }finally{fs.closeSync(file)}
+}
+module.exports={track,follow,parts,Frame}

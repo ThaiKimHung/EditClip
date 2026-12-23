@@ -327,6 +327,7 @@
      }
     }
     updateTime(ctx.get().time)
+    if(!adjust)panels.follow?.(ui,l)
     section('Hiệu ứng vào và ra')
     const shown=motion.shownAnims(l),motionGrid=el(body,'div','','li-grid')
     // Writing one side also writes the other, so an old `transition` is carried over.

@@ -267,10 +267,72 @@
     for(const row of rows)if(uids.includes(row.uid))shift(row,byX,byY,time)
    },'nudge:'+uids)
   }
+  // Lets the user draw a box around something in the main video. Resolves to its middle and size as parts of the
+  // frame, or to null. Layers are hidden meanwhile, so that they cannot cover it.
+  function pick(start){
+   return new Promise(resolve=>{
+    const box={x:clamp(start.x,.1,.9),y:clamp(start.y,.1,.9),w:.16,h:.16*frame.clientWidth/frame.clientHeight}
+    box.h=Math.min(.5,box.h)
+    const cover=make(layer,'div','st-pick'),target=make(cover,'div','st-target','Khung chọn vật thể. Phím mũi tên để dời, Shift và mũi tên để đổi cỡ, Enter để bám, Esc để hủy.')
+    target.tabIndex=0;target.setAttribute('role','group')
+    const bar=make(layer,'div','st-pick-bar')
+    make(bar,'span','').textContent='Kéo khung bao quanh vật thể, chọn chỗ có nhiều chi tiết'
+    const go=make(bar,'button','primary'),no=make(bar,'button','')
+    go.type=no.type='button';go.textContent='Bám theo';no.textContent='Hủy'
+    const show=()=>{
+     const f=area()
+     box.w=clamp(box.w,.03,1);box.h=clamp(box.h,.03,1)
+     box.x=clamp(box.x,box.w/2,1-box.w/2);box.y=clamp(box.y,box.h/2,1-box.h/2)
+     rect(cover,f.x,f.y,f.w,f.h);rect(target,(box.x-box.w/2)*f.w,(box.y-box.h/2)*f.h,box.w*f.w,box.h*f.h)
+    }
+    const watch=new ResizeObserver(show)
+    watch.observe(frame)
+    view.classList.add('st-picking')
+    const end=value=>{
+     watch.disconnect();cover.remove();bar.remove();view.classList.remove('st-picking')
+     view.focus({preventScroll:true});resolve(value)
+    }
+    go.onclick=()=>end({...box});no.onclick=()=>end(null)
+    bar.onpointerdown=e=>e.stopPropagation()
+    let from=null
+    const at=e=>{const r=cover.getBoundingClientRect();return {x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)}}
+    cover.onpointerdown=e=>{
+     e.stopPropagation()
+     if(e.button!==0)return
+     e.preventDefault();target.focus({preventScroll:true})
+     from={...at(e),box:{...box},move:e.target===target};cover.setPointerCapture(e.pointerId)
+    }
+    // Inside the box it is moved, elsewhere a new one is drawn.
+    cover.onpointermove=e=>{
+     if(!from)return
+     const p=at(e),dx=p.x-from.x,dy=p.y-from.y
+     if(from.move){box.x=from.box.x+dx;box.y=from.box.y+dy}
+     else if(Math.hypot(dx*cover.clientWidth,dy*cover.clientHeight)>4)Object.assign(box,{x:from.x+dx/2,y:from.y+dy/2,w:Math.abs(dx),h:Math.abs(dy)})
+     show()
+    }
+    cover.onpointerup=cover.onpointercancel=()=>from=null
+    cover.ondblclick=e=>e.stopPropagation()
+    const keys=e=>{
+     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end(null);return}
+     // The buttons keep their own keys, and no shortcut may change the project meanwhile.
+     e.stopPropagation()
+     if(e.target!==target)return
+     const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+     if(e.key==='Enter'){e.preventDefault();end({...box})}
+     else if(way){
+      e.preventDefault()
+      if(e.shiftKey){box.w+=way[0]*.02;box.h-=way[1]*.02}else{box.x+=way[0]*.01;box.y+=way[1]*.01}
+      show()
+     }
+    }
+    cover.onkeydown=bar.onkeydown=keys
+    show();target.focus({preventScroll:true})
+   })
+  }
   new ResizeObserver(tick).observe(frame)
   new ResizeObserver(tick).observe(view)
   return {
-   tick,nudge,
+   tick,nudge,pick,
    guide(name){safe=Object.hasOwn(zones,name)?name:'';tick()},
    thirds(on){grid=on;tick()}
   }

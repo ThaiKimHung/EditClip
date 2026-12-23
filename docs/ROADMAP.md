@@ -176,10 +176,7 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Đường cong tốc độ cho đoạn video gốc.
 - [ ] Nhóm lớp và lớp điều chỉnh màu cho mọi lớp bên dưới.
 - [ ] Lịch sử phiên bản dự án, khôi phục thành bản sao.
-
-**Dự kiến tiếp theo**
-
-- [ ] Chữ hoặc nhãn dán bám theo vật thể.
+- [ ] Chữ, hình hoặc video phủ bám theo một vật thể trong video gốc.
 
 Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).
 

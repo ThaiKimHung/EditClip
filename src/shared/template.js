@@ -93,6 +93,12 @@ function settings(raw,known,{Track,CaptionStyle}){
  if([-14,-16,-23].includes(+o.loudness))out.loudness=+o.loudness
  return out
 }
+// A layer that follows an object rests where it is in the middle of its path.
+function parked(l){
+ if(l.follow!==true||!Array.isArray(l.keys)||!l.keys.length)return l
+ const {follow,...rest}=l,{t,ease,...place}=l.keys[l.keys.length>>1]
+ return {...rest,...place,keys:[]}
+}
 // A safe copy of a template; a stored file is not trusted.
 function clean(raw){
  const use=uses(),budget={left:200000}
@@ -106,13 +112,14 @@ function clean(raw){
 }
 // text keeps the titles of the clips and the words of the text layers; spoken keeps subtitle layers
 // and recorded voice-overs, which are the audio layers that lower the music. The captions
-// of the clips, their transcripts and cuts always stay behind: they belong to the footage.
+// of the clips, their transcripts and cuts always stay behind: they belong to the footage. So does the path of a
+// layer that follows something in it.
 function fromProject(data,{text=true,spoken=false}={}){
  const {Auto}=uses()
  if(!data.clips?.length)throw Error('Thêm video vào timeline trước khi lưu làm mẫu.')
  if(data.clips.length>SLOTS)throw Error('Mẫu chứa tối đa '+SLOTS+' đoạn.')
  const slots=data.clips.map((c,i)=>({...c,length:Auto.plan(c,c.auto||data.opt,i).length,title:text?c.title:'',effects:c.auto}))
- const layers=(data.layers||[]).filter(l=>spoken||l.kind!=='subtitle'&&!(l.kind==='audio'&&l.lowersMusic===true)).map(l=>l.kind==='text'&&!text?{...l,text:PLACEHOLDER}:l)
+ const layers=(data.layers||[]).filter(l=>spoken||l.kind!=='subtitle'&&!(l.kind==='audio'&&l.lowersMusic===true)).map(l=>l.kind==='text'&&!text?{...l,text:PLACEHOLDER}:l).map(parked)
  const used=new Set([data.opt?.music,...layers.flatMap(l=>[l.id,l.lut])])
  return clean({v:1,slots,layers,assets:(data.assets||[]).filter(m=>used.has(m.id)),opt:data.opt,output:data.output,
   markers:(data.markers||[]).map(m=>text?m:{...m,label:''})})

@@ -63,6 +63,8 @@
   if(selected&&!selection.has(selected))selection=new Set(Edits.members(layers(),selected))
  }
  const focusSteady=()=>$('mlInspector').querySelector('[data-key="steady"]')?.focus({preventScroll:true})
+ const focusFollow=()=>$('mlInspector').querySelector('[data-key="follow"]')?.focus({preventScroll:true})
+ let picking=false
  const ctx={
   get:()=>({layers:drafts?layers().map(l=>drafts.get(l.uid)||l):layers(),assets:d.assets,selected,selection,time,duration,clips,markers:d.markers,fps:d.output?.fps||30,ripple}),
   change,select,selectMany,seek,
@@ -77,6 +79,42 @@
     change(()=>{if(!asset(m.id))d.assets.push(m);l.id=m.id})
    }catch(e){message(Track.friendly(e))}
    finally{lockLayer(false);window.resourceProgress?.();focusSteady()}
+  },
+  // Lets a layer move with something in the main video, chosen on the picture at the playhead.
+  async follow(uid,size){
+   let l=layers().find(x=>x.uid===uid)
+   if(busy||picking||!l||l.locked)return
+   play(false)
+   if(time<l.at||time>=l.at+l.duration)seek(l.at)
+   const at=time,pose=Motion.pose(l,at-l.at)
+   // Everything but the picture waits, so that the layer and the playhead stay as they are.
+   const rest=win.querySelectorAll('.ml-left,#mlInspector,#mlTimeline,.ml-controls,.ml-top>*:not(#mlStatus)')
+   picking=true;for(const el of rest)el.inert=true
+   message('Kéo khung bao quanh vật thể trong video gốc rồi bấm Bám theo.')
+   const box=await stage.pick(pose)
+   picking=false;for(const el of rest)el.inert=false
+   if(!box){message('Đã hủy bám.');return focusFollow()}
+   lockLayer(true,true)
+   try{
+    if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
+    await api('run',{mode:'follow',clips:d.clips,opt:d.opt,box,at,from:l.at,to:Math.min(duration,l.at+l.duration)})
+    let r
+    while((r=await api('status')).busy&&!r.error){
+     window.resourceProgress?.(r);message(r.status||'Đang xử lý…')
+     await new Promise(ok=>setTimeout(ok,350))
+    }
+    if(r.error)throw Error(r.error)
+    const {samples,start,length}=r.result,keys=Follow.keys(l,samples,start,size)
+    if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
+    const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
+    note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
+    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:true})})
+   }catch(e){message(Track.friendly(e))}
+   finally{lockLayer(false);window.resourceProgress?.();focusFollow()}
+  },
+  unfollow(uid){
+   change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Follow.stop(row,time-row.at)})
+   focusFollow()
   },
   unstabilize(uid){
    const from=steadyFrom(layers().find(x=>x.uid===uid)?.id)
@@ -538,7 +576,7 @@
  document.addEventListener('keydown',e=>{
   // A second Escape would close the window although its cancel event is stopped.
   if(win.open&&busy&&e.key==='Escape')e.preventDefault()
-  if(!win.open||busy||e.defaultPrevented||e.isComposing)return
+  if(!win.open||busy||picking||e.defaultPrevented||e.isComposing)return
   if([...document.querySelectorAll('dialog[open]')].some(x=>x!==win)||win.querySelector(':popover-open'))return
   const t=e.target
   if(t.closest('textarea,select,[contenteditable],input:not([type=range]):not([type=checkbox]):not([type=color])'))return

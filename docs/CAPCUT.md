@@ -6,7 +6,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 
 | Nhóm | LumaCut |
 |---|---|
-| Timeline | Nhiều lớp, nhóm lớp, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
+| Timeline | Nhiều lớp, nhóm lớp, bám theo vật thể, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
 | Hình | Tốc độ, đường cong tốc độ, đảo ngược, giữ khung hình, xoay, cắt, lật, keyframe có nhịp chuyển động, chống rung, chuyển động chậm mượt |
 | Màu và ghép | Chỉnh màu, lớp điều chỉnh, LUT, mặt nạ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
 | Chữ | Mẫu, hiệu ứng từng chữ, kiểu tự lưu, phụ đề karaoke, nhập và xuất SRT hoặc VTT |
@@ -28,7 +28,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 
 | Chức năng | Hướng xử lý |
 |---|---|
-| Chữ hoặc nhãn dán bám theo vật thể | Dự kiến làm tiếp |
+| Bám theo vật thể | Bám vị trí và cỡ trong video gốc, chưa xoay theo vật, tối đa 2 phút |
 | Ảnh động | WebP động chưa dùng được, cần đổi sang MP4 |
 | Kho mẫu của cộng đồng | Chỉ có mẫu bạn tự lưu trên máy |
 | Kho nhạc, nhãn dán, hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |

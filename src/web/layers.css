@@ -31,6 +31,12 @@
 .st-third-y{left:0;right:0;border-top:1px solid #fff7}
 .st-note{position:absolute;left:50%;top:44%;transform:translateX(-50%);white-space:nowrap;background:#000b;color:#ffd7de;border-radius:4px;padding:1px 6px;font-size:11px}
 .st-snap{background:#ffd166}
+.st-pick{position:absolute;overflow:hidden;cursor:crosshair}
+.st-target{position:absolute;border:2px solid var(--mint);box-shadow:0 0 0 9999px #0007;cursor:move}
+.st-target:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.st-pick-bar{position:absolute;left:50%;bottom:8px;transform:translateX(-50%);display:flex;gap:8px;align-items:center;max-width:calc(100% - 16px);padding:6px 10px;background:#0b0f16ee;border:1px solid var(--line);border-radius:8px;font-size:12px}
+.st-pick-bar button{white-space:nowrap;flex:none}
+.st-picking #mlOverlay,.st-picking #mlTitle,.st-picking #mlCaption,.st-picking .st-boxes{visibility:hidden}
 .st-box{position:absolute;border:1px solid var(--mint);box-shadow:0 0 0 1px #0008;pointer-events:none}
 .st-box.st-locked{border-style:dashed;border-color:#ffb25c}
 .st-box button.st-handle{position:absolute;width:12px;height:12px;min-width:0;padding:0;border-radius:50%;background:#fff;border:2px solid #178a70;pointer-events:auto}

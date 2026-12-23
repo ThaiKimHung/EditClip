@@ -121,7 +121,7 @@ async function render(clips,opt,dir,j,reserve){
  for(const [i,c] of clips.entries()){
  let file=media(c.id),m=await probe(file),start=clamp(c.start,0,m.len),end=clamp(c.end,0,m.len),d=end-start
  if(!m.video||d<.04)throw Error('Đoạn video không hợp lệ')
- const prepared=effects.prepare({...c,start,end},opt,opt.preview?Math.max(0,Number(opt.previewIndex)||0):opt.viral?Number(j.batch.split('/')[0])-1:i)
+ const prepared=effects.prepare({...c,start,end},opt,opt.preview?Math.max(0,Number(opt.previewIndex)||0)+i:opt.viral?Number(j.batch.split('/')[0])-1:i)
  const plan=prepared.plan
  if(plan.length<.04)throw Error('Đoạn quá ngắn sau khi cắt')
  c.edits={length:plan.length,removed:plan.gaps.map(g=>[start+g.a/30,start+g.b/30]),rolls:plan.rolls,zoom:plan.zoom,zoomAt:plan.zoomAt,sounds:plan.sounds}
@@ -149,7 +149,7 @@ async function render(clips,opt,dir,j,reserve){
  const {c,file,m,start,end,d,prepared,plan,seconds,out}=items[i],into=items[i-1]?.out,speed=plan.speed,retimed=!!plan.ramp||speed!==1
  j.status='Dựng đoạn '+(i+1)+' / '+clips.length
  const fonts=[]
- fs.writeFileSync(p.join(dir,'sub.ass'),captions(prepared.captionClip,w,h,opt,fonts))
+ fs.writeFileSync(p.join(dir,'sub.ass'),captions(opt.plain?{...prepared.captionClip,title:'',lines:[]}:prepared.captionClip,w,h,opt,fonts))
  let follow='',track,faces
  if(Track.follows(c,opt)&&m.w/m.h>9/16){
  faces=require('./face.cjs')
@@ -210,6 +210,7 @@ async function task(req,j){
  if(mode==='studio')return await require('./dubbing.cjs').processStudio(req,dir,j,{speech,probe,media,ff,out})
  if(mode==='stabilize')return await require('./stabilize.cjs').stabilize(req,dir,j,{probe,media,run,ff})
  if(!clips.length)throw Error('Timeline trống')
+ if(mode==='follow')return await require('./follow.cjs').track(req,dir,j,{render,ff,home})
  if(mode==='viral'){
  const result=await require('./rank.cjs').analyze(clips,opt,dir,j,{speech,probe,media,ff})
  await require('./highlights.cjs').enrich(result.items,opt,dir,j,{probe,media,ff,run})
