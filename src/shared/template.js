@@ -4,7 +4,7 @@
 ;(()=>{
 const node=typeof module!=='undefined'
 // The other modules are only needed on the server, so they are looked up when used.
-const uses=()=>({Auto:require('./auto.js'),Track:require('./track.js'),CaptionStyle:require('./captionstyle.js'),Edits:require('./edits.js'),Words:require('./words.js'),Ramp:require('./ramp.js')})
+const uses=()=>({Auto:require('./auto.js'),Track:require('./track.js'),CaptionStyle:require('./captionstyle.js'),Edits:require('./edits.js'),Words:require('./words.js'),Ramp:require('./ramp.js'),Follow:require('./follow.js')})
 const MEDIA=/^[a-f0-9-]{36}\.(mp4|mov|webm|mkv|mp3|wav|m4a|ogg|png|jpg|jpeg|webp|cube)$/i
 const SLOTS=200,LAYERS=500,ASSETS=300,VIDEOS=200,LONGEST=36000
 const PLACEHOLDER='Nhập chữ'
@@ -95,9 +95,10 @@ function settings(raw,known,{Track,CaptionStyle}){
 }
 // A layer that follows an object rests where it is in the middle of its path.
 function parked(l){
- if(l.follow!==true||!Array.isArray(l.keys)||!l.keys.length)return l
- const {follow,...rest}=l,{t,ease,...place}=l.keys[l.keys.length>>1]
- return {...rest,...place,keys:[]}
+ if(!l.follow||!Array.isArray(l.keys)||!l.keys.length)return l
+ const rest={...l}
+ uses().Follow.stop(rest)
+ return rest
 }
 // A safe copy of a template; a stored file is not trusted.
 function clean(raw){

@@ -55,8 +55,8 @@ const server=http.createServer(async(req,res)=>{
  }
  if(path==='state')return json(projects.open(pid).data)
  if(path==='status'){
- const {busy,status,batch,mode,result,error}=recent.get(pid)||{}
- return json({busy,status,batch,mode,result,error})
+ const {id,busy,status,batch,mode,result,error}=recent.get(pid)||{}
+ return json({id,busy,status,batch,mode,result,error})
  }
  if(path==='ping')return json({service:'LumaWeb',version:'0.9-preview'})
  if(path.startsWith('cover/')){
@@ -152,7 +152,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='run'){
  if(job.busy||projects.busy())throw Error('Đang xử lý. Hãy tạm dừng hàng đợi và chờ video hiện tại hoàn tất.')
  let spec=JSON.parse(body)
- job={pid,busy:true,mode:spec.mode,status:'Chuẩn bị…'}
+ job={id:uid(),pid,busy:true,mode:spec.mode,status:'Chuẩn bị…'}
  recent.set(pid,job)
  const started=Date.now(),current=job
  const work=spec.mode==='cutout'?cutout(spec,job):task(spec,job)
@@ -166,7 +166,7 @@ const server=http.createServer(async(req,res)=>{
  log({runId:uid(),jobId:uid(),pid,state:done?'done':current.cancel?'cancelled':'error',created:started,started,ended:Date.now(),name:'Xuất thủ công',names,archive:done?.archive,gpu:current.gpu,error:current.error})
  }
  job.busy=false;last=Date.now();projects.pump()})
- return json(true)
+ return json({id:current.id})
  }
  res.writeHead(404).end()
  }catch(e){

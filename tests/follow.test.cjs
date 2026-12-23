@@ -7,6 +7,7 @@ const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'l
 const {media,ff,task,out}=require('../src/server/engine.cjs')
 const {follow,parts,Frame}=require('../src/server/follow.cjs')
 const Follow=require('../src/shared/follow.js'),Motion=require('../src/shared/motion.js'),Auto=require('../src/shared/auto.js')
+const Edits=require('../src/shared/edits.js'),{retime}=require('../src/shared/inspector.js')
 test.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
 const W=384,H=216
 let seed=7
@@ -66,6 +67,19 @@ test('a short gap is bridged and following ends when the object is gone or the s
  // Along a straight edge nothing tells one place from the next.
  const pole=new Frame(Uint8Array.from({length:W*H},(_,k)=>Math.abs(k%W-100)<8?220:40),W,H)
  await assert.rejects(follow(()=>pole,10,0,{x:100,y:100,w:40,h:40}),/chỉ có cạnh thẳng/)
+ // What is behind the object is not taken for it, even when the search finds something a little alike.
+ let late=0
+ for(let q=0;q<8;q++){
+  seed=1000*q+101
+  const wall=texture(W,H,10),own=texture(60,60,7),x=100+q*24,y=70+q*9
+  const read=i=>{
+   const data=new Uint8Array(W*H)
+   for(let b=0,k=0;b<H;b++)for(let a=0;a<W;a++,k++)data[k]=Math.max(0,Math.min(255,(i<20&&(a-x)**2+(b-y)**2<484?own(a-x+30,b-y+30):wall(a,b))+(random()-.5)*10))
+   return new Frame(data,W,H)
+  }
+  late+=(await follow(read,60,0,{x,y,w:40,h:40})).filter(row=>row[0]>=20).length
+ }
+ assert.equal(late,0)
  const job={cancel:true}
  await assert.rejects(follow(scene(move),10,0,{x:80,y:100,w:40,h:40},job),/Đã hủy/)
 })
@@ -99,6 +113,62 @@ test('keys keep the distance to the object, stay few and leave turning and opaci
  assert.deepEqual([still.keys.length,'follow' in still,Math.abs(still.x-.5)<.004],[0,false,true])
 })
 
+test('a gap in the path does not pull the layer off the object',()=>{
+ for(const [step,from,to] of [[2/384,30,42],[4/384,30,60]]){
+  const line=Array.from({length:80},(_,i)=>[+(i/30).toFixed(4),.05+step*i,.5,1]),gap=line.filter((_,i)=>i<from||i>=to)
+  // The layer keeps its place at the playhead, also when that is next to the gap.
+  for(const at of [0,from-1,to]){
+   const l=layer({x:line[at][1],y:.5});l.keys=Follow.keys(l,gap,line[at][0])
+   for(const [t,x] of gap)assert.ok(Math.abs(Motion.pose(l,t).x-x)<.003,at+' at '+t+' off by '+(Motion.pose(l,t).x-x))
+  }
+ }
+})
+
+test('eased and held turning, opacity and size go on as they were',()=>{
+ for(const ease of ['','in','out','inout','hold']){
+  const l=layer({keys:[{t:.5,x:.1,y:.1,scale:.05,rotation:0,opacity:0,ease},{t:2.5,x:.3,y:.1,scale:.2,rotation:90,opacity:1}]})
+  const followed={...l,keys:Follow.keys(l,samples,2),follow:true},stopped=structuredClone(followed);Follow.stop(stopped,1)
+  const grown={...l,keys:Follow.keys(l,samples,0,true),follow:'size'}
+  for(let t=.01;t<4;t+=.05){
+   const was=Motion.pose(l,t),now=Motion.pose(followed,t),after=Motion.pose(stopped,t)
+   for(const p of [now,after])assert.ok(Math.abs(p.opacity-was.opacity)<.008&&Math.abs(p.rotation-was.rotation)<.7&&Math.abs(p.scale-was.scale)<.002,[ease,t,p.opacity,was.opacity].join(' '))
+   const k=samples[Math.min(119,Math.round(t*30))][3]
+   assert.ok(Math.abs(Motion.pose(grown,t).scale-was.scale*k)<.004,'size at '+t)
+   assert.ok(Math.abs(after.x-Motion.pose(followed,1).x)<1e-5)
+  }
+ }
+})
+
+test('following again starts afresh: no size left from before, no pile of keys',()=>{
+ const l=layer(),base=Motion.pose(l,0).scale
+ l.keys=Follow.keys(l,samples,0,true);l.follow='size'
+ assert.ok(Motion.pose(l,3.9).scale>base*1.4)
+ const again={...l,keys:Follow.keys(l,samples,0,false),follow:true}
+ for(const k of again.keys)assert.ok(Math.abs(k.scale-base)<.002)
+ // The size seen at the playhead stays when following stops.
+ const seen=Motion.pose(l,3).scale;Follow.stop(l,3)
+ assert.deepEqual([l.keys.length,Math.abs(l.scale-seen)<1e-6],[0,true])
+ const busy=layer({duration:120,follow:true})
+ for(let i=0;i<4;i++){
+  busy.keys=Follow.keys(busy,Array.from({length:3600},(_,i)=>[i/30,random(),random(),1]),60)
+  assert.ok(busy.keys.length<=Follow.MOST,'keys '+busy.keys.length)
+ }
+})
+
+test('the mark of a followed layer ends with its path, and its speed leaves the path alone',()=>{
+ const followed=layer({kind:'video',id:'v',offset:0,speed:1,at:0,follow:true});followed.keys=Follow.keys(followed,samples,0)
+ assert.equal(Edits.tidy([followed])[0].follow,true)
+ assert.equal('follow' in Edits.tidy([{...followed,keys:[]}])[0],false)
+ let n=0
+ const frozen=Edits.freeze([followed],'a',2,'still.png',60,()=>'n'+n++),image=frozen.layers.find(x=>x.kind==='image')
+ assert.deepEqual([image.keys,'follow' in image],[[],false])
+ for(const speed of [2,.5]){
+  const l=structuredClone(followed);retime(l,speed,60)
+  assert.equal(l.duration,4/speed)
+  for(let t=0;t<=Math.min(4,l.duration);t+=.1)assert.ok(Math.abs(Motion.pose(l,t).x-Motion.pose(followed,t).x)<1e-6,speed+' at '+t)
+ }
+})
+
 test('only the clips and seconds that are needed are drawn, and their place on the timeline is right',()=>{
  const opt={ratio:'16:9'},c=(start,end,more)=>({id:'x',start,end,...more})
  const long=parts([c(0,10),c(100,3700,{speed:2}),c(0,5)],opt,1000,1004)
@@ -114,6 +184,26 @@ test('only the clips and seconds that are needed are drawn, and their place on t
  assert.equal(two.clips.length,2)
  assert.ok(Math.abs(two.at+Auto.plan(two.clips[0],opt,0).length-10)<.05)
  assert.throws(()=>parts([c(0,5)],opt,9,10),/ngoài video/)
+ // Wherever a layer starts or ends around a transition, clips stay usable, in a row, and as long as it needs them.
+ for(const seconds of [.3,1,2])for(const speed of [.5,.85,1,2])for(const middle of [0,.2,.7])for(let off=-.5;off<2.6;off+=.1){
+  const trans={type:'fade',duration:seconds},rows=[c(0,20,{trans,speed}),...middle?[c(3,3+middle,{trans})]:[],c(0,20,{speed})]
+  const plans=rows.map((x,i)=>Auto.plan(x,opt,i).length),label=[seconds,speed,middle,off.toFixed(1)].join(' ')
+  for(const [from,to] of [[plans[0]+off,plans[0]+off+1],[plans[0]-2,plans[0]+Math.max(.1,off)]]){
+   const got=parts(rows,opt,from,to),lengths=got.clips.map((x,i)=>Auto.plan(x,opt,i).length)
+   let start=got.at
+   got.clips.forEach((x,i)=>{
+    const k=got.index+i,whole=plans.slice(0,k).reduce((a,b)=>a+b,0)
+    assert.ok(x.end>x.start+.04,label)
+    // Nothing moves on the timeline, and every transition that is drawn keeps its length.
+    assert.ok(Math.abs(start+(i||x.start===rows[k].start?0:-(x.start-rows[k].start)/(x.speed||1))-whole)<1e-6,label)
+    if(i)assert.ok(Math.abs(Math.min(seconds,lengths[i-1],lengths[i])-Math.min(seconds,plans[k-1],plans[k]))<1e-6,label)
+    start+=lengths[i]
+   })
+   assert.ok(got.at<=from&&start>=Math.min(to,plans.reduce((a,b)=>a+b))-1e-6,label)
+   const before=got.index-1
+   if(before>=0)assert.ok(plans.slice(0,got.index).reduce((a,b)=>a+b)+Math.min(seconds,plans[before],plans[before+1])<=from,label)
+  }
+ }
 })
 
 test('a job follows real video through cuts and speed, and leaves nothing behind',async()=>{
@@ -138,6 +228,34 @@ test('a job follows real video through cuts and speed, and leaves nothing behind
  assert.ok(worst<8,'off by '+worst+' pixels of 640')
  assert.deepEqual(fs.readdirSync(home).filter(f=>f.startsWith('tmp-')||f==='Preview.mp4'),[])
  for(const bad of [{box:{x:.5}},{at:9},{to:200}])await assert.rejects(task({mode:'follow',clips,opt:{ratio:'16:9'},box:{...start,w:.1,h:.1},at,from,to,...bad},{}))
+})
+
+test('the path is on the frames an export shows, in one clip and late in a transition',async()=>{
+ const id=randomUUID()+'.mp4',badge=path.join(home,'badge.png'),opt={ratio:'16:9'}
+ // Eight pixels of 640 a frame, low in the picture where captions are. It turns back every two seconds.
+ const X=t=>20+240*Math.abs((t%4)-2)
+ await ff(['-f','lavfi','-i','color=c=0x304050:s=640x360:r=30:d=8,noise=alls=8:allf=t','-i',badge,'-f','lavfi','-i','sine=d=8','-filter_complex',"[0][1]overlay=x='20+240*abs(mod(t,4)-2)':y=250[v]",'-map','[v]','-map','2:a','-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',media(id)])
+ const c=(start,end,more)=>({id,start,end,volume:1,title:'TIÊU ĐỀ RẤT DÀI CHE HÌNH',lines:[{s:start,e:end,t:'một dòng phụ đề dài che lên vật thể ở phía dưới khung hình'}],...more})
+ const run=async(clips,at,from,to,source)=>{
+  const {samples}=await task({mode:'follow',clips,opt,box:{x:(X(source(at))+45)/640,y:295/360,w:.13,h:.23},at,from,to},{})
+  // Mean distance along the movement: a path that is one frame late is eight pixels behind.
+  const off=samples.map(([t,x])=>[Math.sign(X(source(from+t)+.001)-X(source(from+t))),x*640-45-X(source(from+t))]).map(([way,d])=>way*d)
+  return {rows:samples.length,mean:off.reduce((a,b)=>a+b)/off.length}
+ }
+ const one=await run([c(0,8)],1,.5,3.5,t=>t)
+ assert.ok(one.rows>=89&&Math.abs(one.mean)<2,JSON.stringify(one))
+ const late=await run([c(0,2,{trans:{type:'fade',duration:1}}),c(4,8)],4,2.9,5,t=>t+2)
+ assert.ok(late.rows>=60&&Math.abs(late.mean)<2,JSON.stringify(late))
+ // Words are not drawn: without them there is nothing on this wall to follow.
+ const wall=randomUUID()+'.mp4'
+ await ff(['-f','lavfi','-i','color=c=0x304050:s=640x360:r=30:d=3','-c:v','libx264','-pix_fmt','yuv420p',media(wall)])
+ for(const y of [.1,.87])await assert.rejects(task({mode:'follow',clips:[{...c(0,3),id:wall}],opt,box:{x:.5,y,w:.5,h:.2},at:1,from:0,to:3},{}),/quá trơn/)
+ // Cancelled while the pictures are drawn, nothing stays behind.
+ const job={},work=task({mode:'follow',clips:[c(0,8)],opt,box:{x:.5,y:.8,w:.1,h:.2},at:1,from:0,to:7},job)
+ while(!job.child)await new Promise(ok=>setTimeout(ok,5))
+ job.cancel=true;job.child.kill()
+ await assert.rejects(work)
+ assert.deepEqual(fs.readdirSync(home).filter(f=>f.startsWith('tmp-')||f==='Preview.mp4'),[])
 })
 
 test('a layer with as many keys as allowed still exports, in the places the preview shows',async()=>{

@@ -286,14 +286,15 @@
      rect(cover,f.x,f.y,f.w,f.h);rect(target,(box.x-box.w/2)*f.w,(box.y-box.h/2)*f.h,box.w*f.w,box.h*f.h)
     }
     const watch=new ResizeObserver(show)
-    watch.observe(frame)
+    // The frame can move without changing its size.
+    watch.observe(frame);watch.observe(view)
     view.classList.add('st-picking')
     const end=value=>{
+     document.removeEventListener('keydown',keys,true);view.removeEventListener('pointerdown',beside,true);view.removeEventListener('mousedown',beside,true);view.removeEventListener('dblclick',beside,true)
      watch.disconnect();cover.remove();bar.remove();view.classList.remove('st-picking')
      view.focus({preventScroll:true});resolve(value)
     }
     go.onclick=()=>end({...box});no.onclick=()=>end(null)
-    bar.onpointerdown=e=>e.stopPropagation()
     let from=null
     const at=e=>{const r=cover.getBoundingClientRect();return {x:clamp((e.clientX-r.left)/r.width,0,1),y:clamp((e.clientY-r.top)/r.height,0,1)}}
     cover.onpointerdown=e=>{
@@ -311,12 +312,18 @@
      show()
     }
     cover.onpointerup=cover.onpointercancel=()=>from=null
+    bar.onpointerdown=e=>e.stopPropagation()
+    // Around the picture nothing can be touched, and a click there or on the text leaves the focus where it is.
+    const beside=e=>{if(!cover.contains(e.target)&&!e.target.closest('.st-pick-bar button')){e.preventDefault();e.stopPropagation()}}
+    for(const name of ['pointerdown','mousedown','dblclick'])view.addEventListener(name,beside,true)
     cover.ondblclick=e=>e.stopPropagation()
+    // Keys work wherever the focus is.
     const keys=e=>{
+     if(e.isComposing)return
      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();end(null);return}
      // The buttons keep their own keys, and no shortcut may change the project meanwhile.
      e.stopPropagation()
-     if(e.target!==target)return
+     if(e.key==='Tab'||e.target===go||e.target===no)return
      const way={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
      if(e.key==='Enter'){e.preventDefault();end({...box})}
      else if(way){
@@ -325,7 +332,7 @@
       show()
      }
     }
-    cover.onkeydown=bar.onkeydown=keys
+    document.addEventListener('keydown',keys,true)
     show();target.focus({preventScroll:true})
    })
   }

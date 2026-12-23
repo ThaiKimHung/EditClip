@@ -58,7 +58,7 @@ test('recorded voice-overs stay behind unless they are asked for; other sounds a
 
 test('a layer that follows something in the footage rests in one place, other animations stay',()=>{
  const data=project(),before=structuredClone(data.layers[0].keys)
- Object.assign(data.layers[2],{follow:true,keys:[{t:0,x:.1,y:.1,scale:.2},{t:2,x:.4,y:.3,scale:.2},{t:5,x:.9,y:.9,scale:.2}]})
+ Object.assign(data.layers[2],{follow:true,keys:[{t:0,x:.1,y:.1,scale:.2},{t:data.layers[2].duration/2,x:.4,y:.3,scale:.2},{t:data.layers[2].duration,x:.9,y:.9,scale:.2}]})
  const {layers}=Template.fromProject(data),image=layers.find(l=>l.kind==='image')
  assert.deepEqual([image.keys,image.x,image.y,'follow' in image],[[],.4,.3,false])
  assert.equal(layers[0].keys.length,before.length)

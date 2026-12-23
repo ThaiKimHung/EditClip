@@ -65,6 +65,12 @@
  const focusSteady=()=>$('mlInspector').querySelector('[data-key="steady"]')?.focus({preventScroll:true})
  const focusFollow=()=>$('mlInspector').querySelector('[data-key="follow"]')?.focus({preventScroll:true})
  let picking=false
+ // The state of this window's job. Another tab of the project may have started its own as soon as this one ended.
+ async function progress(job){
+  const r=await api('status')
+  if(r.id!==job.id)throw Error('Một tab khác của dự án vừa chạy việc mới nên không nhận được kết quả. Hãy thử lại.')
+  return r
+ }
  const ctx={
   get:()=>({layers:drafts?layers().map(l=>drafts.get(l.uid)||l):layers(),assets:d.assets,selected,selection,time,duration,clips,markers:d.markers,fps:d.output?.fps||30,ripple}),
   change,select,selectMany,seek,
@@ -91,24 +97,30 @@
    const rest=win.querySelectorAll('.ml-left,#mlInspector,#mlTimeline,.ml-controls,.ml-top>*:not(#mlStatus)')
    picking=true;for(const el of rest)el.inert=true
    message('Kéo khung bao quanh vật thể trong video gốc rồi bấm Bám theo.')
-   const box=await stage.pick(pose)
+   const box=await stage.pick(pose),moved='Lớp đã thay đổi trong lúc chọn vật thể. Hãy thử lại.'
    picking=false;for(const el of rest)el.inert=false
    if(!box){message('Đã hủy bám.');return focusFollow()}
+   const {at:from,duration:long}=l,same=()=>{
+    l=layers().find(x=>x.uid===uid)
+    if(!l||l.locked||l.at!==from||l.duration!==long)throw Error(moved)
+   }
    lockLayer(true,true)
    try{
     if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
-    await api('run',{mode:'follow',clips:d.clips,opt:d.opt,box,at,from:l.at,to:Math.min(duration,l.at+l.duration)})
+    same()
+    const job=await api('run',{mode:'follow',clips:d.clips,opt:d.opt,box,at,from,to:Math.min(duration,from+long)})
     let r
-    while((r=await api('status')).busy&&!r.error){
+    while((r=await progress(job)).busy&&!r.error){
      window.resourceProgress?.(r);message(r.status||'Đang xử lý…')
      await new Promise(ok=>setTimeout(ok,350))
     }
     if(r.error)throw Error(r.error)
+    same()
     const {samples,start,length}=r.result,keys=Follow.keys(l,samples,start,size)
     if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
     const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
-    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:true})})
+    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:size?'size':true})})
    }catch(e){message(Track.friendly(e))}
    finally{lockLayer(false);window.resourceProgress?.();focusFollow()}
   },
@@ -254,7 +266,7 @@
   setup();message('Chọn tư liệu để thêm lớp tại đầu phát.')
  })
  on('mlClose',()=>win.close())
- win.oncancel=e=>{if(busy)e.preventDefault()}
+ win.oncancel=e=>{if(busy||picking)e.preventDefault()}
  win.onclose=()=>{play(false);draw();status(layers().length?'Có '+layers().length+' lớp phủ. Chọn Dựng nhiều lớp để xem.':'Sẵn sàng')}
  on('mlPlay',()=>play(!running))
  $('mlSeek').oninput=e=>seek(+e.target.value)
@@ -643,7 +655,7 @@
  }
  const formats='.mp4,.webm,.mov,.mkv,.png,.jpg,.jpeg,.webp,.wav,.mp3,.ogg,.m4a'
  async function importFiles(files){
-  if(busy||!files.length)return
+  if(busy||picking||!files.length)return
   play(false);lockLayer(true)
   try{
    for(const f of files){
@@ -672,9 +684,9 @@
    if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
    // Batch export renders each clip alone. A draft preview stays small whatever the export size is.
    const opt={...d.opt,...Track.output(d.output),...(mode==='batch'?{}:{layers:layers(),multitrack:true}),draft:mode==='preview'}
-   await api('run',mode==='cutout'?{mode,id:l.id,offset:l.offset,length:l.duration*l.speed}:{mode,clips:d.clips,opt})
+   const job=await api('run',mode==='cutout'?{mode,id:l.id,offset:l.offset,length:l.duration*l.speed}:{mode,clips:d.clips,opt})
    while(true){
-    const r=await api('status')
+    const r=await progress(job)
     window.resourceProgress?.(r)
     if(r.error)throw Error(r.error)
     if(!r.busy){

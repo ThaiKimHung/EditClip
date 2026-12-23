@@ -58,6 +58,39 @@ async function test(){
   assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),'follow')
   assert.deepEqual((await layer()).keys,[])
 
+  // Wherever the user clicked before, Escape ends the choice and the window stays. A file cannot come in meanwhile.
+  const still=async()=>{assert.deepEqual((await layer()).keys,[]);assert.equal(await page.evaluate(()=>d.layers.length),1);assert.ok(await page.locator('#layersWindow').evaluate(x=>x.open))}
+  const beside=async()=>{const v=await page.locator('#mlView').boundingBox();return [v.x+3,v.y+v.height/2]}
+  for(const leave of [()=>page.locator('.st-pick-bar span').click(),async()=>page.mouse.click(...await beside()),async()=>page.mouse.dblclick(...await beside()),()=>page.keyboard.press('Shift+Tab'),()=>page.evaluate(()=>document.activeElement.blur())]){
+   await click(button('Chọn vật thể…'));await target.waitFor()
+   await leave()
+   await page.evaluate(()=>{const data=new DataTransfer();data.items.add(new File(['x'],'a.png'));document.querySelector('#mlView').dispatchEvent(new DragEvent('drop',{dataTransfer:data,bubbles:true,cancelable:true}))})
+   assert.ok(await page.locator('#mlTimeline').evaluate(x=>x.inert))
+   await page.keyboard.press('Delete');await page.keyboard.press('Space')
+   await page.keyboard.press('Escape');await target.waitFor({state:'detached'});await still()
+   near(+await page.locator('#mlSeek').inputValue(),3,.05,'playhead')
+  }
+  // The box stays on its place of the picture when the window changes.
+  await click(button('Chọn vật thể…'));await target.waitFor()
+  const spot=async()=>{
+   const f=await page.locator('#mlFrame').boundingBox(),b=await target.boundingBox()
+   return [(b.x+b.width/2-f.x)/f.width,(b.y+b.height/2-f.y)/f.height,b.width/f.width]
+  }
+  const was=await spot()
+  for(const ratio of ['16:9','9:16'])for(const size of [[1700,768],[1100,768],[1366,600],[1366,768]]){
+   await page.evaluate(ratio=>{const f=document.querySelector('#mlFrame'),[a,b]=ratio.split(':');if(ratio==='9:16'){f.style.height='300px';f.style.width=300*a/b+'px'}},ratio)
+   await page.setViewportSize({width:size[0],height:size[1]});await page.waitForTimeout(120)
+   const now=await spot();for(const i of [0,1])near(now[i],was[i],.02,ratio+' '+size)
+  }
+  await page.keyboard.press('Escape');await target.waitFor({state:'detached'})
+  // The result of a job of another tab is not taken for this one.
+  await page.route(/status(\?|$)/,async route=>{const r=await route.fetch(),json=await r.json();await route.fulfill({response:r,json:{...json,id:'other',busy:false,result:{samples:[[0,.1,.1,1],[4,.9,.9,1]],start:2,length:5}}})})
+  await click(button('Chọn vật thể…'));await target.waitFor()
+  await page.keyboard.press('Enter');await status('Một tab khác');await still()
+  await page.unroute(/status(\?|$)/)
+  while((await (await fetch(url+'status')).json()).busy)await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),'follow')
+
   // Draw a box around the badge.
   await click(button('Chọn vật thể…'));await target.waitFor()
   const frame=await page.locator('#mlFrame').boundingBox(),p=place(3)

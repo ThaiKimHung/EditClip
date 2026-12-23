@@ -7,6 +7,16 @@ const FPS=30,LONGEST=120,SIDE=384
 const yieldNow=()=>new Promise(ok=>setImmediate(ok))
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 
+// The longest time up to `limit` that is whole frames both in the source and, as nearly as can be, on the timeline:
+// clips are planned in whole source frames, and the draft has to show the frames of the export.
+function frames(limit,speed){
+ let best=0,off=1
+ for(let n=Math.floor(limit*speed*FPS),end=Math.max(0,n-200);n>end&&off>1e-6;n--){
+  const away=Math.abs(n/speed-Math.round(n/speed))
+  if(away<off-1e-9){off=away;best=n}
+ }
+ return best/speed/FPS
+}
 // The clips that show in [from,to] and the time their first frame has on the timeline. A clip that plays as it was
 // filmed is shortened to what is needed; cuts, curves, zoom, inserts and face framing are planned over a whole clip.
 function parts(clips,opt,from,to){
@@ -15,12 +25,16 @@ function parts(clips,opt,from,to){
   const plan=Auto.plan(c,c.auto||opt,index),row={c,index,at,end:at+plan.length,plan}
   at=row.end;return row
  })
- // A transition shows the end of the clip before.
- const shown=rows.filter((r,i)=>r.at<to&&r.end+(rows[i+1]&&Track.trans(r.c)?.duration||0)>from)
- if(!shown.length)throw Error('Lớp nằm ngoài video gốc.')
+ // A transition shows the end of the clip before, for as long as both clips allow.
+ const fades=rows.map((r,i)=>rows[i+1]?Math.min(Track.trans(r.c)?.duration||0,r.plan.length,rows[i+1].plan.length):0)
+ const first=rows.findIndex((r,i)=>r.end+fades[i]>from),last=rows.findLastIndex(r=>r.at<to)
+ if(first<0||last<first)throw Error('Lớp nằm ngoài video gốc.')
+ const shown=rows.slice(first,last+1)
  const out=shown.map(({c,at,end,plan},i)=>{
   if(plan.gaps.length||plan.zoom||plan.ramp||plan.rolls.length||Track.follows(c,opt))return {c,at}
-  const skip=i?0:Math.max(0,Math.floor((from-at-.5)*FPS))/FPS,rest=i<shown.length-1?0:Math.max(0,Math.floor((end-to-.5)*FPS))/FPS
+  // What stays is longer than the transitions at its ends, which a shorter clip would shorten too.
+  const spare=(wish,fade)=>frames(Math.min(wish-.5,plan.length-fade-.5),plan.speed)
+  const skip=i?0:spare(from-at,shown.length>1?fades[first]:0),rest=i<shown.length-1?0:spare(end-to,i?fades[first+i-1]:0)
   return {c:{...c,start:c.start+skip*plan.speed,end:c.end-rest*plan.speed},at:at+skip}
  })
  return {clips:out.map(x=>x.c),at:out[0].at,index:shown[0].index}
@@ -84,7 +98,7 @@ function tracker(first,box){
  if(Math.max(...slide)>.985)throw Error('Vùng chọn chỉ có cạnh thẳng nên không giữ được vị trí. Chọn chỗ có góc hoặc nhiều chi tiết hơn.')
  let near=patch(first.small(),box.x/4,box.y/4,w/4,h/4,cn,cm),model=original.slice()
  const work=new Float32Array(n*m),coarse=new Float32Array(cn*cm)
- let {x,y}=box,s=1,vx=0,vy=0,missing=0
+ let {x,y}=box,s=1,vx=0,vy=0,missing=0,usual=.95
  const score=(frame,to,px,py,ps)=>{
   const q=patch(frame,px,py,w*ps,h*ps,n,m,work)
   return q?dot(q,to):-1
@@ -127,7 +141,8 @@ function tracker(first,box){
   let v=score(frame,model,found.x,found.y,s)
   // Something alike far away is only believed when it looks nearly the same.
   const far=Math.hypot((found.x-guessX)/w,(found.y-guessY)/h)>s
-  if(v<(far?.85:missing?.75:.6)){missing++;vx=vy=0;return null}
+  // An object changes slowly. When it goes, what is behind it may look a little alike: that shows as a sudden drop.
+  if(v<(far||missing?Math.max(.85,usual-.06):Math.max(.6,usual-.12))){missing++;vx=vy=0;return null}
   // The part as it was chosen has the last word while it is recognised, so that small errors do not add up.
   const anchor=refine(frame,original,found.x,found.y,s,2),sure=anchor.v>.6
   if(sure)found=anchor
@@ -137,6 +152,7 @@ function tracker(first,box){
   if(!missing){vx=.6*(found.x-x);vy=.6*(found.y-y)}
   missing=0;x=found.x;y=found.y
   v=score(frame,model,x,y,s)
+  usual+=.15*(v-usual)
   if(v>.7&&x>w*s*.3&&y>h*s*.3&&x<frame.w-w*s*.3&&y<frame.h-h*s*.3){
    const now=patch(frame,x,y,w*s,h*s,n,m)
    if(now){
@@ -180,7 +196,8 @@ async function track({clips,opt,box,at,from,to},dir,job,{render,ff,home}){
  fs.renameSync(p.join(home,'Preview.mp4'),p.join(dir,'seen.mp4'))
  const [a,b]=Track.size(opt.ratio,480),k=SIDE/Math.max(a,b),w=4*Math.round(a*k/4),h=4*Math.round(b*k/4)
  const skip=Math.max(0,Math.round((from-part.at)*FPS)),length=Math.round((to-from)*FPS)
- await ff(['-i','seen.mp4','-an','-vf','fps='+FPS+':start_time=0,trim=start_frame='+skip+':end_frame='+(skip+length)+',scale='+w+':'+h+':flags=area,format=gray','-fps_mode','passthrough','-f','rawvideo','seen.raw'],dir,job)
+ // The picture of a draft may start a moment late, as its sound does; an export with layers starts at zero.
+ await ff(['-i','seen.mp4','-an','-vf','setpts=PTS-STARTPTS,fps='+FPS+':start_time=0,trim=start_frame='+skip+':end_frame='+(skip+length)+',scale='+w+':'+h+':flags=area,format=gray','-fps_mode','passthrough','-f','rawvideo','seen.raw'],dir,job)
  const size=w*h,total=Math.floor(fs.statSync(p.join(dir,'seen.raw')).size/size)
  if(!total)throw Error('Lớp nằm ngoài video gốc.')
  const start=clamp(Math.round((at-from)*FPS),0,total-1),file=fs.openSync(p.join(dir,'seen.raw'))

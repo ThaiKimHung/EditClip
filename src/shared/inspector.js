@@ -31,8 +31,9 @@
   const length=Math.min(l.duration*ratio,end-l.at)
   if(length<.04)return
   if(l.reverse)l.offset=(l.offset||0)+Math.max(0,l.duration*ratio-length)*speed
-  const last=pose(l,length/ratio)
-  const keys=(l.keys||[]).map(k=>({...k,t:k.t*ratio}))
+  // The path along an object belongs to the main video, which goes on at its own speed.
+  const stretch=l.follow?1:ratio,last=pose(l,length/stretch)
+  const keys=(l.keys||[]).map(k=>({...k,t:k.t*stretch}))
   l.keys=keys.filter(k=>k.t<=length)
   if(l.keys.length<keys.length)putKey(l,length,last)
   l.speed=speed

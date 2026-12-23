@@ -27,7 +27,11 @@ const Sound=()=>node?require('./sound.js'):window.Sound
  const ungrouped=l=>{const {group,...rest}=l;return rest}
  function tidy(layers){
   const all=groups(layers)
-  return layers.map(l=>'group' in l&&!all.has(groupOf(l))?ungrouped(l):l)
+  return layers.map(l=>{
+   // Without its path a layer no longer follows anything.
+   if('follow' in l&&!l.keys?.length){const {follow,...rest}=l;l=rest}
+   return 'group' in l&&!all.has(groupOf(l))?ungrouped(l):l
+  })
  }
  // Puts the unlocked layers among `uids` into one new group. Returns `layers` itself when that changes nothing.
  function group(layers,uids,newId){
@@ -174,7 +178,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   const head=local>=SHORT,tail=l.duration-local>=SHORT,at=head?t:l.at
   // With a piece on both sides this is a cut; otherwise the video stays whole and keeps both its ends.
   const [before,after]=head&&tail?cutAt(l,local):head?[slice(l,0,local),null]:[null,{...l}]
-  const {keys,speed,reverse,offset,volume,muted,beats,volKeys,alpha,fadeIn,animIn,fadeOut,animOut,...look}=l
+  const {keys,speed,reverse,offset,volume,muted,beats,volKeys,alpha,fadeIn,animIn,fadeOut,animOut,follow,...look}=l
   const image={...look,...Motion.pose(l,local),uid:newId(),kind:'image',id:still,at,duration:Math.min(STILL,span-at),offset:0,speed:1,reverse:false,keys:[],transition:''}
   const rest=after&&fit({...after,uid:head?newId():l.uid,at:at+image.duration},span)
   return {layers:layers.flatMap(x=>x===l?[before,image,rest].filter(Boolean):[x]),made:image.uid}
