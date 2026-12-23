@@ -3,6 +3,7 @@
 // src/server/layers/visual.cjs renders; every option must be handled in both.
 ;(()=>{
  const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
+ const Lut=typeof module!=='undefined'?require('./lut.js'):window.Lut
  const {num}=Motion
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  // New presets are a colour matrix (rr,rg,rb,gr,gg,gb,br,bg,bb) followed by eq, so that
@@ -147,13 +148,28 @@
   const c=Math.trunc(Math.fround(contrast)*4096),b=Math.floor(Math.trunc(100*Math.fround(brightness)+100)*511/200)-128-Math.floor(c/32)
   return clamp(Math.floor(Math.round(value)*c/4096)+b,0,255)
  }
- // Changes RGBA data in place: green screen, preset, brightness/contrast/saturation, temperature, hue.
- function grade(data,s,l){
+ // The tables of LUT files by their id: null while one is read, false when it cannot be used.
+ const luts=new Map()
+ function lutOf(l){
+  if(!l.lut)return null
+  if(!luts.has(l.lut)){
+   luts.set(l.lut,null)
+   fetch('file/'+encodeURIComponent(l.lut)).then(r=>r.ok?r.text():'').catch(()=>'').then(text=>{
+    luts.set(l.lut,Lut.parse(text)||false)
+    api.onlut?.()
+   })
+  }
+  return luts.get(l.lut)||null
+ }
+ const lutFailed=l=>!!l.lut&&luts.get(l.lut)===false
+ // Changes RGBA data in place: green screen, preset, brightness/contrast/saturation, LUT, temperature, hue.
+ function grade(data,s,l,lut){
   const look=preset(l.fx),brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)
   const graded=[look.eq,{brightness,contrast,saturation}].filter(x=>x&&((x.brightness||0)!==0||(x.contrast??1)!==1||(x.saturation??1)!==1))
   const angle=s.hue*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle)
   const key=s.chroma&&[1,3,5].map(i=>parseInt(s.chroma.color.slice(i,i+2),16))
   const keyU=key&&Math.round(chromaU(...key)),keyV=key&&Math.round(chromaV(...key)),spill=s.chroma&&despill(s.chroma.color)
+  const point=[0,0,0]
   const m=look.mix,warm=1+.25*s.temperature,cold=1-.25*s.temperature
   for(let i=0;i<data.length;i+=4){
    let r=data[i],g=data[i+1],b=data[i+2]
@@ -177,6 +193,11 @@
     if(contrast!==1||brightness)Y=level(Y,contrast,brightness)
     if(saturation!==1){U=level(U,saturation,0);V=level(V,saturation,0)}
     toRgb(Y,U,V)
+   }
+   if(lut){
+    point[0]=r;point[1]=g;point[2]=b
+    Lut.apply(lut,point)
+    r=point[0];g=point[1];b=point[2]
    }
    if(s.temperature){r=clamp(r*warm,0,255);b=clamp(b*cold,0,255)}
    if(s.hue){
@@ -224,7 +245,7 @@
   return holder.maps={gain,alpha,edge,cover}
  }
  // Draws the finished layer into holder.canvas. Returns the width of that canvas relative to the picture.
- function compose(holder,source,nw,nh,s,l,W){
+ function compose(holder,source,nw,nh,s,l,W,lut){
   const {crop}=s,keepX=1-crop.l-crop.r,keepY=1-crop.t-crop.b
   const H=Math.max(2,Math.round(W/keepX*nh/nw*keepY)),size=sizes(s,W)
   let pic=canvasOf(holder,'pic',W,H)
@@ -236,9 +257,9 @@
   x.drawImage(source,crop.l*nw,crop.t*nh,keepX*nw,keepY*nh,0,0,W,H)
   x.restore()
   const look=preset(l.fx)
-  if(s.chroma||s.temperature||s.hue||look.mix||look.eq||(l.brightness||0)!==0||(l.contrast??1)!==1||(l.saturation??1)!==1){
+  if(lut||s.chroma||s.temperature||s.hue||look.mix||look.eq||(l.brightness||0)!==0||(l.contrast??1)!==1||(l.saturation??1)!==1){
    const image=x.getImageData(0,0,W,H)
-   grade(image.data,s,l)
+   grade(image.data,s,l,lut)
    x.putImageData(image,0,0)
   }
   if(size.blur>.05){
@@ -277,14 +298,14 @@
  function render(node){
   const holder=node.fx
   if(!holder)return
-  const {l,s,p,box}=holder.args
+  const {l,s,p,box,lut}=holder.args
   const video=node.tagName==='VIDEO',nw=video?node.videoWidth:node.naturalWidth,nh=video?node.videoHeight:node.naturalHeight
   if(!nw||!nh||video&&node.readyState<2)return
   // Video is redrawn every frame, so it is kept smaller than a still picture.
   const W=Math.max(2,Math.min(video?640:960,Math.round(widest(l)*box.width*(window.devicePixelRatio||1))))
-  const key=JSON.stringify([s,l.fx,l.brightness,l.contrast,l.saturation,W,node.currentSrc||node.src,video?node.currentTime:0])
+  const key=JSON.stringify([s,l.fx,l.brightness,l.contrast,l.saturation,lut&&l.lut,W,node.currentSrc||node.src,video?node.currentTime:0])
   if(key!==holder.key){
-   holder.spread=compose(holder,node,nw,nh,s,l,W)
+   holder.spread=compose(holder,node,nw,nh,s,l,W,lut)
    holder.key=key
   }
   put(holder.canvas,'width',p.scale*holder.spread*100+'%')
@@ -313,10 +334,10 @@
  }
  // p is the animated pose, box the preview size in pixels.
  function paint(node,l,t,p,box){
-  const style=node.style,s=spec(l)
+  const style=node.style,s=spec(l),lut=lutOf(l)
   put(node,'mixBlendMode',blends[s.blend][2]||'')
   put(node,'width',p.scale*100+'%')
-  if(!needsCanvas(s,l)){
+  if(!lut&&!needsCanvas(s,l)){
    drop(node)
    put(node,'opacity',p.opacity)
    put(node,'filter',[preset(l.fx).css||'','brightness('+(1+(l.brightness||0))+')','contrast('+(l.contrast??1)+')','saturate('+(l.saturation??1)+')'].join(' ').trim())
@@ -329,12 +350,13 @@
   put(node,'filter','')
   // The element stays in the page to decode and play; only the canvas is seen.
   put(node,'opacity',0)
-  holder.args={l,s,p,box}
+  holder.args={l,s,p,box,lut}
   render(node)
  }
  // ---- Adjustment layers ----
- // The colour steps of src/server/layers/adjust.cjs, in its order, as 4x5 SVG colour matrices. LUTs are left out.
- function matrices(l){
+ // The colour steps of src/server/layers/adjust.cjs, in its order, as 4x5 SVG colour matrices.
+ // `lut`, when given, stands between them as it is.
+ function matrices(l,lut){
   const track=typeof module!=='undefined'?require('./track.js'):window.Track
   const s=spec(l),look=preset(l.fx),steps=[],neutral={brightness:0,contrast:1,saturation:1,temperature:0}
   const tone=values=>{
@@ -351,6 +373,7 @@
   if(l.fx==='bold')tone({saturation:1.35,contrast:1.1})
   if(look.eq)tone(look.eq)
   tone({brightness:num(l.brightness,-1,1,0),contrast:num(l.contrast,0,2,1),saturation:num(l.saturation,0,2,1)})
+  if(lut)steps.push(lut)
   tone({temperature:s.temperature})
   if(s.hue){
    // Turns the two colour differences and leaves the brightness, like the hue filter.
@@ -367,11 +390,27 @@
   parent.append(node)
   return node
  }
+ // Lut.curves as filter steps: each channel alone through its curves, the sum, and the curve of the sum.
+ function table(filter,lut,n){
+  const {terms,tables}=lut.curves??=Lut.curves(lut),name=k=>'lut'+n+k
+  const transfer=(rows,values)=>{
+   const node=svg(filter,'feComponentTransfer',values)
+   'RGB'.split('').forEach((c,i)=>svg(node,'feFunc'+c,{type:'table',tableValues:rows[i].map(v=>v.toFixed(4)).join(' ')}))
+  }
+  terms.forEach((rows,k)=>{
+   const row=[0,1,2,3,4].map(i=>+(i===k)).join(' ')
+   svg(filter,'feColorMatrix',{in:n?name('from'):'SourceGraphic',values:[row,row,row,'0 0 0 1 0'].join(' ')})
+   transfer(rows,{result:name(k)})
+  })
+  const add=(a,b)=>svg(filter,'feComposite',{operator:'arithmetic',k2:1,k3:1,...a&&{in:a},in2:b})
+  add(name(0),name(1));add('',name(2))
+  transfer(tables,{})
+ }
  let filters=0
  // The preview of an adjustment layer: an element over the frame that filters what lies behind it. p is the
  // animated pose, whose opacity is the strength, and box the preview size in pixels.
  function backdrop(node,l,p,box){
-  const s=spec(l),steps=matrices(l),key=JSON.stringify([steps,s.sharpen])
+  const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),key=JSON.stringify([steps.map(x=>x===lut?l.lut:x),s.sharpen])
   if(node.adjust?.key!==key){
    const id=node.adjust?.id||'adjust'+ ++filters
    node.replaceChildren()
@@ -379,7 +418,10 @@
    const filter=name=>svg(holder,'filter',{id:id+name,'color-interpolation-filters':'sRGB',x:'0',y:'0',width:'100%',height:'100%'})
    if(steps.length){
     const colour=filter('c')
-    for(const step of steps)svg(colour,'feColorMatrix',{values:step.flat().join(' ')})
+    steps.forEach((step,n)=>{
+     if(step===lut)return table(colour,lut,n)
+     svg(colour,'feColorMatrix',{values:step.flat().join(' '),...steps[n+1]===lut&&{result:'lut'+(n+1)+'from'}})
+    })
    }
    const a=s.sharpen
    if(a)svg(filter('s'),'feConvolveMatrix',{order:3,kernelMatrix:[0,-a,0,-a,1+4*a,-a,0,-a,0].join(' '),preserveAlpha:'true',edgeMode:'duplicate'})
@@ -392,6 +434,6 @@
   put(node,'backgroundImage',s.vignette?'radial-gradient(ellipse farthest-corner,'+stops.join(',')+')':'')
   put(node,'opacity',p.opacity)
  }
- const api={matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
+ const api={lutFailed,matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
  if(typeof module!=='undefined')module.exports=api;else window.Look=api
 })()

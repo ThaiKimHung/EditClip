@@ -49,7 +49,7 @@ Tạo phụ đề trước, sau đó mở thẻ **Lời thoại**. Bôi chọn c
 
 - Chọn nhiều lớp bằng Shift hoặc Ctrl, sao chép, dán, dán thuộc tính, nhân đôi. Phím **Q** và **W** bỏ phần bên trái hoặc bên phải đầu phát, **M** đặt mốc. Bấm **?** để xem toàn bộ phím tắt.
 - **Nhóm** (Ctrl+G) để di chuyển, sao chép và xóa nhiều lớp cùng lúc, **Bỏ nhóm** (Ctrl+Shift+G) để tách ra. Giữ Alt khi bấm để chỉ chọn một lớp trong nhóm. Co giãn, xoay và bảng thuộc tính chỉ áp dụng cho lớp đang hiện.
-- **Lớp điều chỉnh** đổi màu, làm mờ, làm tối bốn góc hoặc áp LUT cho mọi thứ nằm dưới nó, kể cả video gốc và phụ đề của video gốc. Lớp nằm trên không đổi. LUT chỉ thấy sau khi bấm **Dựng thử MP4**.
+- **Lớp điều chỉnh** đổi màu, làm mờ, làm tối bốn góc hoặc áp LUT cho mọi thứ nằm dưới nó, kể cả video gốc và phụ đề của video gốc. Lớp nằm trên không đổi. LUT hiện ngay khi xem nhanh nhưng màu là gần đúng, bấm **Dựng thử MP4** để xem màu chính xác.
 - **Bám theo vật thể** cho chữ, hình hoặc video di chuyển theo một vật trong video gốc. Chọn lớp, đặt đầu phát chỗ thấy rõ vật, bấm **Chọn vật thể…**, kéo khung bao quanh vật rồi bấm **Bám theo**. Nên chọn chỗ có góc cạnh và nhiều chi tiết. Lớp dài tối đa 2 phút. Khi vật bị che quá 1 giây hoặc video chuyển cảnh, lớp đứng yên ở vị trí cuối. Nếu sau đó bạn dời lớp sang lúc khác, cắt hoặc đổi tốc độ video gốc, bấm **Bám lại**. **Bỏ bám** giữ lớp ở vị trí đang thấy, độ mờ, góc xoay và thay đổi cỡ bạn đã đặt vẫn còn.
 - Kéo, co giãn và xoay lớp ngay trên hình. Bật lưới hoặc **Vùng an toàn** của TikTok, Reels, Shorts để tránh nút che chữ. Vùng này chỉ gần đúng.
 - Lớp hình có hiệu ứng vào và ra, cắt, lật, mặt nạ, phông xanh, chế độ hòa trộn, viền, bóng và chỉnh màu. Lớp chữ có mẫu, hiệu ứng từng chữ và kiểu tự lưu.
@@ -103,7 +103,7 @@ Các bước này chạy trên máy, không cần tài khoản hoặc API bên n
 4. Muốn tạo chuyển động, chọn lớp, đặt đầu phát ở mốc đầu và nhấn **Thêm keyframe**. Tua đến mốc sau rồi đổi vị trí X/Y, độ rộng hoặc cỡ chữ, góc xoay hoặc độ mờ. Trình dựng tự thêm mốc mới và nội suy giữa hai mốc.
 5. Bảng bên phải có hiệu ứng màu, LUT 3D dạng .cube, chuyển cảnh mờ hoặc trượt, tốc độ 0,25–4× và đảo ngược. Thao tác tốc độ và đảo ngược áp dụng cho lớp video hoặc âm thanh đã thêm. Nên tách đoạn ngắn trước khi đảo ngược vì FFmpeg cần giữ đoạn trong RAM.
 6. Chọn lớp ảnh hoặc video và bấm **Xóa nền AI**. Mô hình U²-NetP chạy ngoại tuyến trên CPU, tạo bản PNG hoặc WebM trong suốt 30 fps trong Media và giữ tệp gốc. Video giữ âm thanh nếu có. Kiểm tra mép tóc, vật mảnh và cảnh chuyển động nhanh. Nên thử đoạn ngắn trước.
-7. **Dựng thử MP4** xử lý toàn bộ timeline theo thiết lập xuất, có thể mất thời gian. Xem nhanh trong trình duyệt chỉ mô phỏng màu và chuyển động, không áp LUT hoặc phát tiếng ngược. **Xuất MP4** lưu phim ghép vào Renders. Hỗ trợ 720p, 1080p và 2160p, 30 hoặc 60 fps. Đoạn có cắt khoảng lặng hoặc zoom tự động có thể dùng lại khung 30 fps khi xuất 60 fps.
+7. **Dựng thử MP4** xử lý toàn bộ timeline theo thiết lập xuất, có thể mất thời gian. Xem nhanh trong trình duyệt chỉ mô phỏng màu, LUT và chuyển động, không phát tiếng ngược. **Xuất MP4** lưu phim ghép vào Renders. Hỗ trợ 720p, 1080p và 2160p, 30 hoặc 60 fps. Đoạn có cắt khoảng lặng hoặc zoom tự động có thể dùng lại khung 30 fps khi xuất 60 fps.
 
 Thời lượng gốc giới hạn các lớp. Đổi độ dài hoặc thứ tự video gốc sau khi thêm lớp có thể làm lệch mốc vì lớp phủ giữ thời điểm tuyệt đối. Khi quay về trình dựng cơ bản, màn hình chỉ hiển thị phần gốc. Mở lại **Dựng nhiều lớp** để xem bố cục đầy đủ. Dự án có lớp phủ xuất thành một phim ghép.
 

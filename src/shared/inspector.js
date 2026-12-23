@@ -108,6 +108,8 @@
    nodes.set(l.uid,node)
    return node
   }
+  // A LUT that was read shows at once; the panel says when one cannot be shown.
+  Look.onlut=()=>{const {layers,selected}=ctx.get(),l=layers.find(x=>x.uid===selected);if(l&&Look.lutFailed(l))draw();else tick()}
   function tick(run=playing){
    playing=!!run
    const {layers,time,selected}=ctx.get()
