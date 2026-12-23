@@ -2,7 +2,7 @@
 const fs=require('node:fs'),p=require('node:path'),ort=require('onnxruntime-node')
 let session
 const clamp=x=>Math.max(0,Math.min(1,x))
-const speaker=require('./speaker.cjs')
+const speaker=require('./speaker.cjs'),{clock,cacheName}=require('./clock.cjs')
 async function detect(raw){
  session??=ort.InferenceSession.create(p.resolve(__dirname,'../../ai/face.onnx'),{intraOpNumThreads:2,logSeverityLevel:3})
  const n=320*240,buf=new Float32Array(n*3)
@@ -61,7 +61,7 @@ function pathFor(detections,aspect,start,rate=5){
 }
 async function track(file,m,c,dir,j,ff,talk=true){
  const rate=talk&&m.a?10:5,levels=[]
- const cache=file+'.focus-v6-'+rate+'-'+Number(c.start).toFixed(3)+'-'+Number(c.end).toFixed(3)+'.json'
+ const cache=file+cacheName('.focus-v6-',m)+rate+'-'+Number(c.start).toFixed(3)+'-'+Number(c.end).toFixed(3)+'.json'
  if(fs.existsSync(cache)){
   const data=JSON.parse(fs.readFileSync(cache))
   if(Object.hasOwn(data,'split'))return data
@@ -69,7 +69,7 @@ async function track(file,m,c,dir,j,ff,talk=true){
  const all=[],size=320*240*3
  for(let s=c.start;s<c.end-.01;s+=20){
  const d=Math.min(20,c.end-s)
- await ff(['-ss',String(s),'-i',file,'-t',String(d),'-map','0:v:0','-vf','fps='+rate+',scale=320:240','-pix_fmt','rgb24','-f','rawvideo','faces.raw',...(rate===10?['-t',String(d),'-map','0:a:0','-ac','1','-ar','8000','-f','s16le','voice.raw']:[])],dir,j)
+ await ff(['-ss',String(s),'-i',file,'-t',String(d),'-map','0:v:0','-vf','fps='+rate+':start_time=0,scale=320:240','-pix_fmt','rgb24','-f','rawvideo','faces.raw',...(rate===10?['-t',String(d),'-map','0:a:0','-af',clock(8000),'-ac','1','-ar','8000','-f','s16le','voice.raw']:[])],dir,j)
  const buf=fs.readFileSync(p.join(dir,'faces.raw')),audio=rate===10?fs.readFileSync(p.join(dir,'voice.raw')):null
  for(let i=0;i+size<=buf.length;i+=size){
  if(j.cancel)throw Error('Đã hủy')

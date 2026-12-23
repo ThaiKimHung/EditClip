@@ -2,7 +2,7 @@
 const fs=require('node:fs'),p=require('node:path'),os=require('node:os')
 const {execFile}=require('node:child_process'),{createHash}=require('node:crypto')
 const source=/^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:mp4|mov|webm|mkv|mp3|wav|m4a|ogg))\.(.+)$/i
-const generated=/^(?:(?:vi|en|zh|ja|ko|auto)\.words-v1\.json(?:\.part-\d+)?|(?:focus-v6-(?:5|10)|silence1)-\d+\.\d{3}-\d+\.\d{3}\.json|features-v2\.json|[a-f0-9]{16}\.(?:e5|post\.json)|[a-f0-9]{20}\.titles\.json)$/
+const generated=/^(?:(?:vi|en|zh|ja|ko|auto)\.words-v[12]\.json(?:\.part-\d+)?|(?:focus-v[67]-(?:5|10)|silence[12])-\d+\.\d{3}-\d+\.\d{3}\.json|features-v[23]\.json|[a-f0-9]{16}\.(?:e5|post\.json)|[a-f0-9]{20}\.titles\.json)$/
 
 function cpuTime(){
  let idle=0,total=0

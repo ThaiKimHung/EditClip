@@ -1,4 +1,4 @@
-const effects=require('./effects.cjs')
+const effects=require('./effects.cjs'),{clock,cacheName}=require('./clock.cjs')
 const platform=require('./platform.cjs')
 const Words=require('../shared/words.js'),Track=require('../shared/track.js'),CaptionStyle=require('../shared/captionstyle.js')
 const exporter=require('./export.cjs')
@@ -21,11 +21,13 @@ function run(tool,args,cwd=root,job={}){
  })
 }
 async function probe(file,job){
- const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,disposition','-of','json',file],undefined,job))
- const v=info.streams.find(x=>x.codec_type==='video'),a=info.streams.some(x=>x.codec_type==='audio'),len=Number(info.format.duration)
+ const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,disposition,start_time','-of','json',file],undefined,job))
+ const v=info.streams.find(x=>x.codec_type==='video'),sound=info.streams.find(x=>x.codec_type==='audio'),a=!!sound,len=Number(info.format.duration)
+ // FFmpeg reads no picture from an animated WebP and would wait for one for ever.
+ if(/\.webp$/i.test(file)&&!v?.width)throw Error('Ảnh WebP động chưa dùng được. Hãy đổi sang MP4 hoặc lưu thành ảnh tĩnh.')
  if(v&&/\.(png|jpe?g|webp)$/i.test(file))return {len:5,a:false,video:true,image:true,w:v.width,h:v.height,codec:v.codec_name}
  if(!(len>0&&Number.isFinite(len)))throw Error('Không đọc được thời lượng')
- return {len,a,video:!!v,w:v?.width,h:v?.height,codec:v?.codec_name}
+ return {len,a,...(a&&v&&Math.abs(sound.start_time-v.start_time)>.03?{apart:true}:{}),video:!!v,w:v?.width,h:v?.height,codec:v?.codec_name}
 }
 const ff=(args,dir,j)=>run('ffmpeg',['-hide_banner','-nostdin','-loglevel','error','-y','-protocol_whitelist','file,pipe',...args],dir,j)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0))
@@ -33,7 +35,7 @@ async function speech(id,lang,dir,j){
  const file=media(id),meta=await probe(file)
  if(!meta.a)return []
  if(!['auto','vi','en','zh','ja','ko'].includes(lang))lang='vi'
- let cache=file+'.'+lang+'.words-v1.json'
+ let cache=file+'.'+lang+cacheName('.words-v1.json',meta)
  if(fs.existsSync(cache))return JSON.parse(fs.readFileSync(cache))
  const lines=[]
  for(let offset=0;offset<meta.len-.02;offset+=600){
@@ -43,7 +45,7 @@ async function speech(id,lang,dir,j){
  const done=JSON.parse(fs.readFileSync(checkpoint));lines.push(...done);continue
  }
  j.status='Whisper Base · Nhận diện phần '+(Math.floor(offset/600)+1)+' / '+Math.ceil(meta.len/600)
- await ff(['-ss',String(offset),'-i',file,'-t',String(length),'-vn','-ac','1','-ar','16000','-c:a','pcm_s16le','voice.wav'],dir,j)
+ await ff(['-ss',String(offset),'-i',file,'-t',String(length),'-vn','-af',clock(16000),'-ac','1','-ar','16000','-c:a','pcm_s16le','voice.wav'],dir,j)
  await run('whisper-cli',['-m',p.join(bin,'ggml-base.bin'),'-l',lang,'-f','voice.wav','-ojf','-of','words','-ml','44','-sow'],dir,j)
  const part=JSON.parse(fs.readFileSync(p.join(dir,'words.json'))).transcription.map(x=>Words.align(x,offset,offset+length)).filter(x=>x.t&&x.e>x.s)
  if(meta.len>600){fs.writeFileSync(checkpoint+'.new',JSON.stringify(part));fs.renameSync(checkpoint+'.new',checkpoint)}
@@ -159,7 +161,7 @@ async function render(clips,opt,dir,j,reserve){
  const early=retimed&&!plan.gaps.length&&!follow
  const inputFps=plan.gaps.length||plan.zoom?30:fps
  // A picture that starts after the sound keeps its place: its first frame fills the time before.
- let vf=(early?'settb=AVTB,'+(plan.ramp?effects.warp(plan.ramp,'PTS*TB'):'setpts=PTS/'+speed)+',':'')+'fps='+inputFps+(retimed||plan.gaps.length?':start_time=0':'')+','+effects.picture(c,opt,m,w,h,follow)
+ let vf=(early?'settb=AVTB,'+(plan.ramp?effects.warp(plan.ramp,'PTS*TB'):'setpts=PTS/'+speed)+',':'')+'fps='+inputFps+':start_time=0'+','+effects.picture(c,opt,m,w,h,follow)
  if(opt.fade){
  // Fades run before cuts and speed unless those came first, so their times are scaled to match.
  const span=early?seconds:d,k=early?1:speed,len=Math.min(.35*k,span/2)

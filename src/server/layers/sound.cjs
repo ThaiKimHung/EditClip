@@ -1,5 +1,5 @@
 'use strict'
-const {num}=require('../../shared/motion.js')
+const {num}=require('../../shared/motion.js'),{clock}=require('../clock.cjs')
 const Sound=require('../../shared/sound.js')
 // atempo loses half of its window, 1024 samples at 48 kHz, at the start; without the added silence the sound of a
 // layer would run ahead of its picture.
@@ -40,7 +40,7 @@ function layer({l,at,d,speed}){
  const effects=[noise&&denoise(noise),clear&&enhance,voice].filter(Boolean)
  const changed=effects.length||points.length||fadeIn||fadeOut||pan||pitched
  // Sound that starts after the picture of its file gets the missing silence.
- const chain=['aresample=48000:async=1:first_pts=0']
+ const chain=[clock(48000)]
  if(l.reverse)chain.push('areverse')
  chain.push(...(pitched?['asetrate='+Math.round(48000*speed),'aresample=48000']:tempo(speed)))
  // Float samples, so that nothing clips before the limiter of the mix.

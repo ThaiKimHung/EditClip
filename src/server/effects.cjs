@@ -1,11 +1,12 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path')
 const Auto=require('../shared/auto.js'),Track=require('../shared/track.js')
+const {clock,cacheName}=require('./clock.cjs')
 async function quiet(file,m,c,dir,j,ff){
  if(!m.a)return []
- const cache=file+'.silence1-'+Number(c.start).toFixed(3)+'-'+Number(c.end).toFixed(3)+'.json'
+ const cache=file+cacheName('.silence1-',m)+Number(c.start).toFixed(3)+'-'+Number(c.end).toFixed(3)+'.json'
  if(fs.existsSync(cache))return JSON.parse(fs.readFileSync(cache))
- await ff(['-ss',String(c.start),'-t',String(c.end-c.start),'-i',file,'-vn','-ac','1','-ar','8000','-f','s16le','quiet.raw'],dir,j)
+ await ff(['-ss',String(c.start),'-t',String(c.end-c.start),'-i',file,'-vn','-af',clock(8000),'-ac','1','-ar','8000','-f','s16le','quiet.raw'],dir,j)
  const data=fs.readFileSync(p.join(dir,'quiet.raw')),levels=[]
  for(let i=0;i<data.length;i+=320){
  let energy=0
@@ -85,9 +86,6 @@ function warp(curve,time){
  }
  return "setpts='st(0,"+time+");("+tree(curve.pieces)+")/TB'"
 }
-// Sound that starts after the picture gets the missing silence, and sound from before it is dropped. Cuts and
-// changes of speed count samples and would otherwise pull it forward.
-const clock='aresample=48000:async=1:first_pts=0'
 // The sound of a clip up to its cuts, in source time.
 function cutSound(plan){
  const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
@@ -97,7 +95,7 @@ function cutSound(plan){
 // Sound of a clip with a speed curve: the kept sound is written out, then stretched along the curve.
 // The file it returns replaces the sound of the source in graph. input selects the clip in the source file.
 async function voice(plan,volume,input,dir,j,ff){
- fs.writeFileSync(p.join(dir,'voice.txt'),'[0:a:0]'+clock+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+'[a]')
+ fs.writeFileSync(p.join(dir,'voice.txt'),'[0:a:0]'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+'[a]')
  // A little more than is kept, for the last windows.
  await ff([...input,'-/filter_complex','voice.txt','-map','[a]','-t',String(plan.ramp.whole+.1),'-f','f32le','-ar','48000','-ac','2','voice.raw'],dir,j)
  await stretch(p.join(dir,'voice.raw'),p.join(dir,'voice.f32'),plan.ramp,j)
@@ -192,7 +190,7 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  if(!cut&&retimed&&!early)cut=fine+','+(curve?warp(curve,'(PTS-STARTPTS)*TB'):'setpts=(PTS-STARTPTS)/'+speed)
  const rate=plan.zoom?30:fps
  // Motion interpolation builds new pictures between the slowed ones instead of repeating them.
- const resample=smooth?'minterpolate=fps='+rate+':mi_mode=mci':'fps='+rate
+ const resample=smooth?'minterpolate=fps='+rate+':mi_mode=mci,fps='+rate+':start_time=0':'fps='+rate
  if(retimed&&!early)cut+=','+resample
  if(smooth){
   // With the speed already applied, vf holds the frame rate conversion that has to be replaced.
@@ -207,7 +205,7 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  if(stretched){
   inputs.push('-f','f32le','-ar','48000','-ac','2','-i',stretched)
   filters.push('['+(input++)+':a:0]apad[voice]')
- }else filters.push('['+a+']'+(skip||retimed?clock:'aresample=48000')+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+(curve||speed===1?'':(skip?'':',asetpts=N/SR/TB')+',rubberband=tempo='+speed+':transients=smooth:window=short')+'[voice]')
+ }else filters.push('['+a+']'+clock(48000)+',aformat=channel_layouts=stereo,volume='+volume+cutSound(plan)+(curve||speed===1?'':(skip?'':',asetpts=N/SR/TB')+',rubberband=tempo='+speed+':transients=smooth:window=short')+'[voice]')
  let v='v0'
  for(const [i,r] of plan.rolls.entries()){
  const duration=r.e-r.s

@@ -2,11 +2,12 @@
 // Speed curves (c.ramp): the speed of a clip changes along its kept source. p is the position in the source that
 // is left after removed parts (0 to 1), v the speed there. Renderer and previews use the same mapping.
 ;(()=>{
-const min=.25,max=4,most=12
+// The editor offers up to `most` points. Cutting and lengthening may need more, up to `limit`, to change nothing else.
+const min=.25,max=4,most=12,limit=48
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 // The usable points of project data, or null: then the constant speed applies.
 function clean(raw){
- if(!Array.isArray(raw)||raw.length<2||raw.length>most)return null
+ if(!Array.isArray(raw)||raw.length<2||raw.length>limit)return null
  const out=[]
  for(const row of raw){
   const p=row?.p,v=row?.v
@@ -61,7 +62,7 @@ const slowest=points=>Math.min(...points.map(x=>x.v))
 const tidy=(x,d)=>Math.round(x*10**d)/10**d
 // The curve between positions a and b of the old one, as a curve of its own: for split, trimmed and new clips.
 // Outside 0 and 1 the speed of the nearest end continues. Points are added until every source moment keeps its
-// speed to within about a percent, as far as twelve points allow.
+// speed to within about a percent, as far as the limit allows.
 function slice(raw,a,b){
  const points=clean(raw)
  if(!points)return null
@@ -82,8 +83,8 @@ function slice(raw,a,b){
   }
   return {error,where}
  }
- // Lengthening a full curve gives more than twelve points: the least telling ones go.
- while(out.length>most){
+ // The least telling points go when there are too many.
+ while(out.length>limit){
   let drop=1,best=Infinity
   for(let i=1;i<out.length-1;i++){
    const {error}=worst(out.filter((x,k)=>k!==i))
@@ -91,7 +92,8 @@ function slice(raw,a,b){
   }
   out.splice(drop,1)
  }
- while(out.length<most){
+ const room=Math.min(limit,Math.max(most,out.length+4))
+ while(out.length<room){
   const {error,where}=worst(out)
   if(error<Math.log(1.01)||out.some(x=>Math.abs(x.p-where)<.01))break
   out.push(point(where));out.sort((x,y)=>x.p-y.p)
@@ -100,7 +102,7 @@ function slice(raw,a,b){
  // What is left of the error would add up over a long clip, so all speeds share it and the length stays exact.
  const scaled=k=>out.map(x=>({p:x.p,v:tidy(clamp(x.v*k,min,max),6)}))
  if(Math.abs(pieces(scaled(1)).total/pace-1)<1e-6)return scaled(1)
- let low=.8,high=1.25
+ let low=.97,high=1.03
  for(let i=0;i<30;i++){const k=(low+high)/2;if(pieces(scaled(k)).total>pace)low=k;else high=k}
  return scaled((low+high)/2)
 }

@@ -1,7 +1,7 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID}=require('node:crypto')
 const {root,media,probe,ff}=require('./engine.cjs')
-const {tool}=require('./platform.cjs')
+const {tool}=require('./platform.cjs'),{clock}=require('./clock.cjs')
 function processVideo(args,job){
  const child=spawn(tool('ffmpeg'),['-nostdin','-v','error','-protocol_whitelist','file,pipe',...args],{windowsHide:true})
  let message=''
@@ -36,7 +36,7 @@ async function sample(id,time,cover=false){
    }
    const meta=await probe(path)
    if(!meta.a)return []
-   const data=await collect(['-i',path,'-vn','-ac','1','-ar','1000','-f','s16le'])
+   const data=await collect(['-i',path,'-vn','-af',clock(1000),'-ac','1','-ar','1000','-f','s16le'])
    const peaks=[],step=Math.max(2,Math.ceil(data.length/2400)*2)
    for(let i=0;i<data.length;i+=step){
     let peak=0

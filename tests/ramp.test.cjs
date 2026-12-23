@@ -4,7 +4,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process')
 const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-ramp-'))
-const {media,ff,task}=require('../src/server/engine.cjs'),{tool}=require('../src/server/platform.cjs')
+const {media,ff,task,probe}=require('../src/server/engine.cjs'),{tool}=require('../src/server/platform.cjs')
 const Ramp=require('../src/shared/ramp.js'),Auto=require('../src/shared/auto.js'),Track=require('../src/shared/track.js')
 const CaptionLines=require('../src/shared/caplines.js'),effects=require('../src/server/effects.cjs')
 test.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
@@ -22,7 +22,7 @@ test('only well formed curves count, and speeds are limited',()=>{
  assert.equal(Ramp.clean([{p:0,v:1},{p:1,v:9}])[1].v,4)
  assert.equal(Ramp.clean([{p:0,v:.01},{p:1,v:1}])[0].v,.25)
  for(const bad of [null,'x',{},[],[{p:0,v:1}],[{p:0,v:1},{p:.5,v:1}],[{p:.1,v:1},{p:1,v:1}],[{p:0,v:1},{p:.5,v:1},{p:.5,v:2},{p:1,v:1}],
-  [{p:0,v:'2'},{p:1,v:1}],[{p:0,v:NaN},{p:1,v:1}],[{p:0,v:1},null],Array.from({length:13},(_,i)=>({p:i/12,v:1}))])assert.equal(Ramp.clean(bad),null,JSON.stringify(bad))
+  [{p:0,v:'2'},{p:1,v:1}],[{p:0,v:NaN},{p:1,v:1}],[{p:0,v:1},null],Array.from({length:49},(_,i)=>({p:i/48,v:1}))])assert.equal(Ramp.clean(bad),null,JSON.stringify(bad))
  for(const points of Object.values(curves))assert.equal(Ramp.clean(points).length,points.length)
  const clip={id:'a',start:0,end:6}
  assert.equal(Auto.plan({...clip,ramp:[{p:0,v:1}],speed:2},{}).length,3,'a broken curve leaves the constant speed')
@@ -75,6 +75,13 @@ test('cut, lengthened and split curves keep the speed at every source moment',()
   const part=Ramp.slice(points,a,b)
   assert.ok(Ramp.clean(part),name+' '+a+' '+b+' '+JSON.stringify(part))
   assert.ok(worst(points,part,a,b)<.09,name+' '+a+'–'+b+': '+worst(points,part,a,b))
+ }
+ // A full curve that is lengthened keeps every speed it had and adds exactly the new part.
+ const full=Array.from({length:12},(_,i)=>({p:i/11,v:i%2?2.5:.5}))
+ for(const [a,b] of [[0,1.1],[-.2,1],[-.1,1.3]]){
+  const part=Ramp.slice(full,a,b)
+  assert.ok(Ramp.clean(part)&&worst(full,part,a,b)<.01,a+' '+b)
+  close(Ramp.length(part,60*(b-a)),Ramp.length(full,60)+60*(-a/.5+(b-1)/2.5),1/30+.001,a+' '+b)
  }
  // A long clip keeps its length to the frame, however it is cut.
  for(const [name,points] of Object.entries({...curves,ease:[{p:0,v:1},{p:1,v:.5}],steep:[{p:0,v:4},{p:1,v:.25}]}))
@@ -197,6 +204,20 @@ test('sound that starts after or before the picture stays in step at every speed
    const clips=[await base({...more,id})]
    await sync(await render(clips),clips,{},name+' '+JSON.stringify(more).slice(0,60))
   }
+ for(const [name,id] of Object.entries({late,early})){
+  // Zoom, a transition and a second clip count frames or samples as well.
+  const clips=[await base({end:4,trans:{type:'fade',duration:.3}}),await base({id,auto:{zoom:true}})]
+  await sync(await render(clips,{fade:true}),clips,{fade:true},name+' zoom and transition')
+  const slow=[await base({id,speed:.75,smooth:true,auto:{zoom:true}})]
+  await sync(await render(slow),slow,{},name+' smooth and zoom')
+  // What is measured in the sound is on the same clock as the cuts made from it.
+  const dir=fs.mkdtempSync(path.join(home,'quiet-')),meta=await probe(media(id))
+  assert.equal(meta.apart,true)
+  const quiet=await effects.quiet(media(id),meta,{start:0,end:12},dir,{},ff)
+  assert.ok(quiet.length>8)
+  for(const m of marks)assert.ok(!quiet.some(([a,b])=>m+.1>a&&m+.1<b),name+' beep '+m+' taken for silence '+JSON.stringify(quiet))
+  assert.ok(fs.readdirSync(path.dirname(media(id))).some(f=>f.startsWith(id+'.silence2-')),'old results are not used')
+ }
  report('streams that start apart')
 })
 
@@ -321,4 +342,14 @@ test('the stretcher keeps samples in place where the speed is 1, over many block
  for(let i=2000;i<out.length-4000;i++)off=Math.max(off,Math.abs(out[i]-input[i]))
  assert.ok(off<1e-4,'difference '+off)
  await assert.rejects(effects.stretch(from,to,Ramp.curve(Ramp.flat(.25),30),{cancel:true}),/Đã hủy/)
+})
+
+test('an animated WebP is refused instead of waiting for ever',async()=>{
+ const id=randomUUID()+'.webp'
+ // Header, canvas and animation chunks as in a real file, without frames.
+ const chunk=(tag,body)=>{const h=Buffer.alloc(8);h.write(tag);h.writeUInt32LE(body.length,4);return Buffer.concat([h,body])}
+ const body=Buffer.concat([Buffer.from('WEBP'),chunk('VP8X',Buffer.from([2,0,0,0,63,0,0,35,0,0])),chunk('ANIM',Buffer.alloc(6)),chunk('ANMF',Buffer.alloc(16))])
+ const head=Buffer.alloc(8);head.write('RIFF');head.writeUInt32LE(body.length,4)
+ fs.writeFileSync(media(id),Buffer.concat([head,body]))
+ await assert.rejects(probe(media(id)),/WebP động/)
 })

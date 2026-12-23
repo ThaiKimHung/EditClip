@@ -29,6 +29,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 | Chức năng | Hướng xử lý |
 |---|---|
 | Chữ hoặc nhãn dán bám theo vật thể | Dự kiến làm tiếp |
+| Ảnh động | WebP động chưa dùng được, cần đổi sang MP4 |
 | Kho mẫu của cộng đồng | Chỉ có mẫu bạn tự lưu trên máy |
 | Kho nhạc, nhãn dán, hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |
 | Làm đẹp khuôn mặt, chỉnh dáng, người ảo | Cần thêm mô hình AI |

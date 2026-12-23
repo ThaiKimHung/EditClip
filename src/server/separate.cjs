@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path'),ort=require('onnxruntime-node')
-const {ff}=require('./engine.cjs')
+const {ff}=require('./engine.cjs'),{clock}=require('./clock.cjs')
 const rate=44100,N=4096,H=1024,F=1024,T=512,context=32,block=T-context*2
 const cosine=Float64Array.from({length:N},(_,k)=>Math.cos(2*Math.PI*k/N))
 const sine=Float64Array.from({length:N},(_,k)=>Math.sin(2*Math.PI*k/N))
@@ -83,7 +83,7 @@ async function separate(input,start,duration,dir,j={}){
  let fd
  try{
   j.status='Đọc âm thanh nguồn'
-  await ff(['-ss',String(start),'-i',input,'-t',String(duration),'-map','0:a:0','-ar',String(rate),'-ac','2','-f','f32le',pcm],dir,j)
+  await ff(['-ss',String(start),'-i',input,'-t',String(duration),'-map','0:a:0','-af',clock(rate),'-ar',String(rate),'-ac','2','-f','f32le',pcm],dir,j)
   const samples=Math.floor(fs.statSync(pcm).size/8)
   if(!samples)throw Error('Đoạn này không có âm thanh')
   j.status='Nạp mô hình Spleeter'

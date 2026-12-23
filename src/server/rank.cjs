@@ -1,5 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),{friendly}=require('../shared/track.js')
+const {clock,cacheName}=require('./clock.cjs')
 const dot=(x,y)=>x.reduce((s,v,i)=>s+v*y[i],0)
 const cap=x=>Math.min(1,Math.max(0,x))
 const unit=v=>{let n=Math.sqrt(dot(v,v))||1;return v.map(x=>x/n)}
@@ -30,10 +31,10 @@ async function encoder(){
 }
 function check(j){if(j.cancel)throw Error('Đã hủy')}
 async function signals(file,m,dir,j,ff){
- const path=file+'.features-v2.json'
+ const path=file+cacheName('.features-v2.json',m)
  if(fs.existsSync(path))return JSON.parse(fs.readFileSync(path))
- const audio=m.a?['-map','0:a:0','-ac','1','-ar','4000','-f','s16le','snd.raw']:[]
- await ff(['-i',file,'-map','0:v:0','-vf','fps=2,scale=48:27,format=gray','-f','rawvideo','pic.raw',...audio],dir,j)
+ const audio=m.a?['-map','0:a:0','-af',clock(4000),'-ac','1','-ar','4000','-f','s16le','snd.raw']:[]
+ await ff(['-i',file,'-map','0:v:0','-vf','fps=2:start_time=0,scale=48:27,format=gray','-f','rawvideo','pic.raw',...audio],dir,j)
  const a=fs.readFileSync(p.join(dir,'pic.raw')),b=m.a?fs.readFileSync(p.join(dir,'snd.raw')):Buffer.alloc(0)
  const out=[],n=48*27
  for(let i=0;i<a.length;i+=n){

@@ -128,6 +128,8 @@ async function test(){
   const light=(await saved(d=>d.clips[0].id!==original,'the first tab finishes')).clips[0].id
   await copy.waitForTimeout(2500)
   assert.doesNotMatch(await copy.textContent('#status'),/chống rung/i)
+  assert.equal(await copy.textContent('#projectSaved'),'Đã lưu','no conflict in the copy either')
+  assert.equal(await copy.evaluate(()=>d.assets.some(m=>m.stable?.strength==='light')),false)
   await click('#steadyOff')
   await saved(d=>d.clips[0].id===original&&d.assets.some(m=>m.id===light),'no conflict')
   await copy.close()

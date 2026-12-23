@@ -310,12 +310,20 @@ async function steady(id,strength,progress){
  try{
   await api('run',{mode:'stabilize',id:source.id,strength})
   const m=await steadied(progress)
-  forgetSteady()
+  forgetSteady();takeSteady(m)
   return m
  }catch(e){forgetSteady(e);throw e}
  finally{release()}
 }
 const steadyMark=()=>'lumacut.steady.'+Projects.route('')
+// The first tab that receives a finished video takes it. False when another one has.
+function takeSteady(m){
+ try{
+  if(localStorage.getItem(steadyMark())===m.id)return false
+  localStorage.setItem(steadyMark(),m.id)
+ }catch{}
+ return true
+}
 // A lost connection, which is also how a reload ends the last request, says nothing about the job.
 const forgetSteady=e=>{if(!(e instanceof TypeError))try{sessionStorage.removeItem(steadyMark())}catch{}}
 // Waits for the running job and returns its new video.
@@ -338,14 +346,16 @@ function working(on){
 // which clip it was meant for is not known any more.
 async function resumeSteady(){
  let mark
- try{mark=JSON.parse(sessionStorage.getItem(steadyMark()));sessionStorage.removeItem(steadyMark())}catch{}
+ try{mark=JSON.parse(sessionStorage.getItem(steadyMark()))}catch{}
  if(!Array.isArray(mark))return
- // After a reload the lock of the old page is gone within moments. In a copy of a tab that still works it is not.
- let release=()=>{}
- if(navigator.locks)try{await new Promise((ok,no)=>navigator.locks.request(steadyMark(),{signal:AbortSignal.timeout(2000)},()=>new Promise(done=>{release=done;ok()})).catch(no))}catch{return}
- try{await finishSteady(mark)}finally{release()}
+ // After a reload the lock of the old page is gone within moments. A copy of a tab waits here until that tab is
+ // done, or closed.
+ const finish=()=>finishSteady(mark)
+ return navigator.locks?navigator.locks.request(steadyMark(),finish):finish()
 }
 async function finishSteady(mark){
+ if(busy)return
+ try{sessionStorage.removeItem(steadyMark())}catch{}
  const r=await api('status'),made=r.result?.stable
  if(r.mode!=='stabilize'||!r.busy&&!r.error&&(made?.id!==mark[0]||made.strength!==mark[1]))return
  // Another reload has to find it as well.
@@ -354,6 +364,7 @@ async function finishSteady(mark){
  try{
   const m=await steadied(status)
   forgetSteady()
+  if(!takeSteady(m))return
   if(asset(m.stable.id)&&!asset(m.id)){d.assets.push(m);refresh()}
   $('steadyLevel').value=m.stable.strength
   status('Đã chống rung xong. Chọn đoạn, để nguyên mức rồi bấm “Chống rung đoạn này” để dùng.')
