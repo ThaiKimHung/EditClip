@@ -176,7 +176,7 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Đường cong tốc độ cho đoạn video gốc.
 - [ ] Nhóm lớp và lớp điều chỉnh màu cho mọi lớp bên dưới.
 - [ ] Lịch sử phiên bản dự án, khôi phục thành bản sao.
-- [ ] Chữ, hình hoặc video phủ bám theo một vật thể trong video gốc.
+- [ ] Chữ, hình hoặc video phủ bám theo một vật thể trong video gốc, có thể đổi cỡ và xoay theo.
 - [ ] Che mờ một vùng hình tròn hoặc chữ nhật bằng ô vuông hay làm mờ, có thể bám theo vật thể.
 - [ ] Tệp Kiem-tra.cmd xem máy, bộ mã hóa, trang web, chạy bài thử và ghi báo cáo.
 
@@ -240,3 +240,4 @@ Mỗi lần kiểm thử, thêm một dòng và ghi rõ có dùng cache hay khô
 | v1.0, bám theo vật thể | Vật thể vẽ sẵn trên video tạo bằng FFmpeg và ảnh phong cảnh giả lập rung tay | macOS, FFmpeg 7.1.1, bộ mã hóa CPU | Lớp dài 2 phút mất khoảng 14 giây | Trên ảnh phong cảnh lệch trung bình 1 đến 2 điểm ảnh trên khung rộng 1280. Trên bản xuất thật không trễ khung hình. Khi vật biến mất, 11 trên 360 lượt thử vẫn nhận nhầm nền. Chưa thử với cảnh quay thật và Windows |
 | v1.0, tốc độ và tự kiểm tra | Giọng đọc 18 giây từ 0,25× đến 4×. Video lặp dài 60 phút có một vết cắt | macOS, FFmpeg 7.1.1, bộ mã hóa CPU | Chuẩn bị khung hình để bám giảm từ 74 giây và 1,67 GB xuống 0,5 giây và 2 MB. Xuất 20 phút ở 1,5× thêm khoảng 5 giây để đo độ to | Tiếng nói ở tốc độ khác 1× trước đây nhỏ đi 1,8 đến 4,1 dB, nay lệch dưới 0,6 dB, kể cả khi có nhạc hay tiếng vỗ tay xen vào. Khung hình dùng để bám trùng với bản xuất ở nguồn 24 đến 60 fps, tốc độ 0,25× đến 4×. Đổi tốc độ bằng bộ của đường cong làm sai nốt trầm và hợp âm nên không dùng cho tốc độ đều. Chưa chạy trên Windows |
 | v1.0, xem trước LUT | LUT 17 điểm cho ảnh và lớp điều chỉnh, 17 kiểu tệp .cube | macOS, Chrome, FFmpeg 7.1.1 | Đọc LUT 33 điểm khoảng 20 ms, thêm khoảng 10 ms mỗi khung hình cho lớp video 640×360 | Lớp ảnh dùng đúng công thức của FFmpeg, lệch nhiều nhất 1 mức màu. Lớp điều chỉnh là gần đúng: lệch bản dựng trung bình 2,1 mức, không có LUT là 2,0 mức. Chưa chạy trên Windows |
+| v1.0, xoay theo vật thể | Cảnh vẽ sẵn quay đến 12° mỗi khung hình và video tạo bằng FFmpeg | macOS, FFmpeg 7.1.1, Chrome | Dò 90 khung hình khoảng 0,3 đến 0,4 giây | Góc lệch nhiều nhất 0,33° trên cảnh vẽ sẵn. Khi vật biến mất, 60 lượt thử không nhận nhầm nền. Thanh dán vào vật quay lệch dưới 5 điểm ảnh và 3° trên bản xuất. Chưa thử với cảnh quay thật và Windows |

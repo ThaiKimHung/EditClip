@@ -86,7 +86,7 @@
    finally{lockLayer(false);window.resourceProgress?.();focusSteady()}
   },
   // Lets a layer move with something in the main video, chosen on the picture at the playhead.
-  async follow(uid,size){
+  async follow(uid,size,turn){
    let l=layers().find(x=>x.uid===uid)
    if(busy||picking||!l||l.locked)return
    play(false)
@@ -107,7 +107,7 @@
    try{
     if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
     same()
-    const job=await api('run',{mode:'follow',clips:d.clips,opt:d.opt,box,at,from,to:Math.min(duration,from+long)})
+    const job=await api('run',{mode:'follow',clips:d.clips,opt:d.opt,box,at,from,to:Math.min(duration,from+long),turn:!!turn})
     let r
     while((r=await progress(job)).busy&&!r.error){
      window.resourceProgress?.(r);message(r.status||'Đang xử lý…')
@@ -115,12 +115,12 @@
     }
     if(r.error)throw Error(r.error)
     same()
-    const {samples,start,length}=r.result,told={},keys=Follow.keys(l,samples,start,size,told)
+    const {samples,start,length}=r.result,told={},[wide,high]=Track.size(d.opt.ratio,720),keys=Follow.keys(l,samples,start,size,told,turn?wide/high:0)
     if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
     const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
     if(told.off>.006)note+=' Vật di chuyển phức tạp nên lớp có thể lệch một chút. Tách lớp thành phần ngắn hơn để bám sát hơn.'
-    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:size?'size':true})})
+    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:[size&&'size',turn&&'turn'].filter(Boolean).join('+')||true})})
    }catch(e){message(Track.friendly(e))}
    finally{lockLayer(false);window.resourceProgress?.();focusFollow()}
   },

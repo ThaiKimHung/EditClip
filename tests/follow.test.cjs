@@ -22,12 +22,12 @@ function texture(w,h,cell){
  }
 }
 const back=texture(W,H,14),thing=texture(60,60,7)
-// A round object of 44 pixels at path(i)={x,y,s,hidden,dim}, over still detail with grain.
+// A round object of 44 pixels at path(i)={x,y,s,a,hidden,dim}, over still detail with grain. a is its angle in degrees.
 function scene(at){
  return i=>{
-  const {x,y,s=1,hidden,dim=1,cut}=at(i),data=new Uint8Array(W*H)
+  const {x,y,s=1,a:angle=0,hidden,dim=1,cut}=at(i),data=new Uint8Array(W*H),cos=Math.cos(angle*Math.PI/180),sin=Math.sin(angle*Math.PI/180)
   for(let b=0,k=0;b<H;b++)for(let a=0;a<W;a++,k++){
-   const u=(a-x)/s,v=(b-y)/s,inside=!hidden&&u*u+v*v<22*22
+   const p=(a-x)/s,q=(b-y)/s,u=p*cos+q*sin,v=q*cos-p*sin,inside=!hidden&&u*u+v*v<22*22
    data[k]=Math.max(0,Math.min(255,(cut?255-back(W-a,H-b):inside?thing(u+30,v+30):back(a,b))*dim+(random()-.5)*10))
   }
   return new Frame(data,W,H)
@@ -100,6 +100,31 @@ test('a short gap is bridged and following ends when the object is gone or the s
  await assert.rejects(follow(scene(move),10,0,{x:80,y:100,w:40,h:40},job),/Đã hủy/)
 })
 
+test('the angle of the object is found in both directions and over full turns, only when asked for',async()=>{
+ const run=async(at,count,start)=>{
+  const p=at(start),rows=await follow(scene(at),count,start,{x:p.x,y:p.y,w:40,h:40},{},()=>{},true)
+  for(const [i,x,y,,a] of rows){
+   const want=at(i);if(want.hidden)continue
+   assert.ok(Math.abs(a-(want.a-p.a))<1,'angle '+a+' at '+i+' want '+(want.a-p.a))
+   assert.ok(Math.hypot(x-want.x,y-want.y)<2,'place at '+i)
+  }
+  return rows
+ }
+ assert.equal((await run(i=>({x:190+90*Math.sin(i/14),y:105+50*Math.cos(i/19),a:50*Math.sin(i/9)}),90,40)).length,90)
+ const wheel=await run(i=>({x:140+i,y:110,a:9*i}),90,30)
+ assert.ok(wheel.length===90&&wheel.at(-1)[4]>530&&wheel[0][4]<-265)
+ assert.equal((await run(i=>({x:200,y:100,a:-2*i,s:1+.006*i}),80,0)).length,80)
+ const gap=await run(i=>({x:120+i,y:100,a:2*i,hidden:i>=30&&i<42}),90,0)
+ assert.ok(gap.some(r=>r[0]>85)&&!gap.some(r=>r[0]>=32&&r[0]<41))
+ const gone=await run(i=>({x:80+2*i,y:100,a:i,hidden:i>=50}),110,0)
+ assert.ok(gone.at(-1)[0]>=48&&gone.at(-1)[0]<=51,'last '+gone.at(-1)[0])
+ assert.ok((await follow(scene(()=>({x:200,y:100})),5,0,{x:200,y:100,w:40,h:40})).every(r=>r.length===4))
+ // Rings look the same at every angle. Their place can still be followed.
+ const rings=new Frame(Uint8Array.from({length:W*H},(_,k)=>128+90*Math.cos(Math.hypot(k%W-100,(k/W|0)-100)/2.5)),W,H),box={x:100.5,y:100.5,w:40,h:40}
+ await assert.rejects(follow(()=>rings,5,0,box,{},()=>{},true),/tròn đều/)
+ assert.equal((await follow(()=>rings,5,0,box)).length,5)
+})
+
 const layer=extra=>({uid:'a',kind:'text',text:'Chữ',at:3,duration:4,x:.5,y:.3,scale:.1,rotation:10,opacity:.8,keys:[],...extra})
 const samples=Array.from({length:120},(_,i)=>[i/30,.4+.2*Math.sin(i/20),.5+.1*Math.cos(i/25),1+i/240])
 
@@ -127,6 +152,36 @@ test('keys keep the distance to the object, stay few and leave turning and opaci
  assert.equal(Follow.keys(l,samples.slice(0,1),0),null)
  const still=layer({keys,follow:true});Follow.stop(still,2)
  assert.deepEqual([still.keys.length,'follow' in still,Math.abs(still.x-.5)<.004],[0,false,true])
+})
+
+test('a layer turns with the object and around it, and its own angle comes back',()=>{
+ const wide=16/9,path=Array.from({length:120},(_,i)=>[i/30,.5+.1*Math.sin(i/30),.5,1+i/240,-4*i]),rad=Math.PI/180
+ const l=layer({x:.6,y:.45,keys:[{t:0,x:.6,y:.45,scale:.1,rotation:10,opacity:1},{t:4,x:.6,y:.45,scale:.1,rotation:50,opacity:1}]})
+ for(const size of [false,true]){
+  const followed={...l,follow:'turn',keys:Follow.keys(l,path,1,size,{},wide)}
+  for(let i=0;i<120;i++){
+   const [t,x,y,s,a]=path[i],turn=(a-path[30][4])*rad,k=size?s/path[30][3]:1,p=Motion.pose(followed,t)
+   // In units of the height of the frame, where a turn keeps the distance.
+   const dx=(.6-path[30][1])*wide,dy=-.05
+   assert.ok(Math.abs((p.x-x)*wide-(dx*Math.cos(turn)-dy*Math.sin(turn))*k)<.006&&Math.abs(p.y-y-(dx*Math.sin(turn)+dy*Math.cos(turn))*k)<.006,'place at '+t)
+   assert.ok(Math.abs(p.rotation-(10+10*t+a-path[30][4]))<1.5,'angle '+p.rotation+' at '+t)
+  }
+  // Stopping, following once more without turning, and a cut give the own angle back; what is seen at the time stays.
+  const own=t=>10+10*t,seen=Motion.pose(followed,2).rotation
+  const stopped=structuredClone(followed);Follow.stop(stopped,2)
+  const again={...l,follow:true,keys:Follow.keys(followed,path,2)},cut=structuredClone({...followed,keys:Motion.cut(followed,1,4),duration:3});Follow.stop(cut,1)
+  for(let t=0;t<=3;t+=.25){
+   for(const x of [stopped,again])assert.ok(Math.abs(Motion.pose(x,t).rotation-(seen+own(t)-own(2)))<.05,'own angle at '+t)
+   assert.ok(Math.abs(Motion.pose(cut,t).rotation-(seen+own(t+1)-own(2)))<.05,'cut at '+t)
+  }
+  assert.ok(![...stopped.keys,...again.keys].some(k=>'spin' in k))
+  // Without keys of its own it is left as it is seen.
+  const plain=layer();plain.keys=Follow.keys(plain,path,0,size,{},wide);const at2=Motion.pose(plain,2).rotation;Follow.stop(plain,2)
+  assert.deepEqual([plain.keys.length,Math.abs(plain.rotation-at2)<1e-6,'spin' in plain],[0,true,false])
+ }
+ assert.equal('spin' in Edits.tidy([{...l,spin:3,keys:[]}])[0],false)
+ // Paths without an angle, and layers that do not ask for it, are as before.
+ assert.deepEqual(Follow.keys(l,path,1),Follow.keys(l,path.map(r=>r.slice(0,4)),1,false,{},wide).map(({spin,...k})=>k))
 })
 
 test('a gap in the path does not pull the layer off the object',()=>{
@@ -371,4 +426,44 @@ test('a layer with as many keys as allowed still exports, in the places the prev
   const p=Motion.pose(l,t)
   assert.ok(n&&Math.abs(x/n/320-p.x)<.02&&Math.abs(y/n/180-p.y)<.03,[t,x/n/320,p.x,y/n/180,p.y].join(' '))
  }
+})
+
+// Middle and long axis, in degrees from 0 to 180, of what is white at time t of an exported file.
+async function bar(f,t){
+ const dir=fs.mkdtempSync(path.join(home,'read-'))
+ await ff(['-ss',String(t),'-i',path.join(out,f),'-frames:v','1','-vf','scale=640:360','-pix_fmt','gray','-f','rawvideo','f.raw'],dir)
+ const b=fs.readFileSync(path.join(dir,'f.raw')),at=[];b.forEach((v,i)=>{if(v>215)at.push([i%640,i/640|0])})
+ const n=at.length,x=at.reduce((s,p)=>s+p[0],0)/n,y=at.reduce((s,p)=>s+p[1],0)/n
+ const [a,c,d]=at.reduce((s,p)=>[s[0]+(p[0]-x)**2,s[1]+(p[1]-y)**2,s[2]+(p[0]-x)*(p[1]-y)],[0,0,0])
+ return {n,x,y,angle:(Math.atan2(2*d,a-c)*90/Math.PI+180)%180}
+}
+const bent=(a,b)=>Math.abs(((a-b)%180+270)%180-90)
+
+test('a bar that turns with an object of a real video is glued to it in the export',async()=>{
+ const id=randomUUID()+'.mp4',image=randomUUID()+'.png',badge=path.join(home,'turning.png')
+ await ff(['-f','lavfi','-i',"nullsrc=s=9x9,geq=lum='30+mod(X*X*37+Y*Y*53+X*Y*91+X*17+Y*29,151)':cb=128:cr=128,scale=90:90:flags=bicubic,format=rgba",'-frames:v','1',badge])
+ await ff(['-f','lavfi','-i','color=c=0x304050:s=640x360:r=30:d=5','-loop','1','-r','30','-i',badge,'-filter_complex',"[1]rotate='-50*t*PI/180':ow=130:oh=130:c=black@0[b];[0][b]overlay=x='100+50*t':y=115:shortest=1[v]",'-map','[v]','-c:v','libx264','-crf','14','-pix_fmt','yuv420p',media(id)])
+ await ff(['-f','lavfi','-i','color=white:s=80x16','-frames:v','1',media(image)])
+ const clips=[{id,start:0,end:5,volume:1,title:'',lines:[]}],middle=t=>[165+50*t,180],at=1,duration=3.5
+ const r=await task({mode:'follow',clips,opt:{ratio:'16:9'},box:{x:middle(2)[0]/640,y:.5,w:.12,h:.21},at:2,from:at,to:at+duration,turn:true},{})
+ assert.ok(r.samples.length>=104&&r.samples.every(([t,,,,a])=>Math.abs(a+50*(at+t-2))<1.5),JSON.stringify(r.samples.filter(([t,,,,a])=>Math.abs(a+50*(at+t-2))>=1.5).slice(0,5)))
+ // To the right of the badge and above it at 2 s.
+ const l={uid:'i',kind:'image',id:image,at,duration,x:(middle(2)[0]+80)/640,y:140/360,scale:80/640,rotation:20,opacity:1,speed:1,volume:1,offset:0,fx:'',transition:'',brightness:0,contrast:1,saturation:1,keys:[]}
+ l.keys=Follow.keys(l,r.samples,r.start,false,{},16/9);l.follow='turn'
+ const [f]=await task({mode:'merge',clips,opt:{ratio:'16:9',resolution:720,layers:[l],multitrack:true}},{})
+ for(const t of [1.2,2,3,4.2]){
+  const a=-50*(t-2)*Math.PI/180,[x,y]=middle(t),got=await bar(f,t+.001)
+  assert.ok(Math.hypot(got.x-(x+80*Math.cos(a)+40*Math.sin(a)),got.y-(y+80*Math.sin(a)-40*Math.cos(a)))<5,t+' '+JSON.stringify(got))
+  assert.ok(bent(got.angle,20-50*(t-2))<3,t+' angle '+got.angle)
+ }
+})
+
+test('a layer on a wheel goes on turning in the export after many turns',async()=>{
+ const id=randomUUID()+'.mp4',image=randomUUID()+'.png'
+ await ff(['-f','lavfi','-i','color=black:s=640x360:r=30:d=4','-c:v','libx264','-pix_fmt','yuv420p',media(id)])
+ await ff(['-f','lavfi','-i','color=white:s=160x20','-frames:v','1',media(image)])
+ const l={uid:'i',kind:'image',id:image,at:0,duration:4,x:.5,y:.5,scale:.25,rotation:0,opacity:1,speed:1,volume:1,offset:0,fx:'',transition:'',brightness:0,contrast:1,saturation:1}
+ l.keys=[{t:0,x:.5,y:.5,scale:.25,opacity:1,rotation:3590,spin:3590},{t:4,x:.5,y:.5,scale:.25,opacity:1,rotation:3750,spin:3750}]
+ const [f]=await task({mode:'merge',clips:[{id,start:0,end:4,volume:1,title:'',lines:[]}],opt:{ratio:'16:9',resolution:480,layers:[l],multitrack:true}},{})
+ for(const t of [1,2,3]){const got=await bar(f,t+.001);assert.ok(bent(got.angle,Motion.pose(l,t).rotation)<3,t+' '+got.angle+' want '+Motion.pose(l,t).rotation%180)}
 })

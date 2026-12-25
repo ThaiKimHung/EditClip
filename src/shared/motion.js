@@ -4,6 +4,8 @@
 ;(()=>{
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  const props=['x','y','scale','rotation','opacity']
+ // The largest angle, in degrees either way: a layer on a wheel turns many times.
+ const furthest=1e5
  const defaults={x:.5,y:.5,scale:.4,rotation:0,opacity:1}
  const textLayer=l=>l.kind==='text'||l.kind==='subtitle'
  const sameKey=(k,t)=>Math.abs(k.t-t)<.001
@@ -27,8 +29,10 @@
    const start=a[prop]??initial(l,prop)
    result[prop]=start+((b[prop]??initial(l,prop))-start)*fraction
   }
-  // The part of the size that came from a followed object, see follow.js. It stays with the keys through every cut.
+  // The part of the size and of the angle that came from a followed object, see follow.js. They stay with the keys
+  // through every cut.
   if((a.grow??b.grow)!==undefined)result.grow=(a.grow??1)+((b.grow??1)-(a.grow??1))*fraction
+  if((a.spin??b.spin)!==undefined)result.spin=(a.spin??0)+((b.spin??0)-(a.spin??0))*fraction
   return result
  }
  function putKey(l,t,values){
@@ -138,6 +142,6 @@
   if(prop==='x'&&old(l)==='slide')expr+='-max(0,1-'+clock+'/'+Math.min(.35,l.duration)+')'
   return animatedExpression(expr,l,prop,clock)
  }
- const api={pose,putKey,cut,animated,expression,num,eases,props,textLayer,sameKey,anims,shownAnims,old}
+ const api={pose,putKey,cut,animated,expression,num,eases,props,furthest,textLayer,sameKey,anims,shownAnims,old}
  if(typeof module!=='undefined')module.exports=api;else window.Motion=api
 })()

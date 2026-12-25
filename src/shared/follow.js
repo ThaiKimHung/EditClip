@@ -1,6 +1,6 @@
 'use strict'
-// Turns the path of a followed object into keys of a layer. samples are rows [time in the layer, x, y, size], with
-// x and y as parts of the frame and size 1 where the object was chosen.
+// Turns the path of a followed object into keys of a layer. samples are rows [time in the layer, x, y, size, angle],
+// with x and y as parts of the frame, size 1 where the object was chosen and the angle in degrees, which may be absent.
 ;(()=>{
  const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
@@ -37,7 +37,7 @@
   return [...keep].sort((a,b)=>a-b).map(i=>rows[i])
  }
  // What the layer does besides moving: rows of turning, opacity and size, with eased parts as short straight steps.
- // Empty when none of them changes. The part of the size that came from an object is taken out.
+ // Empty when none of them changes. The parts of size and angle that came from an object are taken out.
  function own(l){
   const keys=[...l.keys||[]].sort((a,b)=>a.t-b.t),times=new Set([0,l.duration])
   keys.forEach((key,i)=>{
@@ -48,32 +48,36 @@
    else for(let n=1;n<8;n++)times.add(key.t+length*n/8)
   })
   const rows=[...times].filter(t=>t>=0&&t<=l.duration).sort((a,b)=>a-b).map(t=>{
-   const {rotation,opacity,scale,grow=1}=Motion.pose(l,t)
-   return {t,rotation,opacity,scale:scale/grow}
+   const {rotation,opacity,scale,grow=1,spin=0}=Motion.pose(l,t)
+   return {t,rotation:rotation-spin,opacity,scale:scale/grow}
   })
   const out=reduce(rows,.0005,{rotation:.01,opacity:1,scale:1})
   return out.length<3&&['rotation','opacity','scale'].every(p=>Math.abs(out[0][p]-out.at(-1)[p])<1e-6)?[]:out
  }
  // The keys that keep the layer where it is on the object at time `start`. size also lets it grow with the object.
+ // aspect, the width of the frame by its height, lets it turn with the object and around it, as if it were glued on.
  // told.off becomes how far, in parts of the frame, the layer may be from the path when that needs too many keys.
- function keys(l,samples,start,size=false,told={}){
+ function keys(l,samples,start,size=false,told={},aspect=0){
   if(samples.length<2)return null
   const xs=smooth(samples,1,2),ys=smooth(samples,2,2),sizes=smooth(samples,3,6)
+  const turn=aspect>0&&samples[0].length>4,angles=turn?smooth(samples,4,3):[]
   const from=samples.reduce((best,row,i)=>Math.abs(row[0]-start)<Math.abs(samples[best][0]-start)?i:best,0)
-  const base=Motion.pose(l,start),largest=Motion.textLayer(l)?.3:2,seen=base.grow??1
+  const base=Motion.pose(l,start),largest=Motion.textLayer(l)?.3:2,seen=base.grow??1,turned=base.spin??0
   const rows=samples.map(([t],i)=>{
-   const k=size?sizes[i]/sizes[from]:1
-   return {t,k,x:clamp(xs[i]+(base.x-xs[from])*k,0,1),y:clamp(ys[i]+(base.y-ys[from])*k,0,1)}
+   const k=size?sizes[i]/sizes[from]:1,a=turn?angles[i]-angles[from]:0,cos=Math.cos(a*Math.PI/180),sin=Math.sin(a*Math.PI/180)
+   const dx=base.x-xs[from],dy=base.y-ys[from]
+   return {t,k,a,x:clamp(xs[i]+(dx*cos-dy*sin/(aspect||1))*k,0,1),y:clamp(ys[i]+(dx*sin*(aspect||1)+dy*cos)*k,0,1)}
   }).filter(row=>row.t<=l.duration+.001)
-  const scales={x:1,y:1,k:base.scale}
+  // An angle counts by how far it moves the edge of the layer; a degree is always as much as may be off, or more.
+  const scales={x:1,y:1,k:base.scale,a:Math.max(.0015,base.scale*Math.PI/360)}
   let limit=.0015,out=reduce(rows,limit,scales)
   while(out.length>most(l))out=reduce(rows,limit*=1.15,scales)
   told.off=limit
   const at=t=>{
    const b=out.find(r=>r.t>=t)||out.at(-1),a=out.findLast(r=>r.t<=t)||out[0],u=a===b?0:(t-a.t)/(b.t-a.t),mix=p=>a[p]+(b[p]-a[p])*u
    // The layer's own size goes on from what is seen at the start; a size from an earlier object ends here.
-   const {rotation,opacity,scale,grow=1}=Motion.pose(l,t),own=scale/grow*seen,now=clamp(own*mix('k'),.01,largest)
-   return {t,x:+mix('x').toFixed(5),y:+mix('y').toFixed(5),scale:now,rotation,opacity,...size&&{grow:now/own}}
+   const {rotation,opacity,scale,grow=1,spin=0}=Motion.pose(l,t),own=scale/grow*seen,now=clamp(own*mix('k'),.01,largest)
+   return {t,x:+mix('x').toFixed(5),y:+mix('y').toFixed(5),scale:now,rotation:rotation-spin+turned+mix('a'),opacity,...size&&{grow:now/own},...turn&&{spin:mix('a')}}
   }
   // The layer's own times come first: next to a jump a moment earlier is a different value.
   const times=own(l).map(r=>r.t),mine=[...times]
@@ -83,8 +87,8 @@
  // Back to one place, the one at time t, with the size seen there. Turning, opacity and the layer's own changes of
  // size go on.
  function stop(l,t=l.duration/2){
-  const {grow=1,...place}=Motion.pose(l,clamp(t,0,l.duration)),{x,y}=place
-  const keys=own(l).map(row=>({...row,x,y,scale:clamp(row.scale*grow,.01,Motion.textLayer(l)?.3:2)}))
+  const {grow=1,spin=0,...place}=Motion.pose(l,clamp(t,0,l.duration)),{x,y}=place
+  const keys=own(l).map(row=>({...row,x,y,rotation:row.rotation+spin,scale:clamp(row.scale*grow,.01,Motion.textLayer(l)?.3:2)}))
   Object.assign(l,keys.length?{x,y}:place);l.keys=keys;delete l.follow
  }
  const api={keys,stop,most}

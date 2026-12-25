@@ -28,7 +28,7 @@ function reach(l,value,d,fps,w,h){
  let U=0,V=0
  for(let n=0;n<=Math.ceil(d*fps);n++){
   const p=Motion.animated(l,Math.min(d,n/fps)),f=num(p.scale,.001,4,value)/value
-  const x=num(p.x,-1,2,.5)*w,y=num(p.y,-1,2,.5)*h,angle=num(p.rotation,-7200,7200,0)*Math.PI/180
+  const x=num(p.x,-1,2,.5)*w,y=num(p.y,-1,2,.5)*h,angle=num(p.rotation,-2*Motion.furthest,2*Motion.furthest,0)*Math.PI/180
   const cos=Math.cos(angle),sin=Math.sin(angle)
   for(const dx of [-x,w-x])for(const dy of [-y,h-y]){
    U=Math.max(U,Math.abs(dx*cos+dy*sin)/f);V=Math.max(V,Math.abs(dy*cos-dx*sin)/f)
@@ -52,7 +52,7 @@ function bound(l,[sw,sh],w,h,d,fps){
   return {cut:{m,n,w:even((cw-2*m)*k),h:even((ch-2*n)*k),kw,kh,x:(W-kw)/2,y:(H-kh)/2,W,H}}
  }
  // The smaller layer must fit a canvas of twice the frame, turned in any direction if it rotates.
- const turns=Motion.expression(l,'rotation',-3600,3600,0)!=='0'
+ const turns=Motion.expression(l,'rotation',-Motion.furthest,Motion.furthest,0)!=='0'
  const most=Math.min(1,.98*(turns?2*Math.min(w,h)/Math.hypot(W,H):Math.min(2*w/W,2*h/H)))
  // Whole pixels of a tiny picture distort its shape once magnified, so take the size that rounds best.
  let best
@@ -189,7 +189,7 @@ function fade(src,i,opacity,d,fps,graph){
 // shows the layer, for one that must be right on every frame: its clock then starts as late as that frame does.
 function place({l,i,src,scale,video,at,d,w,h,fps,graph,first}){
  const exact=first!==undefined,late=exact?(first/fps-at).toFixed(9):0,since=t=>exact?'('+t+'+'+late+')':t
- const opacity=Motion.expression(l,'opacity',0,1,1,since('T')),rotation=Motion.expression(l,'rotation',-3600,3600,0,since('t'))
+ const opacity=Motion.expression(l,'opacity',0,1,1,since('T')),rotation=Motion.expression(l,'rotation',-Motion.furthest,Motion.furthest,0,since('t'))
  const pictured=l.kind==='image'||l.kind==='video',blend=pictured?Look.blends[Look.spec(l).blend][1]:''
  if(pictured||l.kind==='adjust')scale=baseScale(l)
  src+=',format=rgba'

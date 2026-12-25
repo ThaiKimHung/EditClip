@@ -137,11 +137,14 @@ function weight(n,m){
  return weights.get(key)
 }
 // n by m samples of the box, without their mean and with length one, so that light changes do not matter.
-// null when the box is a plain area. Samples outside the picture repeat its edge.
-function patch(frame,x,y,w,h,n,m,into=new Float32Array(n*m)){
- const share=weight(n,m)
+// null when the box is a plain area. Samples outside the picture repeat its edge. a turns the box, clockwise.
+function patch(frame,x,y,w,h,n,m,into=new Float32Array(n*m),a=0){
+ const share=weight(n,m),cos=Math.cos(a),sin=Math.sin(a)
  let mean=0
- for(let j=0,k=0;j<m;j++)for(let i=0;i<n;i++,k++)mean+=share[k]*(into[k]=frame.at(x+((i+.5)/n-.5)*w-.5,y+((j+.5)/m-.5)*h-.5))
+ for(let j=0,k=0;j<m;j++)for(let i=0;i<n;i++,k++){
+  const u=((i+.5)/n-.5)*w,v=((j+.5)/m-.5)*h
+  mean+=share[k]*(into[k]=frame.at(x+(u*cos-v*sin)-.5,y+(u*sin+v*cos)-.5))
+ }
  let sum=0
  for(let k=0;k<into.length;k++){into[k]=(into[k]-mean)*Math.sqrt(share[k]);sum+=into[k]*into[k]}
  if(sum<4)return null
@@ -153,8 +156,10 @@ const dot=(a,b)=>{let s=0;for(let k=0;k<a.length;k++)s+=a[k]*b[k];return s}
 // Where a parabola through three neighbouring scores has its top, from -.5 to .5.
 const top=(a,b,c)=>{const d=a-2*b+c;return d<0?clamp((a-c)/(2*d),-.5,.5):0}
 
-// Follows the box from one frame on. next(frame) returns {x,y,s,score}, or null while the part is not found.
-function tracker(first,box){
+// Follows the box from one frame on. next(frame) returns {x,y,s,a,v}, or null while the part is not found. The angle a
+// is only looked for with `turn`; it counts on over full turns.
+const DEGREE=Math.PI/180
+function tracker(first,box,turn=false){
  const {w,h}=box,n=clamp(Math.round(w/2),8,24),m=clamp(Math.round(h/2),8,24)
  const cn=clamp(Math.round(w/4),4,16),cm=clamp(Math.round(h/4),4,16)
  const original=patch(first,box.x,box.y,w,h,n,m)
@@ -162,34 +167,45 @@ function tracker(first,box){
  // Along a straight edge every place looks the same.
  const slide=[[1,0],[0,1],[.7,.7],[.7,-.7]].map(([a,b])=>patch(first,box.x+a*w*.12,box.y+b*h*.12,w,h,n,m)).map(q=>q?dot(q,original):1)
  if(Math.max(...slide)>.985)throw Error('Vùng chọn chỉ có cạnh thẳng nên không giữ được vị trí. Chọn chỗ có góc hoặc nhiều chi tiết hơn.')
+ if(turn&&Math.min(...[-20,20].map(q=>patch(first,box.x,box.y,w,h,n,m,undefined,q*DEGREE)).map(q=>q?dot(q,original):1))>.985)
+  throw Error('Vùng chọn tròn đều nên không biết góc xoay. Chọn chỗ có chi tiết lệch tâm, hoặc tắt Xoay theo vật thể.')
  let near=patch(first.small(),box.x/4,box.y/4,w/4,h/4,cn,cm),model=original.slice()
  const work=new Float32Array(n*m),coarse=new Float32Array(cn*cm)
- let {x,y}=box,s=1,vx=0,vy=0,missing=0,usual=.95
- const score=(frame,to,px,py,ps)=>{
-  const q=patch(frame,px,py,w*ps,h*ps,n,m,work)
+ let {x,y}=box,s=1,a=0,vx=0,vy=0,va=0,missing=0,usual=.95
+ const score=(frame,to,px,py,ps,pa)=>{
+  const q=patch(frame,px,py,w*ps,h*ps,n,m,work,pa)
   return q?dot(q,to):-1
  }
  // The best place within `reach` pixels in steps of one, then between the pixels.
- function refine(frame,to,px,py,ps,reach){
+ function refine(frame,to,px,py,ps,reach,pa){
   let best={v:-2}
   const seen=new Map(),value=(a,b)=>{
    const key=a+','+b
-   if(!seen.has(key))seen.set(key,score(frame,to,px+a,py+b,ps))
+   if(!seen.has(key))seen.set(key,score(frame,to,px+a,py+b,ps,pa))
    return seen.get(key)
   }
   for(let b=-reach;b<=reach;b++)for(let a=-reach;a<=reach;a++){const v=value(a,b);if(v>best.v)best={v,a,b}}
   const {a,b,v}=best
   return {v,x:px+a+top(value(a-1,b),v,value(a+1,b)),y:py+b+top(value(a,b-1),v,value(a,b+1))}
  }
+ // The best angle around `pa`, in steps of `step` degrees and then between them.
+ function twist(frame,to,px,py,ps,pa,step,reach){
+  const values=Array.from({length:2*reach+3},(_,k)=>score(frame,to,px,py,ps,pa+(k-reach-1)*step*DEGREE))
+  let k=1
+  for(let i=2;i<=2*reach+1;i++)if(values[i]>values[k])k=i
+  return pa+(k-reach-1+top(values[k-1],values[k],values[k+1]))*step*DEGREE
+ }
  return frame=>{
   const little=frame.small(),wide=missing?1:0
   const guessX=x+vx,guessY=y+vy
+  // While the part is hidden it may turn on or wait, so both are tried in turns.
+  const guessA=missing%2?a:a+va*(missing+1)
   // The wide search looks a sixth of the picture around the expected place, and everywhere once the part is lost.
   const rx=wide?little.w:Math.ceil(Math.max(little.w/6,w/8)),ry=wide?little.h:Math.ceil(Math.max(little.w/6,h/8))
   const spots=[{x:guessX,y:guessY,v:0}]
   if(near)for(let j=Math.max(0,Math.round(guessY/4)-ry),J=Math.min(little.h,Math.round(guessY/4)+ry);j<=J;j++)
    for(let i=Math.max(0,Math.round(guessX/4)-rx),I=Math.min(little.w,Math.round(guessX/4)+rx);i<=I;i++){
-    const q=patch(little,i,j,w*s/4,h*s/4,cn,cm,coarse)
+    const q=patch(little,i,j,w*s/4,h*s/4,cn,cm,coarse,guessA)
     if(!q)continue
     // Of two equal places the nearer one is right.
     const v=dot(q,near)-.15*Math.hypot(i*4-guessX,j*4-guessY)/frame.w
@@ -200,49 +216,56 @@ function tracker(first,box){
    }
   let found={v:-2}
   for(const o of spots){
-   const r=refine(frame,model,o.x,o.y,s,3)
+   const r=refine(frame,model,o.x,o.y,s,3,guessA)
    r.v-=.15*Math.hypot(r.x-guessX,r.y-guessY)/frame.w
    if(r.v>found.v)found=r
   }
-  let v=score(frame,model,found.x,found.y,s)
+  let angle=guessA
+  if(turn){
+   angle=twist(frame,model,found.x,found.y,s,guessA,4,3)
+   found=refine(frame,model,found.x,found.y,s,1,angle)
+  }
+  let v=score(frame,model,found.x,found.y,s,angle)
   // Something alike far away is only believed when it looks nearly the same.
   const far=Math.hypot((found.x-guessX)/w,(found.y-guessY)/h)>s
   // An object changes slowly. When it goes, what is behind it may look a little alike: that shows as a sudden drop.
   if(v<(far||missing?Math.max(.85,usual-.06):Math.max(.6,usual-.12))){missing++;vx=vy=0;return null}
   // The part as it was chosen has the last word while it is recognised, so that small errors do not add up.
-  const anchor=refine(frame,original,found.x,found.y,s,2),sure=anchor.v>.6
+  const anchor=refine(frame,original,found.x,found.y,s,2,angle),sure=anchor.v>.6
   if(sure)found=anchor
+  if(turn)angle=twist(frame,sure?original:model,found.x,found.y,s,angle,3,1)
   // Size, from slightly smaller and larger boxes.
-  const step=.04,[less,same,more]=[1-step,1,1+step].map(q=>score(frame,sure?original:model,found.x,found.y,s*q))
+  const step=.04,[less,same,more]=[1-step,1,1+step].map(q=>score(frame,sure?original:model,found.x,found.y,s*q,angle))
   s=clamp(s*(1+step*(same>=less&&same>=more?top(less,same,more):more>less?1:-1)),.2,5)
-  if(!missing){vx=.6*(found.x-x);vy=.6*(found.y-y)}
-  missing=0;x=found.x;y=found.y
-  v=score(frame,model,x,y,s)
+  if(!missing){vx=.6*(found.x-x);vy=.6*(found.y-y);va=clamp(.6*(angle-a),-10*DEGREE,10*DEGREE)}
+  missing=0;x=found.x;y=found.y;a=angle
+  v=score(frame,model,x,y,s,a)
   usual+=.05*(v-usual)
   // While something slides over the object the pattern waits, or it would learn what covers it.
   if(v>Math.max(.7,usual-.06)&&x>w*s*.3&&y>h*s*.3&&x<frame.w-w*s*.3&&y<frame.h-h*s*.3){
-   const now=patch(frame,x,y,w*s,h*s,n,m)
+   const now=patch(frame,x,y,w*s,h*s,n,m,undefined,a)
    if(now){
     for(let k=0;k<model.length;k++)model[k]=model[k]*.92+now[k]*.08
     const f=1/Math.sqrt(dot(model,model));for(let k=0;k<model.length;k++)model[k]*=f
    }
-   const wideNow=patch(little,x/4,y/4,w*s/4,h*s/4,cn,cm)
+   const wideNow=patch(little,x/4,y/4,w*s/4,h*s/4,cn,cm,undefined,a)
    if(wideNow)near=near?near.map((q,k)=>q*.92+wideNow[k]*.08):wideNow
   }
-  return {x,y,s,v}
+  return {x,y,s,a,v}
  }
 }
-// Rows [frame, x, y, size] in order. Following stops after a second without the part; a shorter gap is bridged.
-async function follow(read,count,start,box,job={},report=()=>{}){
- const first=read(start),rows=[[start,box.x,box.y,1]]
+// Rows [frame, x, y, size] in order, with the angle in degrees as a fifth number when `turn` is set. Following stops
+// after a second without the part; a shorter gap is bridged.
+async function follow(read,count,start,box,job={},report=()=>{},turn=false){
+ const first=read(start),rows=[[start,box.x,box.y,1,...turn?[0]:[]]]
  let done=0
  for(const way of [1,-1]){
-  const next=tracker(first,box)
+  const next=tracker(first,box,turn)
   let missing=0
   for(let i=start+way;i>=0&&i<count;i+=way){
    if(job.cancel)throw Error('Đã hủy')
    const r=next(read(i))
-   if(r){rows.push([i,r.x,r.y,r.s]);missing=0}
+   if(r){rows.push([i,r.x,r.y,r.s,...turn?[r.a/DEGREE]:[]]);missing=0}
    else if(++missing>FPS)break
    if(++done%10===0){report(done);await yieldNow()}
   }
@@ -251,7 +274,7 @@ async function follow(read,count,start,box,job={},report=()=>{}){
 }
 // box has its middle and size as parts of the frame. at is the timeline time where it was drawn, from and to the time
 // of the layer.
-async function track({clips,opt,box,at,from,to},dir,job,{render,ff,home}){
+async function track({clips,opt,box,at,from,to,turn},dir,job,{render,ff,home}){
  for(const n of [box?.x,box?.y,box?.w,box?.h,at,from,to])if(!Number.isFinite(n))throw Error('Vùng chọn không hợp lệ.')
  if(to-from>LONGEST+.001)throw Error('Bám được tối đa '+LONGEST/60+' phút. Hãy rút ngắn hoặc tách lớp.')
  if(!(to-from>.1)||at<from-.01||at>to+.01)throw Error('Đặt đầu phát trong thời gian của lớp.')
@@ -273,9 +296,9 @@ async function track({clips,opt,box,at,from,to},dir,job,{render,ff,home}){
   const area={x:clamp(box.x,0,1)*w,y:clamp(box.y,0,1)*h,w:clamp(box.w,.02,1)*w,h:clamp(box.h,.02,1)*h}
   const rows=await follow(read,total,start,area,job,frame=>{
    job.status='Bám vật thể · Khung hình '+frame+' / '+total
-  })
+  },turn===true)
   return {
-   samples:rows.map(([i,x,y,s])=>[+(i/FPS).toFixed(4),+(x/w).toFixed(5),+(y/h).toFixed(5),+s.toFixed(4)]),
+   samples:rows.map(([i,x,y,s,...a])=>[+(i/FPS).toFixed(4),+(x/w).toFixed(5),+(y/h).toFixed(5),+s.toFixed(4),...a.map(q=>+q.toFixed(3))]),
    start:+(start/FPS).toFixed(4),length:total/FPS
   }
  }finally{fs.closeSync(file)}

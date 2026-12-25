@@ -183,7 +183,9 @@
     angle=((angle+540)%360)-180
     if(e.shiftKey)angle=Math.round(angle/15)*15
     else if(Math.abs(angle-Math.round(angle/90)*90)<3)angle=Math.round(angle/90)*90
-    const rotation=clamp(angle,-360,360)
+    // A layer that turns with an object stays in the turn it is in, or it would spin back to the next key.
+    if(start.spin!==undefined)angle+=360*Math.round((start.rotation-angle)/360)
+    const rotation=start.spin===undefined?clamp(angle,-360,360):angle
     write=row=>apply(row,{rotation},time)
    }else{
     let dx=(x-px)/f.w,dy=(y-py)/f.h,lineX,lineY
