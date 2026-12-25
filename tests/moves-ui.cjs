@@ -146,6 +146,56 @@ async function test(){
   assert.match(await page.textContent('#mlStatus'),/Đã bám|bám được/)
   await click('#mlDelete');await ready()
 
+  // Puts layers in place of all others, as they would be in a saved project, and selects one.
+  const base={at:0,duration:6,opacity:1,keys:[],rotation:0,volume:1,offset:0,speed:1,fx:'',brightness:0,contrast:1,saturation:1}
+  const zoom={...base,uid:'zoom',kind:'adjust',act:{type:'zoom',power:1}},pip={...base,uid:'pip',kind:'video',id:video.id,muted:true,x:.75,y:.3,scale:.3}
+  const cover={...base,uid:'cover',kind:'adjust',mosaic:.5,x:.75,y:.3,scale:.2,area:{shape:'rect',tall:1,feather:0}},words={...base,uid:'words',kind:'text',text:'Chữ',x:.3,y:.4,scale:.1}
+  const given=async(list,uid,t)=>{await page.evaluate(async list=>{d.layers=list;await save();document.querySelector('#layersWindow').close()},list);await ready();await click('#multi');await seek(t+.1);await seek(t);await page.locator('.lt-row[data-uid="'+uid+'"] .lt-kind').click();await page.waitForTimeout(150)}
+  const order=async()=>(await rows()).map(x=>x.uid).join(' '),find=async uid=>(await rows()).find(x=>x.uid===uid)
+  const drag=async(x,y)=>{const a=await centre();await page.mouse.move(...a);await page.mouse.down();await page.mouse.move(a[0]+x/2,a[1]+y/2,{steps:4});await page.mouse.move(a[0]+x,a[1]+y,{steps:4});await page.mouse.up();await ready()}
+  const fr=await page.locator('#mlFrame').boundingBox(),away=async()=>{const b=await centre();return [(b[0]-fr.x)/fr.width,(b[1]-fr.y)/fr.height]}
+
+  // An area over a video above the zoom stays over it when that is hidden and shown again. The panel and the export say
+  // that it does not go with the picture, and the button puts it there without a jump at the playhead.
+  await given([zoom,pip,cover],'cover',3)
+  const eye=page.locator('.lt-row[data-uid="pip"]');await click(eye.getByLabel('Ẩn lớp'));assert.equal(await order(),'zoom pip cover');await click(eye.getByLabel('Hiện lớp'));assert.equal(await order(),'zoom pip cover')
+  await page.locator('.lt-row[data-uid="cover"] .lt-kind').click();assert.match(await panel.textContent(),/nằm trên một hiệu ứng động/)
+  await shot('moves-warning')
+  await click('#mlExport');assert.match(await page.textContent('#exNote'),/Có vùng che/);await click('#close')
+  const before=await away();await panel.locator('[data-key="under"]').click();await ready();assert.equal(await order(),'cover zoom pip');await seek(3)
+  const after=await away();assert.ok(Math.hypot(before[0]-after[0],before[1]-after[1])<.006,'jumps from '+before+' to '+after)
+  assert.doesNotMatch(await panel.textContent(),/nằm trên một hiệu ứng động/)
+  await click('#mlExport');assert.doesNotMatch(await page.textContent('#exNote'),/Có vùng che/);await click('#close')
+
+  // Words above the zoom that begin to follow an object go below it and stay where they are seen.
+  await given([zoom,words],'words',4.5);const was=await away()
+  await panel.locator('details',{hasText:'Bám theo vật thể'}).evaluate(x=>x.open=true);await panel.locator('[data-key="follow"]').click()
+  const [px,py]=[.5+(165/640-.5)*1.45,.5+(135/360-.5)*1.45];await page.mouse.move(fr.x+(px-.11)*fr.width,fr.y+(py-.19)*fr.height);await page.mouse.down();await page.mouse.move(fr.x+(px+.11)*fr.width,fr.y+(py+.19)*fr.height,{steps:5});await page.mouse.up();await page.keyboard.press('Enter')
+  await page.waitForFunction(()=>d.layers.find(x=>x.uid==='words').follow||/Không|lỗi/i.test(document.querySelector('#mlStatus').textContent),null,{timeout:60000});await ready();await seek(4.5)
+  assert.equal(await order(),'words zoom');const now2=await away();assert.ok(Math.hypot(was[0]-now2[0],was[1]-now2[1])<.012,'words jump from '+was+' to '+now2)
+
+  // The place of rest sticks to the middle, not the place on the way in, with and without an effect above.
+  for(const more of [[],[zoom]]){
+   await given([{...words,x:.6,y:.3,animIn:{type:'left',duration:3}},...more],'words',more.length?1:1.2);const k=more.length?1+.6/6:1
+   await drag((.503-.5-(.6-.5)*k)*fr.width,0);const x=(await find('words')).x;assert.ok(Math.abs(x-.5)<1e-9,'rests at '+x)
+  }
+
+  // A group on both sides of an effect keeps its shape on the picture and stops as a whole.
+  await given([{...words,uid:'low',x:.3,y:.3,group:'g1'},zoom,{...words,uid:'high',x:.6,y:.7,group:'g1'}],'high',4)
+  const spots=async()=>{const all=[];for(const b of await page.locator('.st-box').all()){const r=await b.boundingBox();all.push([await b.getAttribute('data-uid'),(r.x+r.width/2-fr.x)/fr.width,(r.y+r.height/2-fr.y)/fr.height])}return all.sort((a,b)=>a[0]<b[0]?1:-1)}
+  const shape=([a,b])=>[b[1]-a[1],b[2]-a[2]],s0=await spots();assert.equal(s0.length,2)
+  const grab=async(x,y)=>{const s=(await spots()).find(s=>s[0]==='high'),at=[fr.x+s[1]*fr.width,fr.y+s[2]*fr.height];await page.mouse.move(...at);await page.mouse.down();await page.mouse.move(at[0]+x/2,at[1]+y/2,{steps:4});await page.mouse.move(at[0]+x,at[1]+y,{steps:4});await page.mouse.up();await ready();await seek(4)}
+  for(const [x,y] of [[.9,.1],[-.95,.05],[.1,-.9],[.05,.95]]){
+   await grab(x*fr.width,y*fr.height);const s=await spots();if(s.length<2)continue
+   const [a,b]=[shape(s0),shape(s)];assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.012,'group '+a+' became '+b)
+  }
+  const edges=(await rows()).filter(x=>x.group).flatMap(x=>[x.x,x.y]);assert.ok(edges.every(v=>v>=0&&v<=1)&&edges.some(v=>v<.01||v>.99),'at the edge '+edges)
+
+  // One flash layer whose start was cut off is not told about another one.
+  await given([{...base,uid:'one',kind:'adjust',act:{type:'flash',power:1,rate:3,from:.1,span:6}}],'one',1)
+  assert.match(await panel.textContent(),/để không quá 3 lần mỗi giây/);assert.doesNotMatch(await panel.textContent(),/lớp chớp sáng khác/)
+  await given([l],l.uid,1)
+
   // Two flash layers: the panel of the second one says that it waits.
   await seek(1.1);await click('#mlAct');await set('act-type','flash');const second=(await rows()).at(-1)
   await page.locator('.lt-block[data-uid="'+l.uid+'"]').click({position:{x:12,y:8},delay:80});await set('act-type','flash')

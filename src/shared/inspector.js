@@ -125,7 +125,8 @@
     release(node);nodes.delete(uid)
    }
    for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
-   const box={width:overlay.clientWidth,height:overlay.clientHeight},aspect=box.width/(box.height||1)
+   // Without a size while the window closes.
+   const box={width:overlay.clientWidth,height:overlay.clientHeight},aspect=box.width/box.height||1
    const acting=layers.some(l=>l.act),since=acting?Moves.lights(layers):[]
    ctx.camera?.(acting?Moves.cameras(layers,-1,time,aspect):[])
    layers.forEach((l,index)=>{
@@ -215,7 +216,10 @@
     const part=el(body,'p',(Look.area(l)?'Vùng che này':'Lớp này')+' nằm trên một hiệu ứng động nên không đi cùng hình và có thể lệch khỏi vật. ')
     const down=el(part,'button','Đưa xuống dưới hiệu ứng')
     down.type='button';down.dataset.key='under'
-    down.onclick=()=>ctx.change(all=>{const next=Moves.lower(all,all.findIndex(x=>x.uid===l.uid));all.splice(0,all.length,...next)})
+    down.onclick=()=>ctx.change(all=>{
+     const next=Moves.lower(all,all.findIndex(x=>x.uid===l.uid),ctx.get().time,overlay.clientWidth/(overlay.clientHeight||1))
+     all.splice(0,all.length,...next)
+    })
    }
    const edit=fn=>{
     draft=null

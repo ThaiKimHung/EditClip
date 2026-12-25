@@ -153,11 +153,31 @@ test('several flash layers together keep to three flashes a second, and one alon
  for(const [name,set] of Object.entries(sets)){const n=worst(shine(set,3));assert.ok(n>=1&&n<=3,name+' '+n)}
  // Any mixture, on frames of any phase.
  let seed=5;const random=()=>(seed=seed*16807%2147483647)/2147483647
- for(let k=0;k<400;k++){
+ for(let k=0;k<1500;k++){
   const set=Array.from({length:1+random()*7|0},()=>flashes(Math.round(random()*90)/30,Math.round(3+random()*60)/30,{rate:.2+2.8*random(),from:random()<.5?0:random()*2-1,power:.3+.7*random()}))
   const n=worst(shine(set,6));assert.ok(n<=3,k+': '+n+' '+JSON.stringify(set.map(l=>[l.at,l.duration,l.act])))
+  // The same on exact times instead of frames: any four flashes that are seen take a second or more.
+  const since=Moves.lights(set),times=[]
+  set.forEach((l,i)=>{
+   const {rate,from}=Moves.clean(l)
+   for(let n=Math.floor(from*rate);n<=(from+l.duration)*rate;n++){const t=n/rate-from;if(t>since[i]-1e-6&&t>=-1e-9&&t<l.duration-1e-6)times.push(l.at+t)}
+   const before=Math.ceil(from*rate-1e-6)/rate-from
+   if(since[i]===0&&before>1e-3&&!set.some((x,j)=>j!==i&&Math.abs(x.at+x.duration-l.at)<.002&&Moves.follows(x,l)))times.push(l.at)
+  })
+  times.sort((a,b)=>a-b).forEach((t,i)=>assert.ok(i<3||t-times[i-3]>1-2e-3,k+' flashes at '+times.slice(i-3,i+1)))
+  assert.ok(times.length>0,k+' none')
  }
  assert.deepEqual(Moves.lights(sets.hidden),[0,0]);assert.equal(Moves.lights([sets.shifted[0],adjust()])[0],0)
+ // What is not seen does not count, but strength that changes does.
+ for(const none of [{opacity:0},{act:{type:'flash',power:0,rate:3}}])assert.deepEqual(Moves.lights([{...flashes(0,2),...none},flashes(.1,2)])[1],0)
+ assert.notEqual(Moves.lights([{...flashes(0,2),opacity:0,keys:[{t:0,opacity:0},{t:1,opacity:1}]},flashes(.1,2)])[1],0)
+ // A piece too short for a second flash keeps the one it has.
+ assert.deepEqual(Moves.lights([flashes(0,.2,{from:.1})]),[0])
+ // Numbers of a project file are not trusted, and long layers take no more time than short ones.
+ assert.deepEqual(Moves.lights([flashes('0.5','2'),flashes(.6,2)]),Moves.lights([flashes(.5,2),flashes(.6,2)]))
+ for(const odd of [1e300,Infinity,NaN,-5,'x',null,{}]){Moves.lights([flashes(0,odd),flashes(odd,2),flashes(0,odd,{from:odd,rate:odd})]);Moves.lights([flashes(odd,odd)])}
+ const long=Array.from({length:300},(_,i)=>flashes(i*.01,1e6)),began=process.hrtime.bigint();for(let i=0;i<30;i++)Moves.lights(long)
+ assert.ok(Number(process.hrtime.bigint()-began)<1.5e9,'time')
  // Pieces of one layer look like the whole.
  const l={...flashes(0,3,{rate:2.3}),uid:'a'},[a,b]=cutAt(l,1.1),[c,e]=cutAt(b,.2)
  const whole=shine([l],3);shine([a,c,e],3).forEach((v,i)=>assert.ok(Math.abs(v-whole[i])<1e-6,'piece at '+i))
@@ -194,12 +214,50 @@ test('an area and a layer that follows an object go below the effects that move 
  assert.equal(order([zoom,area]),'area zoom');assert.equal(order([text,zoom,{...zoom,uid:'b'},{...area},{...area,uid:'2'}]),'t area 2 zoom b')
  assert.equal(order([zoom,{...text,follow:true}]),'t zoom');assert.equal(order([zoom,text]),'zoom t')
  for(const calm of [{...zoom,hidden:true},{...zoom,at:2},{...zoom,act:{type:'flash'}}])assert.equal(order([calm,area]),'zoom area')
- // One that may cover the layer in between is left, but it can be told and put there.
- const kept=[zoom,text,area];assert.equal(Moves.settle(kept),kept);assert.equal(Moves.under(kept,2),0);assert.equal(Moves.lower(kept,2).map(l=>l.uid).join(' '),'area zoom t')
- assert.equal(order([zoom,{...text,at:5},area]),'area zoom t')
+ // One that may cover a photo or a video in between is left, but it can be told and put there. Nobody hides words or
+ // stickers of their own.
+ const pip={uid:'pip',kind:'video',at:0,duration:2},kept=[zoom,pip,area]
+ assert.equal(Moves.settle(kept),kept);assert.equal(Moves.under(kept,2),0);assert.deepEqual(Moves.strays(kept).map(l=>l.uid),['area']);assert.equal(Moves.lower(kept,2,0,W/H).map(l=>l.uid).join(' '),'area zoom pip')
+ for(const x of [text,{...text,kind:'subtitle'},{...pip,at:5},{...pip,kind:'image',sticker:{id:'arrow'}},{...pip,kind:'audio'}])assert.equal(order([zoom,x,area]),'area zoom '+x.uid)
+ for(const x of [{...pip,kind:'image'},{...pip,hidden:true}])assert.equal(order([zoom,x,area]),'zoom pip area')
  // Nothing of the white mark is to be seen at any time.
  const white=async set=>{const out=await render(set,{source:square,filter:mark});let most=0;for(const t of [.05,.7,1.4,1.95])most=Math.max(most,blob(await out(t)).n);return most}
  assert.ok(await white([zoom,area])>200,'the test shows the fault');assert.equal(await white(Moves.settle([zoom,area])),0)
+})
+
+test('an area that covers a photo or a video above an effect never slips under it by itself',()=>{
+ const zoom={...act('zoom'),uid:'zoom'},pip={uid:'pip',kind:'video',at:0,duration:2},area={...adjust({at:0,duration:2,x:.3,y:.4,scale:.2,area:{shape:'rect',tall:1,feather:0}}),uid:'area'}
+ // Edits one after the other, as change() does them.
+ const edit=(list,fn)=>Moves.settle(Edits.tidy(fn(structuredClone(list))),Moves.strays(list)),set=(uid,more)=>list=>list.map(l=>l.uid===uid?{...l,...more}:l),order=list=>list.map(l=>l.uid).join(' ')
+ const all=edit([zoom,pip],list=>[...list,area]);assert.equal(order(all),'zoom pip area')
+ for(const [away,back] of [[{hidden:true},{hidden:false}],[{at:9},{at:0}],[{duration:.1,at:1.9},{duration:2,at:0}]]){
+  const gone=edit(all,set('pip',away));assert.equal(order(gone),'zoom pip area',JSON.stringify(away));assert.equal(order(edit(gone,set('pip',back))),'zoom pip area')
+ }
+ // Its pieces and copies are where it was, also those that meet no video.
+ const short=edit(all,set('pip',{duration:.5})),cut=edit(short,list=>list.flatMap(l=>{if(l.uid!=='area')return [l];const [a,b]=cutAt(l,1);return [a,{...b,uid:'b'}]}))
+ assert.equal(order(cut),'zoom pip area b');assert.equal(order(edit(short,list=>[...list,{...structuredClone(list[2]),uid:'copy'}])),'zoom pip area copy')
+ // A new one that covers no video goes to the picture, and one that was all right is put back when it is raised.
+ const more=edit(short,list=>[...list,{...area,uid:'new',at:1,duration:1,x:.7}]);assert.equal(order(more),'new zoom pip area')
+ assert.equal(order(edit([area,zoom],()=>[zoom,area])),'area zoom')
+ // The effect is moved over it in time, shown, or chosen later.
+ for(const calm of [{at:5},{hidden:true},{act:{type:'rgb',power:1}}])assert.equal(order(edit([{...zoom,...calm},area],set('zoom',{at:0,hidden:false,act:zoom.act}))),'area zoom')
+})
+
+test('a layer that is put below an effect is seen where it was at the playhead, with all of its keys',()=>{
+ const aspect=W/H,zoom={...act('zoom'),uid:'zoom'},swing={...act('swing',{rate:.7}),uid:'swing'},above={...act('shake'),uid:'shake'}
+ const keys=[{t:0,x:.2,y:.3,scale:.2,rotation:5,opacity:1},{t:2,x:.5,y:.4,scale:.3,rotation:40,opacity:.5}]
+ for(const own of [{x:.3,y:.4,scale:.2,rotation:10},{x:.3,y:.4,scale:.2,rotation:10,keys},{}])for(const time of [.4,1.3]){
+  const l={uid:'a',kind:'text',follow:true,at:0,duration:2,...own},layers=[zoom,swing,l,above],seen=(list,uid)=>{const i=list.findIndex(x=>x.uid===uid);return Moves.seen(Motion.pose(list[i],time),Moves.cameras(list,i,time,aspect),aspect)}
+  const next=Moves.lower(layers,2,time,aspect);assert.equal(next.map(x=>x.uid).join(' '),'a zoom swing shake')
+  const a=seen(layers,'a'),b=seen(next,'a');for(const k of ['x','y','scale','rotation','opacity'])assert.ok(Math.abs(a[k]-b[k])<1e-9,k+' '+a[k]+' '+b[k])
+  // Its movement goes on: every key is moved alike.
+  if(own.keys){const d=next[0].keys.map((k,i)=>k.x-keys[i].x);assert.ok(Math.abs(d[0]-d[1])<1e-9&&Math.abs(d[0])>.005)}
+  // The same when it begins to follow something, and nothing changes where it does not go lower.
+  const {follow,...text}=l;assert.deepEqual(Moves.joining([zoom,swing,text,above],2,time,aspect).x,next[0].x)
+  assert.equal(Moves.joining([text,zoom],0,time,aspect),text);const photo={uid:'p',kind:'image',at:0,duration:2},blocked=[zoom,photo,text];assert.equal(Moves.joining(blocked,2,time,aspect),text)
+ }
+ // The playhead is somewhere else: it is not seen now, so it keeps its numbers.
+ const l={uid:'a',kind:'text',follow:true,at:0,duration:1,x:.3,y:.4};assert.deepEqual(Moves.lower([zoom,l],1,1.5,aspect)[0],l)
 })
 
 test('a place on the moved picture is found again without the movement',()=>{

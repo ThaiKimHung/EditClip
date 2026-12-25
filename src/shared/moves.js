@@ -86,28 +86,38 @@
  }
  // More than three flashes in a second can harm, also when they come from several layers. For every layer this gives
  // the local time from which it may flash: 0, or later while layers that began before it flash, or never. After that
- // the last flashes of those and its own first ones keep the limit together.
+ // the last flashes of those and its own first ones keep the limit together. The numbers are made safe as in the
+ // export, and the work does not grow with the length of a layer, because the preview asks for every frame.
  function lights(layers){
-  const out=layers.map(()=>0),seen=[],items=layers.map((l,i)=>({l,i,a:l.hidden?null:clean(l)})).filter(x=>x.a?.type==='flash').sort((x,y)=>x.l.at-y.l.at||x.i-y.i)
-  let busy=-1,last
-  for(const {l,i,a} of items){
-   const end=l.at+l.duration,step=1/a.rate,first=Math.ceil(a.from*a.rate-1e-6)*step-a.from
-   // The piece after a cut goes on with the flash it was cut in.
-   if(last&&Math.abs(last.end-l.at)<.002&&follows(last.l,l)&&out[last.i]<last.l.duration)out[i]=Math.max(0,out[last.i]-last.l.duration)
-   else{
-    // Each time it gets bright: at its start, which may be within a flash, and then with every beat.
-    const rises=[...first>1e-3?[0]:[],...[0,1,2,3].map(n=>first+n*step)]
-    const calm=t=>{
-     const next=[t,...[0,1,2,3].map(n=>first+(Math.floor((t-first)/step+1e-6)+1+n)*step)].map(x=>l.at+x),all=[...seen.slice(-3),...next]
-     return l.at+t>busy-1e-3&&all.every((x,k)=>k<3||x-all[k-3]>1-1e-3)
-    }
-    let t=rises.find(calm)
-    for(let n=4;t===undefined&&first+n*step<l.duration;n++)if(calm(first+n*step))t=first+n*step
-    out[i]=t!==undefined&&t<l.duration?t:Infinity
+  const out=layers.map(()=>0),items=[]
+  layers.forEach((l,i)=>{
+   const a=l.hidden?null:clean(l)
+   // One without any strength is not seen.
+   if(a?.type!=='flash'||!a.power||!l.keys?.length&&num(l.opacity??1,0,1,1)===0)return
+   const at=num(l.at,0,1e6,0),duration=num(l.duration,.001,1e6,1)
+   items.push({l:{...l,at,duration},i,at,duration,step:1/a.rate,first:Math.ceil(a.from*a.rate-1e-6)/a.rate-a.from})
+  })
+  items.sort((x,y)=>x.at-y.at||x.i-y.i)
+  // The times of the last three flashes, the end of the layers that flash, and the last of those.
+  let seen=[],busy=-1,last
+  for(const x of items){
+   const {l,i,at,duration,step,first}=x,beat=n=>first+n*step,after=t=>Math.max(0,Math.floor((t-first)/step+1e-6)+1)
+   // It gets bright at t and then with every beat.
+   const calm=t=>{
+    const n=after(t),rises=[t,beat(n),beat(n+1),beat(n+2)].filter(v=>v<duration-1e-6)
+    return at+t>busy-1e-3&&[...seen,...rises.map(v=>at+v)].every((v,k,all)=>k<3||v-all[k-3]>1-1e-3)
    }
-   if(out[i]===Infinity)continue
-   for(let t=out[i];t<l.duration-1e-6;t=first+(Math.floor((t-first)/step+1e-6)+1)*step)if(!seen.length||l.at+t>seen.at(-1)+1e-3)seen.push(l.at+t)
-   if(end>=busy){busy=end;last={l,i,end}}
+   // The piece after a cut goes on with the flash it was cut in.
+   const goes=last&&Math.abs(last.at+last.duration-at)<.002&&follows(last.l,l)
+   let from=goes||first>1e-3&&calm(0)?0:Infinity
+   // Later than a second after the others every beat is free.
+   for(let n=Math.max(0,Math.ceil((busy-1e-3-at-first)/step)),k=0;from===Infinity&&k<8&&beat(n)<duration-1e-6;n++,k++)if(calm(beat(n)))from=beat(n)
+   out[i]=from
+   if(from===Infinity)continue
+   const next=after(from),end=Math.ceil((duration-1e-6-first)/step)-1,mine=goes&&first>1e-3?[]:[at+from]
+   for(let n=Math.max(next,end-2);n<=end;n++)mine.push(at+beat(n))
+   seen=[...seen,...mine].slice(-3)
+   if(at+duration>=busy){busy=at+duration;last=x}
   }
   return out
  }
@@ -159,32 +169,52 @@
  function unseen(p,list,aspect){
   for(const c of [...list].reverse()){
    const X=(p.x-.5-c.x)*aspect/c.k,Y=(p.y-.5-c.y)/c.k,cos=Math.cos(c.angle),sin=Math.sin(c.angle)
-   p={...p,x:.5+(X*cos+Y*sin)/aspect,y:.5+Y*cos-X*sin}
+   p={...p,x:.5+(X*cos+Y*sin)/aspect,y:.5+Y*cos-X*sin,scale:p.scale/c.k,rotation:p.rotation-c.angle*180/Math.PI}
   }
   return p
  }
  const zoom=list=>list.reduce((k,c)=>k*c.k,1)
- const together=(a,b)=>!a.hidden&&!b.hidden&&a.at<b.at+b.duration-1e-6&&b.at<a.at+a.duration-1e-6
+ const meet=(a,b)=>a.at<b.at+b.duration-1e-6&&b.at<a.at+a.duration-1e-6
  const steers=l=>!l.hidden&&!!cameraAt(l,0,1)
  // An area that hides something and a layer that follows an object belong to the picture, so they lie below the
  // effects that move it. Above, the picture would move away under them. Gives that place, or -1 when all is well.
- const under=(layers,i)=>layers[i].kind!=='audio'&&(layers[i].area||layers[i].follow)?layers.findIndex((x,n)=>n<i&&steers(x)&&together(x,layers[i])):-1
- // Layers in between that would no longer lie under it.
- const between=(layers,i,to)=>layers.slice(to,i).some(x=>!['audio','adjust'].includes(x.kind)&&together(x,layers[i]))
- function lower(layers,i){
-  const to=under(layers,i),out=[...layers]
-  if(to>=0)out.splice(to,0,...out.splice(i,1))
-  return out
+ const under=(layers,i,l=layers[i])=>l.kind!=='audio'&&!l.hidden&&(l.area||l.follow)?layers.findIndex((x,n)=>n<i&&steers(x)&&meet(x,l)):-1
+ // It does not go there by itself when it may cover a photo or a video in between, which it would uncover. A hidden
+ // one counts, because it can be shown again.
+ function free(layers,i,l=layers[i]){
+  const to=under(layers,i,l)
+  return to<0||layers.slice(to,i).some(x=>(x.kind==='video'||x.kind==='image')&&!x.sticker&&meet(x,l))?-1:to
  }
- // Puts all of them there. One that covers other layers as well stays, and the panel says what is wrong.
- function settle(layers){
+ const put=(layers,i,to,l)=>{const out=[...layers];out.splice(i,1);out.splice(to,0,l);return out}
+ const strays=layers=>layers.filter((l,i)=>under(layers,i)>=0).map(({uid,kind,x,y,scale,at,duration})=>({uid,kind,x,y,scale,at,duration}))
+ // Puts them there after an edit. before has the strays() from before it: those were left, and so are their pieces and
+ // copies, because the user knows them where they are. The panel says what is wrong and offers lower().
+ function settle(layers,before=[]){
+  const left=l=>before.some(b=>b.uid===l.uid||b.kind===l.kind&&b.x===l.x&&b.y===l.y&&b.scale===l.scale&&l.at>b.at-.002&&l.at+l.duration<b.at+b.duration+.002)
   for(let i=0;i<layers.length;i++){
-   const to=under(layers,i)
-   if(to>=0&&!between(layers,i,to))layers=lower(layers,i)
+   const to=free(layers,i)
+   if(to>=0&&!left(layers[i]))layers=put(layers,i,to,layers[i])
   }
   return layers
  }
- const api={types,clean,cut,stretch,lights,unseen,zoom,under,lower,settle,follows,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
+ // Layer l as it has to be at place `to` below them, so that it is seen where it was at that time.
+ function sunk(layers,i,to,time,aspect){
+  const l=layers[i],t=time-l.at,list=t<0||t>=l.duration?[]:cameras(layers.slice(0,i),to-1,time,aspect)
+  if(!list.length)return l
+  const {opacity,...own}=Motion.pose({...l,keys:[]},0),p=Motion.pose(l,t),q=unseen(p,list,aspect)
+  const inside=v=>Math.max(0,Math.min(1,v)),move=o=>({...o,x:inside(o.x+q.x-p.x),y:inside(o.y+q.y-p.y),scale:Math.max(.01,o.scale*q.scale/p.scale),rotation:o.rotation+q.rotation-p.rotation})
+  return {...l,...move(own),...l.keys?.length&&{keys:l.keys.map(key=>move({...own,...key}))}}
+ }
+ function lower(layers,i,time,aspect){
+  const to=under(layers,i)
+  return to<0?layers:put(layers,i,to,sunk(layers,i,to,time,aspect))
+ }
+ // Layer i as it is when it follows an object from now on. settle() may put it lower, where it keeps its place.
+ function joining(layers,i,time,aspect){
+  const to=under(layers,i)<0?free(layers,i,{...layers[i],follow:true}):-1
+  return to<0?layers[i]:sunk(layers,i,to,time,aspect)
+ }
+ const api={types,clean,cut,stretch,lights,unseen,zoom,under,strays,settle,lower,joining,follows,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
  if(typeof module!=='undefined'){module.exports=api;return}
  // The movement as CSS, with the middle of the frame as the fixed point.
  api.css=(list,w,h)=>{

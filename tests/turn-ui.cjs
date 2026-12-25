@@ -80,7 +80,7 @@ async function test(){
   // Stopping keeps the angle that is seen.
   await click(box.getByRole('button',{name:'Bỏ bám'}))
   const parked=await layer()
-  assert.deepEqual([parked.keys,'follow' in parked,'spin' in parked],[[],false,false]);near(parked.rotation,before,.01,'parked')
+  assert.deepEqual([parked.keys,'follow' in parked,'spin' in parked],[[],false,false]);near(((parked.rotation-before)%360+540)%360-180,0,.01,'parked');assert.ok(Math.abs(parked.rotation)<=180,'whole turns are gone: '+parked.rotation)
   assert.deepEqual(errors,[])
   console.log('OK: turning with an object')
  }catch(e){

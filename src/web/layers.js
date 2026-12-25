@@ -26,8 +26,9 @@
   // An imported LUT and its first use are one step, see importLut.
   const pushed=!joined&&remember(tag)
   joined=false
-  fn(d.layers??=[])
-  const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy)
+  const strays=Moves.strays(d.layers??=[])
+  fn(d.layers)
+  const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy,strays)
   if(settled!==tidy)note+=(note?' ':'')+'Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.'
   put(d.layers,settled)
   const told=note,saved=told||'Đã lưu'
@@ -117,13 +118,14 @@
     }
     if(r.error)throw Error(r.error)
     same()
-    const {samples,start,length}=r.result,told={},keys=Follow.keys(l,samples,start,size,told,turn?wide/high:0)
+    const {samples,start,length}=r.result,told={},rows=layers(),placed=Moves.joining(rows,rows.indexOf(l),at,wide/high),{x,y,scale,rotation}=placed
+    const keys=Follow.keys(placed,samples,start,size,told,turn?wide/high:0)
     if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
     const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
     if(told.beyond>.005)note+=' Có lúc lớp phải ra ngoài khung hình nên nó dừng ở mép. Đặt lớp gần vật hơn nếu cần.'
     if(told.off>.006)note+=' Vật di chuyển phức tạp nên lớp có thể lệch một chút. Tách lớp thành phần ngắn hơn để bám sát hơn.'
-    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:[size&&'size',turn&&'turn'].filter(Boolean).join('+')||true})})
+    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,placed!==l&&{x,y,scale,rotation},{keys,follow:[size&&'size',turn&&'turn'].filter(Boolean).join('+')||true})})
    }catch(e){message(Track.friendly(e))}
    finally{lockLayer(false);window.resourceProgress?.();focusFollow()}
   },

@@ -38,7 +38,7 @@
    const list=cameras(l,time,f),p=Moves.seen(animated(l,time-l.at),list,f.w/f.h),{crop}=Look.spec(l),zoom=l.kind==='adjust'?Moves.zoom(list):1
    // The node keeps the shape of the uncropped picture; only the visible part gets a box.
    const shape=node.tagName==='DIV'?1:(1-crop.t-crop.b)/(1-crop.l-crop.r)
-   return {l,x:f.x+p.x*f.w,y:f.y+p.y*f.h,w:Math.max(12,node.offsetWidth*zoom),h:Math.max(12,node.offsetHeight*zoom*shape),angle:p.rotation,seen:p,node}
+   return {l,x:f.x+p.x*f.w,y:f.y+p.y*f.h,w:Math.max(12,node.offsetWidth*zoom),h:Math.max(12,node.offsetHeight*zoom*shape),angle:p.rotation,node}
   }
   function hit(px,py){
    const {layers,time}=ctx.get(),f=area()
@@ -115,24 +115,37 @@
    const teams=Edits.groups(layers)
    return layers.filter(l=>selection.has(l.uid)&&!l.locked&&positioned(l)&&(visible(l,time)||teams.has(l.group)))
   }
+  // Where it is now, or everywhere it will be.
+  const places=(l,time)=>visible(l,time)||!l.keys?.length?[current(l,time)]:l.keys
   // Keeps a moving group inside the picture as a whole, instead of squeezing its members against the edge.
   function within(group,prop,delta,time){
    if(group.length<2||!group.some(l=>l.group))return delta
-   const at=group.flatMap(l=>visible(l,time)||!l.keys?.length?[current(l,time)[prop]]:l.keys.map(k=>k[prop]??.5))
+   const at=group.flatMap(l=>places(l,time).map(p=>p[prop]??.5))
    return clamp(delta,Math.min(0,-Math.min(...at)),Math.max(0,1-Math.max(...at)))
   }
   // How far each of them has to go so that it moves by dx and dy, parts of the picture, on the screen: moving effects
-  // above a layer enlarge and turn that. Under the same effects a group stays inside the picture as a whole.
+  // above a layer enlarge and turn that. A group stays inside the picture as a whole.
   function steps(group,dx,dy,time){
    const f=area(),lists=group.map(l=>cameras(l,time,f)),aspect=f.w/f.h
-   const own=lists.map(list=>{
+   const own=(list,dx,dy)=>{
     if(!list.length)return [dx,dy]
     const a=Moves.unseen({x:.5,y:.5},list,aspect),b=Moves.unseen({x:.5+dx,y:.5+dy},list,aspect)
     return [b.x-a.x,b.y-a.y]
-   })
-   if(lists.some(list=>JSON.stringify(list)!==JSON.stringify(lists[0])))return new Map(group.map((l,i)=>[l.uid,own[i]]))
-   const step=[within(group,'x',own[0][0],time),within(group,'y',own[0][1],time)]
-   return new Map(group.map(l=>[l.uid,step]))
+   }
+   if(lists.every(list=>JSON.stringify(list)===JSON.stringify(lists[0]))){
+    const [x,y]=own(lists[0]||[],dx,dy),step=[within(group,'x',x,time),within(group,'y',y,time)]
+    return new Map(group.map(l=>[l.uid,step]))
+   }
+   // Under different effects each one goes its own way, and all of them stop with the first one that is at the edge:
+   // first sideways, then up and down.
+   if(group.some(l=>l.group)){
+    const room=(x,y,dx,dy)=>Math.max(0,Math.min(1,...group.flatMap((l,i)=>{
+     const start=own(lists[i],x,y),step=own(lists[i],dx,dy)
+     return places(l,time).flatMap(p=>[p.x??.5,p.y??.5].map((v,k)=>step[k]>1e-9?(1-v-start[k])/step[k]:step[k]<-1e-9?-(v+start[k])/step[k]:1))
+    })))
+    dx*=room(0,0,dx,0);dy*=room(dx,0,0,dy)
+   }
+   return new Map(group.map((l,i)=>[l.uid,own(lists[i],dx,dy)]))
   }
   // A layer on screen moves at the playhead, like one moved alone. One that is not on screen moves as a whole.
   function shift(row,dx,dy,time){
@@ -209,9 +222,11 @@
      const a=target.angle*Math.PI/180
      const halfW=(Math.abs(target.w*Math.cos(a))+Math.abs(target.h*Math.sin(a)))/2/f.w
      const halfH=(Math.abs(target.w*Math.sin(a))+Math.abs(target.h*Math.cos(a)))/2/f.h
+     // The place without the movement of coming in or going out, which is over soon.
+     const at=Moves.seen(start,cameras(target.l,time,f),f.w/f.h)
      let to
-     ;[to,lineX]=magnet(target.seen.x+dx,halfW,f.w);dx=to-target.seen.x
-     ;[to,lineY]=magnet(target.seen.y+dy,halfH,f.h);dy=to-target.seen.y
+     ;[to,lineX]=magnet(at.x+dx,halfW,f.w);dx=to-at.x
+     ;[to,lineY]=magnet(at.y+dy,halfH,f.h);dy=to-at.y
     }
     lines(lineX,lineY)
     const by=steps(group,dx,dy,time)

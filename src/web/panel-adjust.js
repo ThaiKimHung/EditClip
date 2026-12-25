@@ -34,7 +34,7 @@
    if(rate)slider(box.inside,'act-rate','Nhịp (lần mỗi giây)',a.rate,rate[1],rate[2],(row,n)=>row.act={...row.act,rate:n},1,.1)
    if(a.type==='flash')ui.el(box.inside,'small','Chớp sáng có thể gây khó chịu cho người nhạy cảm với ánh sáng. LumaCut giới hạn 3 lần mỗi giây, tính chung mọi lớp chớp sáng.')
    const {layers}=ui.ctx.get(),since=Moves.lights(layers)[layers.findIndex(x=>x.uid===l.uid)]
-   if(a.type==='flash'&&since)ui.el(box.inside,'p',since===Infinity?'Lớp này không chớp vì gần đó đã có lớp chớp sáng khác.':'Lớp này chỉ chớp từ giây '+(l.at+since).toFixed(1).replace('.',',')+' vì trước đó đã có lớp chớp sáng khác.')
+   if(a.type==='flash'&&since)ui.el(box.inside,'p',since===Infinity?'Lớp này không chớp, vì chớp thêm sẽ quá 3 lần mỗi giây.':'Lớp này chỉ chớp từ giây '+(+l.at+since).toFixed(1).replace('.',',')+' để không quá 3 lần mỗi giây.')
   }
   box.done()
  }
