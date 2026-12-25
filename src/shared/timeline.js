@@ -6,6 +6,7 @@ const fields=['x','y','scale','rotation','opacity']
 const media=l=>l.kind==='video'||l.kind==='audio'
 const sourceAt=(l,t)=>(l.offset||0)+(l.reverse?l.duration-t:t)*(l.speed||1)
 const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
+const Moves=typeof module!=='undefined'?require('./moves.js'):window.Moves
 const interpolate=(l,t)=>motion.pose(l,t)
 // [a,b] is a slice in local presentation time. Reversed clips count from the high source bound.
 function slice(l,a,b){
@@ -15,6 +16,8 @@ function slice(l,a,b){
  if(l.keys?.length){
   next.keys=motion.cut(l,a,b)
  }
+ // An effect with a beat goes on where it was.
+ if(l.act)next.act=Moves.cut(l,a)
  return next
 }
 // Fields that belong to one end of a layer. A cut is not an end, so each piece keeps only its outer one.
@@ -38,10 +41,10 @@ function compatible(a,b){
  const slid=a.transition==='slide'&&!b.transition
  if(media(a)&&(!!a.reverse!==!!b.reverse||(a.speed||1)!==(b.speed||1)||Math.abs(sourceAt(a,a.duration)-sourceAt(b,0))>.001))return false
  for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
-  if(['uid','at','offset','duration','keys','group',...starts,...ends].includes(field)||field==='transition'&&slid)continue
+  if(['uid','at','offset','duration','keys','group','act',...starts,...ends].includes(field)||field==='transition'&&slid)continue
   if(JSON.stringify(a[field])!==JSON.stringify(b[field]))return false
  }
- if(!!a.keys?.length!==!!b.keys?.length)return false
+ if(!!a.keys?.length!==!!b.keys?.length||!Moves.follows(a,b))return false
  if(a.keys?.length){
   const left=interpolate(a,a.duration),right=interpolate(b,0)
   // The part that a followed object has in size and angle must go on as well, or it would become the layer's own.
@@ -224,7 +227,7 @@ window.LayerTimeline=function(host,ctx){
   if(bar.dataset.kind!==kind)strip.replaceChildren()
   bar.dataset.kind=kind
   bar.classList.toggle('lt-dim',!!l.hidden)
-  const text=l.kind==='adjust'?Look.area(l)?'Che mờ vùng':'Lớp điều chỉnh':l.text||m?.name||names[l.kind]
+  const text=l.kind==='adjust'?Look.area(l)?'Che mờ vùng':Moves.types[Moves.clean(l)?.type]?.label||'Lớp điều chỉnh':l.text||m?.name||names[l.kind]
   if(caption.textContent!==text)caption.textContent=text
   bar.title=text+' · '+clock(l.at)+' – '+clock(end(l))
   showBar(bar,l)

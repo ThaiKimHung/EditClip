@@ -33,7 +33,7 @@
   function place(l,index,time,f){
    const node=[...overlay.children].find(x=>x.style.zIndex===String(index+1))
    if(!node)return
-   const p=animated(l,time-l.at),{crop}=Look.spec(l)
+   const {layers}=ctx.get(),p=Moves.seen(animated(l,time-l.at),Moves.cameras(layers,index,time,f.w/f.h),f.w/f.h),{crop}=Look.spec(l)
    // The node keeps the shape of the uncropped picture; only the visible part gets a box.
    const shape=node.tagName==='DIV'?1:(1-crop.t-crop.b)/(1-crop.l-crop.r)
    return {l,x:f.x+p.x*f.w,y:f.y+p.y*f.h,w:Math.max(12,node.offsetWidth),h:Math.max(12,node.offsetHeight*shape),angle:p.rotation,node}

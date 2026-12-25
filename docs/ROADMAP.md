@@ -180,6 +180,7 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Che mờ một vùng hình tròn hoặc chữ nhật bằng ô vuông hay làm mờ, có thể bám theo vật thể.
 - [ ] Tám giọng đọc tiếng Việt ba miền có sẵn trong mã nguồn, thay cho Piper.
 - [ ] Kho nhãn dán và hình khối vẽ sẵn, đổi được màu.
+- [ ] Chín hiệu ứng động (rung, giật zoom, phóng, lắc, chớp, lệch màu, glitch, hạt phim, VHS) và thêm 10 bộ màu.
 - [ ] Tệp Kiem-tra.cmd xem máy, bộ mã hóa, trang web, chạy bài thử và ghi báo cáo.
 
 Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).

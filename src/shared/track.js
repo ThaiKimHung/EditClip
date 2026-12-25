@@ -54,7 +54,7 @@ const transitionGroups={
 }
 const transitions=Object.assign({},...Object.values(transitionGroups))
 // Colour looks of a main clip. The first three have their own filters here, the others are those of layers, see Look.
-const looks=['warm','bold','mono','cinema','vintage','cool','faded','contrast','soft','noir','sunset']
+const looks=['warm','bold','mono','cinema','vintage','cool','faded','contrast','soft','noir','sunset','skin','food','nature','teal','film','pastel','moody','summer','mint','night']
 const look=id=>looks.includes(id)?id:''
 function trans(c){
  const t=c.trans

@@ -230,6 +230,8 @@
   else music.pause()
   $('mlSeek').value=time
   $('mlClock').textContent=fmt(time)+' / '+fmt(duration)
+  const frame=$('mlFrame'),shot=base.parentElement
+  Moves.move([shot,shot.previousElementSibling,$('mlTitle'),$('mlCaption')],Moves.cameras(layers(),-1,time,frame.clientWidth/frame.clientHeight),frame.clientWidth,frame.clientHeight)
   timeline.tick();inspector.tick(playing);stage.tick()
  }
  // rate is negative when running backwards; media elements only play forwards.
@@ -320,6 +322,7 @@
   change(rows=>rows.push(layer))
  }
  on('mlAdjust',()=>adjustment())
+ on('mlAct',()=>adjustment({act:{type:'shake',power:.5}}))
  // An adjustment layer for one area only, which hides what lies under it.
  on('mlHide',()=>adjustment({x:.5,y:.5,scale:.25,rotation:0,mosaic:.4,area:{shape:'circle',tall:1.25,feather:0}}))
  const dialog=(cls,title)=>{

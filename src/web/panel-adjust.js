@@ -21,10 +21,26 @@
   cover.done()
   if(area)ui.el(ui.body,'p','Trước khi đăng, hãy xem lại cả đoạn. Khi vật khuất hoặc quay đi, vùng che có thể lệch.')
  }
+ // Effects that move. They belong to the whole picture.
+ panels.act=(ui,l)=>{
+  const a=Moves.clean(l),{refocus,group,slider}=panels.tools(ui,l),box=group('act','Hiệu ứng động',row=>delete row.act)
+  refocus(ui.choose(box.inside,'Kiểu',a?.type||'',{'':'Không',...Object.fromEntries(Object.entries(Moves.types).map(([id,x])=>[id,x.label]))},(row,type)=>{
+   if(type)row.act={type,power:Moves.clean(row)?.power??.5}
+   else delete row.act
+  }),'act-type')
+  if(a){
+   slider(box.inside,'act-power','Mức độ (%)',a.power,0,100,(row,n)=>row.act={...row.act,power:n})
+   const rate=Moves.types[a.type].rate
+   if(rate)slider(box.inside,'act-rate','Nhịp (lần mỗi giây)',a.rate,rate[1],rate[2],(row,n)=>row.act={...row.act,rate:n},1,.1)
+   if(a.type==='flash')ui.el(box.inside,'small','Chớp sáng có thể gây khó chịu cho người nhạy cảm với ánh sáng. LumaCut giới hạn 3 lần mỗi giây.')
+  }
+  box.done()
+ }
  panels.adjust=(ui,l)=>{
   const area=Look.area(l),s=Look.spec(l)
   if(!area){
    ui.el(ui.body,'p','Đổi mọi thứ nằm bên dưới lớp này, kể cả video gốc, tiêu đề và phụ đề của video.')
+   panels.act(ui,l)
    panels.cover(ui,l)
   }
   panels.tone(ui,l,area)

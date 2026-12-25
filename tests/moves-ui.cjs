@@ -1,0 +1,119 @@
+'use strict'
+// Moving effects in a real browser against the real service: the panel, every effect in the preview against the
+// export, and what moves with the picture. LUMA_TEST_SHOTS=<folder> also writes screenshots there.
+const {tool}=require('../src/server/platform.cjs')
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const {spawn,execFileSync}=require('node:child_process')
+const root=path.resolve(__dirname,'..'),home=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'luma-moves-ui-'))
+const shots=process.env.LUMA_TEST_SHOTS
+
+async function test(){
+ const child=spawn(process.execPath,['src/server/server.cjs','--test'],{cwd:root,env:{...process.env,LUMACUT_TEST_HOME:home},windowsHide:true,stdio:['ignore','pipe','inherit']})
+ let browser
+ try{
+  const url=await new Promise((ok,no)=>{child.stdout.once('data',d=>ok(String(d).trim()));child.once('exit',()=>no(Error('Server stopped')))})
+  const origin=new URL(url).origin,file=name=>path.join(home,name)
+  const ffmpeg=args=>execFileSync(tool('ffmpeg'),['-v','error','-y',...args],{windowsHide:true})
+  ffmpeg(['-f','lavfi','-i','testsrc2=s=640x360:r=30:d=6,drawbox=x=0:y=0:w=640:h=360:c=0x506070:t=fill,drawbox=x=120:y=90:w=90:h=90:c=0xe0d0c0:t=fill,drawbox=x=400:y=200:w=120:h=60:c=0x202830:t=fill,drawbox=x=300:y=40:w=40:h=280:c=0xd05030:t=fill,scale=out_color_matrix=bt709:out_range=tv,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709','-c:v','libx264','-crf','12','-pix_fmt','yuv420p',file('video.mp4')])
+  const post=(route,body)=>fetch(url+route,{method:'POST',headers:{origin},body})
+  const video={...await (await post('import/mp4',fs.readFileSync(file('video.mp4')))).json(),name:'video.mp4',enabled:false}
+  const data=await (await fetch(url+'state')).json()
+  data.assets=[video];data.clips=[{id:video.id,start:0,end:6,title:'',volume:1,fx:'',lines:[]}];data.layers=[]
+  assert.ok((await post('save',JSON.stringify(data))).ok)
+  browser=await chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true})
+  const page=await browser.newPage({viewport:{width:1366,height:768}})
+  page.setDefaultTimeout(15000)
+  const errors=[]
+  page.on('pageerror',e=>errors.push(e.message))
+  const ready=()=>page.waitForFunction(()=>document.querySelector('#projectSaved').textContent==='Đã lưu')
+  const state=async()=>{await ready();return (await fetch(url+'state')).json()}
+  const click=target=>(typeof target==='string'?page.locator(target):target).click({delay:120})
+  const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name+'.png')})}
+  // 320 x 180 pixels of a picture in RGB.
+  const read=(name,args=[])=>{ffmpeg([...args,'-i',name,'-frames:v','1','-vf','scale=320:180','-pix_fmt','rgb24','-f','rawvideo',file('raw')]);return fs.readFileSync(file('raw'))}
+  await page.goto(url+'editor');await ready();await click('#multi')
+  const rows=async()=>(await state()).layers,panel=page.locator('#mlInspector')
+  const seek=async t=>{await page.locator('#mlSeek').evaluate((el,t)=>{el.value=t;el.dispatchEvent(new Event('input'))},t);await page.waitForTimeout(350)}
+  const set=async(key,value)=>{
+   await panel.locator('[data-key="'+key+'"]').evaluate((input,v)=>{input.focus();input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}))},value)
+   await ready();assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),key,'focus stays on '+key)
+  }
+  // How differently two pictures were changed, each against its own original: the browser and FFmpeg do not show
+  // exactly the same colours. Rounding changes every pixel by a level or two, which says nothing about an effect.
+  const off4=v=>Math.max(0,Math.abs(v)-4)
+  const apart=(a,a0,b,b0)=>a.reduce((n,v,i)=>n+off4(v-a0[i]-b[i]+b0[i]),0)/a.length
+  // Mean and spread of the colours in a part of a picture of 320 x 180.
+  const patch=(a,x,y,w,h)=>{
+   const v=[];for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)v.push(...a.subarray((j*320+i)*3,(j*320+i)*3+3))
+   const m=v.reduce((x,y)=>x+y)/v.length;return [m,Math.sqrt(v.reduce((s,x)=>s+(x-m)**2,0)/v.length)]
+  }
+  const mean=(a,b)=>a.reduce((n,v,i)=>n+off4(v-b[i]),0)/a.length
+  const pixels=async name=>{
+   await page.evaluate(()=>document.querySelector('.st-layer').style.visibility='hidden')
+   fs.writeFileSync(file(name+'.png'),await page.screenshot({clip:await page.locator('#mlFrame').boundingBox()}))
+   await page.evaluate(()=>document.querySelector('.st-layer').style.visibility='')
+   if(shots)fs.copyFileSync(file(name+'.png'),path.join(shots,'moves-'+name+'.png'))
+   return read(file(name+'.png'))
+  }
+  await seek(1.5);const plain=await pixels('plain')
+  await seek(1);await click('#mlAct');let l=(await rows()).at(-1)
+  assert.deepEqual([l.kind,l.at,l.act],['adjust',1,{type:'shake',power:.5}])
+  assert.ok((await page.locator('.lt-block[data-uid="'+l.uid+'"]').textContent()).includes('Rung máy'))
+  assert.equal(await panel.locator('[data-key="act-type"]').inputValue(),'shake')
+  await shot('moves-panel')
+
+  // Each effect: the preview changes as the export does, and goes back outside its time.
+  const times={shake:1.6,pulse:1.52,zoom:3.5,swing:1.5,flash:2.06,rgb:1.5,glitch:1.02,grain:1.5,vhs:1.5}
+  for(const [type,t] of Object.entries(times)){
+   await set('act-type',type);await set('act-power',100)
+   // At a whole frame, which both engines show.
+   const at=Math.round(t*30)/30
+   await seek(at);const now=await pixels(type)
+   await click('#mlPreview')
+   await page.waitForFunction(()=>document.querySelector('#mlResult').open||!document.querySelector('.ml-main').inert,null,{timeout:60000})
+   assert.ok(await page.locator('#mlResult').isVisible(),await page.textContent('#mlStatus'));await click('#mlResult button')
+   const film=path.join(home,'Projects','default.mp4'),made=read(film,['-ss',String(at-.01)]),still=read(film,['-ss','5.5']),off=apart(now,plain,made,still),change=mean(still,made)
+   if(shots)ffmpeg(['-ss',String(at-.01),'-i',path.join(home,'Projects','default.mp4'),'-frames:v','1',path.join(shots,'moves-'+type+'-export.png')])
+   console.log(type,'preview against export',off.toFixed(2),'· what the effect changes',change.toFixed(2))
+   assert.ok(change>1,type+' changes the picture '+change)
+   // Grain is random, so only its amount can be alike. It must not make dark places lighter or light ones darker.
+   if(type!=='grain')assert.ok(off<change*.6,type+' '+off+' of '+change)
+   else for(const [name,...at] of [['dark',206,106,48,20],['light',64,49,36,36]]){
+    const [was,flat]=patch(plain,...at),[mid,spread]=patch(now,...at),[before,even]=patch(still,...at),[after,real]=patch(made,...at)
+    console.log(' ',name,'brighter by',(mid-was).toFixed(1),(after-before).toFixed(1),'spread',flat.toFixed(1),spread.toFixed(1),even.toFixed(1),real.toFixed(1))
+    assert.ok(Math.abs(mid-was)<4&&Math.abs(after-before)<4,name)
+    const added=[spread,real].map((x,i)=>Math.sqrt(x*x-[flat,even][i]**2));assert.ok(added[0]/added[1]>.7&&added[0]/added[1]<1.4,name+' grain '+added)
+   }
+   // Nothing strange along the edges: they are of one colour in this video.
+   if(['rgb','glitch','shake'].includes(type))for(const x of [1,316])assert.ok(Math.abs(patch(now,x,150,3,20)[0]-patch(plain,30,150,20,20)[0])<4,type+' edge '+x)
+  }
+  await seek(5.5);assert.equal(await page.locator('#mlFrame .shot').evaluate(x=>x.style.transform),'')
+
+  // Layers below move with the picture, their handles too; layers above stay.
+  await set('act-type','zoom')
+  await seek(1);await click('#mlText');await seek(4.5)
+  const place=()=>page.evaluate(()=>{const f=document.querySelector('#mlFrame').getBoundingClientRect(),r=[...document.querySelectorAll('#mlOverlay .li-text')].at(-1).getBoundingClientRect();return [r.width/f.width,(r.x+r.width/2-f.x)/f.width]})
+  await page.evaluate(()=>{d.layers.at(-1).x=.7});await seek(4.5)
+  const above=await place();await click('#mlLower');await seek(4.5);const below=await place()
+  assert.ok(Math.abs(below[0]/above[0]-(1+.6*3.5/4))<.03,'grows '+below[0]/above[0])
+  assert.ok(Math.abs(below[1]-(.5+.2*(1+.6*3.5/4)))<.01,'moves out '+below[1])
+  const box=await page.locator('.st-box').first().boundingBox(),frame=await page.locator('#mlFrame').boundingBox()
+  assert.ok(Math.abs((box.x+box.width/2-frame.x)/frame.width-below[1])<.01,'handles')
+
+  // No effect: an ordinary adjustment layer. Flashes come with a warning and no more than three a second.
+  await page.locator('.lt-block[data-uid="'+l.uid+'"]').click({position:{x:12,y:8},delay:80})
+  await set('act-type','flash');assert.ok((await panel.textContent()).includes('nhạy cảm với ánh sáng'))
+  assert.equal(await panel.locator('[data-key="act-rate"]').getAttribute('max'),'3')
+  await set('act-type','');l=(await rows()).find(x=>x.uid===l.uid);assert.equal('act' in l,false)
+  assert.deepEqual(errors,[])
+  console.log('OK: moving effects')
+ }catch(e){
+  if(shots&&browser)await browser.contexts()[0]?.pages()[0]?.screenshot({path:path.join(shots,'moves-failed.png')})
+  throw e
+ }finally{
+  await browser?.close()
+  child.kill();await new Promise(ok=>child.exitCode===null?child.once('exit',ok):ok())
+  fs.rmSync(home,{recursive:true,force:true,maxRetries:5})
+ }
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,7 +1,7 @@
 'use strict'
 ;(()=>{
  // Sections stay open or closed while the page is open, across redraws and layers.
- const opened=new Set(['color','cover'])
+ const opened=new Set(['color','cover','act'])
  const strengths={light:'Nhẹ',medium:'Vừa',strong:'Mạnh'}
  let strength='medium'
  // Shared by the two panels below: collapsible sections and sliders that keep the focus.

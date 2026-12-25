@@ -4,6 +4,7 @@
 ;(()=>{
  const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const Lut=typeof module!=='undefined'?require('./lut.js'):window.Lut
+ const Moves=typeof module!=='undefined'?require('./moves.js'):window.Moves
  const {num}=Motion
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  // New presets are a colour matrix (rr,rg,rb,gr,gg,gb,br,bg,bb) followed by eq, so that
@@ -20,7 +21,17 @@
   contrast:{label:'Tương phản cao',eq:{contrast:1.4,saturation:1.05}},
   soft:{label:'Dịu nhẹ',eq:{contrast:.9,brightness:.05,saturation:1.1}},
   noir:{label:'Đen trắng đậm',eq:{contrast:1.4,brightness:-.04,saturation:0}},
-  sunset:{label:'Hoàng hôn',mix:[1.15,.05,0,0,.96,0,0,0,.8],eq:{saturation:1.15}}
+  sunset:{label:'Hoàng hôn',mix:[1.15,.05,0,0,.96,0,0,0,.8],eq:{saturation:1.15}},
+  skin:{label:'Da hồng hào',mix:[1.05,.02,0,.01,1,0,.02,.02,.97],eq:{contrast:.95,brightness:.04,saturation:1.05}},
+  food:{label:'Món ngon',mix:[1.1,.02,0,0,1.02,0,0,0,.9],eq:{contrast:1.08,brightness:.02,saturation:1.3}},
+  nature:{label:'Thiên nhiên',mix:[.97,.02,0,0,1.06,0,0,.02,1.02],eq:{contrast:1.08,saturation:1.28}},
+  teal:{label:'Cam xanh điện ảnh',mix:[1.2,-.04,-.12,-.03,1.03,.02,-.16,.12,1.06],eq:{contrast:1.12,saturation:.98}},
+  film:{label:'Phim nhựa',mix:[1.02,.03,0,.02,.98,.02,.03,.05,.86],eq:{contrast:.92,brightness:.03,saturation:.88}},
+  pastel:{label:'Pastel',mix:[1.02,.02,.02,.02,1,.02,.03,.02,1.04],eq:{contrast:.82,brightness:.07,saturation:.85}},
+  moody:{label:'Trầm lắng',mix:[.96,0,0,0,.98,.02,0,.03,1.02],eq:{contrast:1.18,brightness:-.05,saturation:.68}},
+  summer:{label:'Mùa hè',mix:[1.06,.02,0,.01,1.02,0,0,.03,1],eq:{contrast:1.05,brightness:.04,saturation:1.2}},
+  mint:{label:'Xanh bạc hà',mix:[.92,.02,0,.02,1.05,.02,0,.06,1],eq:{contrast:.95,brightness:.03,saturation:.95}},
+  night:{label:'Đêm neon',mix:[1.04,0,.08,0,.9,.06,.08,0,1.18],eq:{contrast:1.2,brightness:-.03,saturation:1.3}}
  }
  const mixNames=['rr','rg','rb','gr','gg','gb','br','bg','bb']
  for(const x of Object.values(presets))if(x.mix||x.eq){
@@ -434,11 +445,33 @@
    svg(filter,'feComposite',{in:from,in2:'next',operator:'over',result:to})
   }
  }
+ // Red to the right and blue to the left by n pixels. What is missing at the edge stays as it was.
+ function split(filter,n){
+  const part=(rows,by,name)=>{
+   svg(filter,'feColorMatrix',{in:'SourceGraphic',values:rows+' 0 0 0 1 0',result:name})
+   if(!by)return
+   svg(filter,'feOffset',{in:name,dx:by,result:name+'by'})
+   svg(filter,'feComposite',{in:name+'by',in2:name,operator:'over',result:name})
+  }
+  part('1 0 0 0 0 0 0 0 0 0 0 0 0 0 0',n,'red');part('0 0 0 0 0 0 0 0 0 0 0 0 1 0 0',-n,'blue');part('0 0 0 0 0 0 1 0 0 0 0 0 0 0 0',0,'green')
+  svg(filter,'feComposite',{operator:'arithmetic',k2:1,k3:1,in:'red',in2:'green',result:'two'})
+  svg(filter,'feComposite',{operator:'arithmetic',k2:1,k3:1,in:'two',in2:'blue'})
+ }
+ // Grain is added to the picture and taken from it alike, so that dark places do not get lighter. The browser draws
+ // one of a few patterns for every frame of a film.
+ const patterns=8
+ function speckle(filter,strength,seed){
+  svg(filter,'feTurbulence',{type:'fractalNoise',baseFrequency:.5,numOctaves:1,seed,result:'noise'})
+  svg(filter,'feColorMatrix',{in:'noise',values:'0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 0 1',result:'grey'})
+  svg(filter,'feComposite',{operator:'arithmetic',k2:1,k3:strength,k4:-strength/2,in:'SourceGraphic',in2:'grey'})
+ }
  let filters=0
  // The preview of an adjustment layer: an element over the frame that filters what lies behind it. p is the
  // animated pose, whose opacity is the strength, and box the preview size in pixels. With an area it is as large as that.
- function backdrop(node,l,p,box){
-  const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),part=area(l),side=s.mosaic?tile(s.mosaic,box.width):0,key=JSON.stringify([steps.map(x=>x===lut?l.lut:x),s.sharpen,side])
+ // t is the local time, for effects that move.
+ function backdrop(node,l,p,box,t=0){
+  const act=Moves.clean(l),shift=act?Math.round(Moves.apart(act,act.from+t)*box.width):0,grain=act?Moves.grain(act)/60:0
+  const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),part=area(l),side=s.mosaic?tile(s.mosaic,box.width):0,key=JSON.stringify([steps.map(x=>x===lut?l.lut:x),s.sharpen,side,shift,grain])
   if(part)s.vignette=0
   if(node.adjust?.key!==key){
    const id=node.adjust?.id||'adjust'+ ++filters
@@ -456,13 +489,20 @@
    if(a)svg(filter('s'),'feConvolveMatrix',{order:3,kernelMatrix:[0,-a,0,-a,1+4*a,-a,0,-a,0].join(' '),preserveAlpha:'true',edgeMode:'duplicate'})
    // The picture under the squares is blurred first, so that a square has the colour of its place and not of one point.
    if(side)squares(filter('m'),side,'SourceGraphic')
-   node.adjust={id,key,mosaic:side?'blur('+(side/4).toFixed(1)+'px) url(#'+id+'m)':'',colour:steps.length?'url(#'+id+'c)':'',sharpen:a?'url(#'+id+'s)':''}
+   if(shift)split(filter('r'),shift)
+   if(grain)for(let i=0;i<patterns;i++)speckle(filter('g'+i),grain,i*7+1)
+   node.adjust={id,key,mosaic:side?'blur('+(side/4).toFixed(1)+'px) url(#'+id+'m)':'',colour:steps.length?'url(#'+id+'c)':'',sharpen:a?'url(#'+id+'s)':'',shift:shift?'url(#'+id+'r)':''}
   }
   const sigma=s.blur*box.width*.03
-  put(node,'backdropFilter',[l.fx==='warm'?preset(l.fx).css:'',node.adjust.colour,node.adjust.mosaic,sigma>.05?'blur('+sigma.toFixed(2)+'px)':'',node.adjust.sharpen].filter(Boolean).join(' '))
+  put(node,'backdropFilter',[l.fx==='warm'?preset(l.fx).css:'',node.adjust.colour,node.adjust.mosaic,sigma>.05?'blur('+sigma.toFixed(2)+'px)':'',node.adjust.sharpen,node.adjust.shift,grain?'url(#'+node.adjust.id+'g'+Math.floor(t*30)*3%patterns+')':''].filter(Boolean).join(' '))
   // Black laid over the filtered picture with the strength of the vignette, which reaches the corners at 100 %.
   const stops=Array.from({length:11},(x,i)=>{const u=i/10;return 'rgba(0,0,0,'+(s.vignette*u*u*(3-2*u)).toFixed(4)+') '+(30+70*u)+'%'})
-  put(node,'backgroundImage',s.vignette?'radial-gradient(ellipse farthest-corner,'+stops.join(',')+')':'')
+  const images=[],places=[],light=Moves.flashAt(l,t),lines=act&&Moves.lines(act,box.height)
+  const over=(image,place='0 0')=>{images.push(image);places.push(place)}
+  if(light>.002)over('linear-gradient(rgba(255,255,255,'+light.toFixed(3)+'),rgba(255,255,255,'+light.toFixed(3)+'))')
+  if(lines)over('repeating-linear-gradient(rgba(0,0,0,'+lines.dark+') 0 '+lines.pitch/2+'px,transparent 0 '+lines.pitch+'px)')
+  if(s.vignette)over('radial-gradient(ellipse farthest-corner,'+stops.join(',')+')')
+  put(node,'backgroundImage',images.join(','));put(node,'backgroundPosition',images.length?places.join(','):'')
   put(node,'opacity',p.opacity)
   const W=p.scale*box.width,H=part?W*part.tall:0,soft=part?.feather*Math.min(W,H)/2||0
   put(node,'inset',part?'auto':'');put(node,'width',part?W+'px':'');put(node,'height',part?H+'px':'')

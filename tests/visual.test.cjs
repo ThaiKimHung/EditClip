@@ -117,7 +117,7 @@ test('spec clamps every number and rejects unknown names and colours',()=>{
  assert.ok(s.crop.l+s.crop.r<=.95&&s.crop.t===0&&s.crop.b===.9)
  assert.deepEqual([s.radius,s.border,s.shadow,s.temperature,s.hue,s.blur,s.blend,s.mask,s.chroma],[.5,{w:.2,color:'#ffffff'},0,0,180,1,'',null,null])
  assert.ok(!Look.needsCanvas(Look.spec({}),{}))
- assert.equal(Object.keys(Look.presets).length,12)
+ assert.equal(Object.keys(Look.presets).length,22)
 })
 
 test('crop, flip, rounded corners, border and shadow',async()=>{

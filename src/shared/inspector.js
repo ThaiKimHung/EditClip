@@ -125,7 +125,8 @@
     release(node);nodes.delete(uid)
    }
    for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
-   const box={width:overlay.clientWidth,height:overlay.clientHeight}
+   const box={width:overlay.clientWidth,height:overlay.clientHeight},aspect=box.width/(box.height||1)
+   const acting=layers.some(l=>l.act)
    layers.forEach((original,index)=>{
     if(!wanted.has(original.uid))return
     const node=nodes.get(original.uid)||create(original)
@@ -137,9 +138,9 @@
     const hidden=!active||l.kind==='audio'
     if(node.hidden!==hidden)node.hidden=hidden
     if(hidden){Look.hide(node);return}
-    const p=animated(l,t)
+    const p=acting?Moves.seen(animated(l,t),Moves.cameras(layers,index,time,aspect),aspect):animated(l,t)
     // It covers the whole frame or an area, which has a position as other layers do.
-    if(l.kind==='adjust'){Look.backdrop(node,l,p,box);return}
+    if(l.kind==='adjust'){Look.backdrop(node,l,p,box,t);return}
     Look.put(node,'left',p.x*100+'%')
     Look.put(node,'top',p.y*100+'%')
     Look.put(node,'transform','translate(-50%,-50%) rotate('+p.rotation+'deg)')
