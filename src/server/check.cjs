@@ -122,7 +122,7 @@ async function page(browser,home,seconds=90){
   await sleep(500)
  }
 }
-const voice=['bin/voice/piper.exe','ai/voice/vi_VN-vais1000-medium.onnx'],title=[tool('llm/llama-cli'),'ai/title.gguf'],faces=['ai/face.onnx','ai/mesh.onnx'],split=['ai/separate/vocals.fp16.onnx','ai/separate/accompaniment.fp16.onnx']
+const voice=require('./voice.cjs').files,title=[tool('llm/llama-cli'),'ai/title.gguf'],faces=['ai/face.onnx','ai/mesh.onnx'],split=['ai/separate/vocals.fp16.onnx','ai/separate/accompaniment.fp16.onnx']
 const translation=['tokenizer.json','encoder_model_quantized.onnx','decoder_model_merged_quantized.onnx'].map(f=>'ai/translate/'+f)
 const missing=files=>files.filter(f=>!fs.existsSync(p.resolve(root,f))).map(f=>p.basename(f))
 

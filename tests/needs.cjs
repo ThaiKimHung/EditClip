@@ -13,6 +13,6 @@ const needs=(...names)=>{
  const gone=names.filter(x=>!there(x)).map(x=>path.basename(x))
  return gone.length?'thiếu '+gone.join(', '):false
 }
-needs.voice=['bin/voice/piper.exe','ai/voice/vi_VN-vais1000-medium.onnx']
+needs.voice=['onnxruntime-node','ai/voice/vieneu/vieneu_backbone_shared.data']
 needs.meaning=['onnxruntime-node','ai/model.onnx','ai/tokenizer.json']
 module.exports=needs

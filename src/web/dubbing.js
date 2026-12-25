@@ -23,6 +23,7 @@
  </div>
  <div class="du-pane">
  <div class="du-bar du-tabs"><button id="duTabLines">Dịch và phụ đề</button><button id="duTabVoice">Giọng đọc</button><button id="duTabScript">Tóm tắt</button></div>
+ <div class="du-bar" id="duVoices"><label>Giọng<select id="duSpeaker"></select></label><button id="duSample">▶ Nghe thử giọng</button></div>
  <div id="duLines">
  <div class="du-bar">
  <select id="duLang" aria-label="Ngôn ngữ gốc"><option value="en">Tiếng Anh</option><option value="zh">Tiếng Trung</option><option value="ja">Tiếng Nhật</option><option value="ko">Tiếng Hàn</option><option value="vi">Tiếng Việt</option></select>
@@ -60,6 +61,7 @@
    $('duTab'+key).setAttribute('aria-pressed',String(which===key))
    $('du'+key).hidden=key!==which
   }
+  $('duVoices').hidden=which==='Script'
  }
  for(const k of ['Lines','Voice','Script'])on('duTab'+k,()=>tab(k))
  function controls(){
@@ -70,6 +72,7 @@
   $('duLevel').disabled=!d.dub||d.mix==='silent'
   $('duVolume').textContent=d.level+'%'
   $('duReplay').disabled=!db().voice
+  $('duSample').disabled=!$('duSpeaker').value
   $('duLast').hidden=!d.last
   $('duTranslate').disabled=d.lang==='vi'||!d.rows.length
   $('duGenerate').disabled=$('duDownload').disabled=$('duSummary').disabled=!d.rows.length
@@ -107,11 +110,32 @@
   if(id&&asset(id))source.value=id
   loadDoc()
  }
+ // The voices that read, by region. The choice belongs to the project.
+ async function speakers(){
+  const list=$('duSpeaker')
+  if(!list.options.length)try{
+   const voices=await api('voices'),styles={tin_tuc:'tin tức',tu_nhien:'tự nhiên',doc_truyen:'kể chuyện'}
+   for(const region of ['Bắc','Trung','Nam']){
+    const group=el('optgroup','');group.label='Miền '+region
+    group.append(...voices.filter(x=>x.region===region).map(x=>new Option(x.name+' · '+(x.gender==='male'?'nam':'nữ')+', '+(styles[x.style]||'tự nhiên'),x.id)))
+    if(group.children.length)list.append(group)
+   }
+  }catch(e){message(Track.friendly(e))}
+  list.value=db().speaker||''
+  if(list.selectedIndex<0)list.selectedIndex=0
+  $('duSample').disabled=!list.value
+ }
+ $('duSpeaker').onchange=()=>{db().speaker=$('duSpeaker').value;persist()}
+ on('duSample',()=>{
+  video.pause();$('duListen').hidden=true
+  audio.src='voices/'+$('duSpeaker').value
+  audio.play().catch(e=>message(Track.friendly(e)))
+ })
  const entry=el('button','AI Studio')
  entry.id='openStudio';$('aiJump').after(entry)
  entry.onclick=()=>{
   if(busy)return
-  v.pause();populate(db().lastSource||active()?.id)
+  v.pause();populate(db().lastSource||active()?.id);speakers()
   tab(source.value?'Lines':'Voice');modal.showModal()
  }
  source.onchange=()=>{db().lastSource=source.value;loadDoc();tab('Lines');persist()}
@@ -234,7 +258,7 @@
   setBusy(true);message('Đang chuẩn bị…')
   try{
    if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
-   await api('run',{mode:'studio',action,id:d.id,lang:d.lang,...extra})
+   await api('run',{mode:'studio',action,id:d.id,lang:d.lang,voice:$('duSpeaker').value,...extra})
    for(;;){
     const r=await api('status')
     window.resourceProgress?.(r)

@@ -178,6 +178,7 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Lịch sử phiên bản dự án, khôi phục thành bản sao.
 - [ ] Chữ, hình hoặc video phủ bám theo một vật thể trong video gốc, có thể đổi cỡ và xoay theo.
 - [ ] Che mờ một vùng hình tròn hoặc chữ nhật bằng ô vuông hay làm mờ, có thể bám theo vật thể.
+- [ ] Tám giọng đọc tiếng Việt ba miền có sẵn trong mã nguồn, thay cho Piper.
 - [ ] Tệp Kiem-tra.cmd xem máy, bộ mã hóa, trang web, chạy bài thử và ghi báo cáo.
 
 Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).
@@ -242,3 +243,4 @@ Mỗi lần kiểm thử, thêm một dòng và ghi rõ có dùng cache hay khô
 | v1.0, xem trước LUT | LUT 17 điểm cho ảnh và lớp điều chỉnh, 17 kiểu tệp .cube | macOS, Chrome, FFmpeg 7.1.1 | Đọc LUT 33 điểm khoảng 20 ms, thêm khoảng 10 ms mỗi khung hình cho lớp video 640×360 | Lớp ảnh dùng đúng công thức của FFmpeg, lệch nhiều nhất 1 mức màu. Lớp điều chỉnh là gần đúng: lệch bản dựng trung bình 2,1 mức, không có LUT là 2,0 mức. Chưa chạy trên Windows |
 | v1.0, xoay theo vật thể | Cảnh vẽ sẵn quay đến 12° mỗi khung hình và video tạo bằng FFmpeg | macOS, FFmpeg 7.1.1, Chrome | Dò 90 khung hình khoảng 0,3 đến 0,4 giây | Góc lệch nhiều nhất 0,33° trên cảnh vẽ sẵn. Khi vật biến mất, 60 lượt thử không nhận nhầm nền. Thanh dán vào vật quay lệch dưới 5 điểm ảnh và 3° trên bản xuất. Chưa thử với cảnh quay thật và Windows |
 | v1.0, xoay theo vật thể, sửa sau kiểm tra | 336 cảnh vẽ sẵn: bóng trơn, hình có góc, hoa văn, bánh xe trên nhiều nền | macOS | Không đổi đáng kể | Bóng trơn không có góc xoay: trước đây báo góc sai 40 trên 48 lần, nay từ chối hoặc dừng ngay. Các vật khác bám đúng 248 trên 288, trước là 250. Vật quay nhanh bị che dưới một giây được tìm lại đúng góc |
+| v1.0, giọng đọc VieNeu | Tám giọng đọc cùng một đoạn 5 câu, dài 13 đến 19 giây | macOS chip Apple, ONNX Runtime 1.22, tối đa 8 luồng CPU | Đọc 13 đến 19 giây tiếng trong 6 đến 10 giây, gồm cả lúc nạp mô hình ở lần đầu | Chữ, phiên âm và cách cắt câu trùng với bản gốc trên 20 đoạn thử. Whisper small nghe lại đúng gần hết các giọng Bắc và Nam, giọng Trung nhầm nhiều hơn. Chưa có người nghe đánh giá, chưa chạy trên Windows |

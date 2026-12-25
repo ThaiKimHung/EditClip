@@ -1,0 +1,88 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -22,9 +22,15 @@
+ regex = "1.10"
+ fancy-regex = "0.13"
+ once_cell = "1.19"
+-memmap2 = "0.9"
+ rayon = "1.10"
+ unicode-normalization = "0.1"
+ 
+ [build-dependencies]
+ pyo3-build-config = { version = "0.23", optional = true }
++
++[profile.release]
++opt-level = 3
++lto = true
++codegen-units = 1
++panic = "abort"
++strip = true
+--- a/src/core/dict.rs
++++ b/src/core/dict.rs
+@@ -16,10 +16,12 @@
+ //!
+ //! The mmap is never modified; `scripts/seap.py` is the writer.
+ 
+-use memmap2::Mmap;
+-use std::fs::File;
+ use std::io;
++use std::sync::OnceLock;
+ 
++/// LumaCut: the dictionary is handed over in memory once and shared by all users.
++pub static BYTES: OnceLock<Vec<u8>> = OnceLock::new();
++
+ /// Section kinds for version-2 language tables.
+ pub const SECTION_TH: u32 = 3;
+ /// Thai word frequencies (value is the count as a decimal string). Feeds the
+@@ -32,7 +34,7 @@
+ pub const SECTION_ID: u32 = 5;
+ 
+ pub struct PhonemeDict {
+-    mmap: Mmap,
++    mmap: &'static [u8],
+     string_count: u32,
+     merged_count: u32,
+     common_count: u32,
+@@ -46,9 +48,8 @@
+ }
+ 
+ impl PhonemeDict {
+-    pub fn new(path: &str) -> io::Result<Self> {
+-        let file = File::open(path)?;
+-        let mmap = unsafe { Mmap::map(&file)? };
++    pub fn new(_path: &str) -> io::Result<Self> {
++        let mmap: &'static [u8] = BYTES.get().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no dictionary"))?;
+ 
+         if mmap.len() < 32 || &mmap[0..4] != b"SEAP" {
+             return Err(io::Error::new(io::ErrorKind::InvalidData, "Invalid dictionary format"));
+--- a/src/capi.rs
++++ b/src/capi.rs
+@@ -231,3 +231,28 @@
+ pub extern "C" fn sea_g2p_abi_version() -> i32 {
+     1
+ }
++
++/// LumaCut: memory for a host without a shared allocator (WebAssembly).
++#[no_mangle]
++pub extern "C" fn sea_g2p_alloc(size: usize) -> *mut u8 {
++    let mut memory = Vec::<u8>::with_capacity(size);
++    let start = memory.as_mut_ptr();
++    std::mem::forget(memory);
++    start
++}
++
++/// # Safety
++/// `start` and `size` must come from one call of [`sea_g2p_alloc`].
++#[no_mangle]
++pub unsafe extern "C" fn sea_g2p_release(start: *mut u8, size: usize) {
++    drop(unsafe { Vec::from_raw_parts(start, 0, size) });
++}
++
++/// Takes over the filled memory as the dictionary, before `sea_g2p_open`.
++///
++/// # Safety
++/// `start` and `size` must come from one call of [`sea_g2p_alloc`], all of it written.
++#[no_mangle]
++pub unsafe extern "C" fn sea_g2p_dictionary(start: *mut u8, size: usize) {
++    let _ = crate::core::dict::BYTES.set(unsafe { Vec::from_raw_parts(start, size, size) });
++}

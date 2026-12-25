@@ -21,8 +21,8 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 |---|---|
 | Xem trước | Một số hiệu ứng chỉ thấy hoặc nghe được trong **Dựng thử MP4** |
 | Chuyển cảnh và hiệu ứng | 49 chuyển cảnh có xem thử, 11 bộ màu và một số hiệu ứng, vẫn ít hơn thư viện của CapCut |
-| Giọng đọc | Một giọng tiếng Việt chạy trên máy |
 | Bám theo vật thể | Bám vị trí, cỡ và góc xoay trong mặt phẳng hình của video gốc, chưa theo được vật quay nghiêng, tối đa 2 phút |
+| Giọng đọc | Tám giọng tiếng Việt ba miền chạy trên máy, chưa có nhân bản giọng |
 | Tốc độ | Đường cong dùng cho video gốc, lớp phủ chỉ có một tốc độ |
 
 ## Chưa có

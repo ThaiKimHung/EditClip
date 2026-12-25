@@ -10,15 +10,14 @@ node_modules/
 /Watch.json*
 /History.jsonl*
 /bin/*
-!/bin/voice/
-/bin/voice/*
-!/bin/voice/*.txt
-!/bin/voice/*.md
 /ai/**/*.onnx
 /ai/**/*.ort
 /ai/**/*.gguf
 /ai/**/*.bz2
 /ai/**/tokenizer.json
+# The voice belongs to the source.
+!/ai/voice/vieneu/*.onnx
+!/ai/voice/vieneu/tokenizer.json
 /ai/voice/check.json
 .env
 .env.*

@@ -36,7 +36,7 @@ function tempo(n){
  return chain.concat('atempo='+n.toFixed(6)).join(',')
 }
 async function processStudio(req,dir,j,{speech,probe,media,ff,out}){
- const {action,lang,id}=req,rows=req.rows||[]
+ const {action,lang,id}=req,rows=req.rows||[],Voice=require('./voice.cjs'),voice=Voice.known(req.voice)
  const created=[]
  async function publish(file,name){
   const meta=await probe(file),id=randomUUID()+'.wav'
@@ -49,7 +49,7 @@ async function processStudio(req,dir,j,{speech,probe,media,ff,out}){
   if(duration!==undefined&&!(Number.isFinite(duration)&&duration>=.04))throw Error('Thời lượng câu không hợp lệ.')
   const input=p.join(dir,'speech.wav'),output=p.join(dir,'ready.wav')
   fs.rmSync(input,{force:true})
-  await require('./voice.cjs').synthesize(text,input,dir,j)
+  await Voice.synthesize(text,input,dir,j,voice)
   check(j)
   const natural=(await probe(input)).len
   const speed=duration?Math.max(.85,natural/duration):1
@@ -57,7 +57,7 @@ async function processStudio(req,dir,j,{speech,probe,media,ff,out}){
   const filter=[tempo(speed),'aresample=48000','loudnorm=I=-17:TP=-2:LRA=9','aresample=48000']
   if(duration)filter.push('apad','atrim=duration='+duration,'afade=t=out:st='+Math.max(0,duration-.018)+':d=0.018')
   await ff(['-i',input,'-af',filter.join(','),'-ar','48000','-ac','1','-c:a','pcm_s16le',output],dir,j)
-  return {...await publish(output,'Giọng Việt · '+text.slice(0,32).replace(/[\r\n]+/g,' ')),speed,text,duration}
+  return {...await publish(output,'Giọng Việt · '+text.slice(0,32).replace(/[\r\n]+/g,' ')),speed,text,duration,voice}
  }
  try{
   if(action==='read'){j.status='Tạo giọng đọc tiếng Việt';return await speak(req.text,req.duration)}
@@ -92,7 +92,8 @@ async function processStudio(req,dir,j,{speech,probe,media,ff,out}){
    for(const [i,r] of rows.entries()){
     check(j);j.status='Lồng tiếng · '+(i+1)+' / '+rows.length
     const duration=r.e-r.s
-    if(!r.audio||r.audio.text!==r.vi.trim()||r.audio.duration!==duration||!fs.existsSync(media(r.audio.id)))r.audio=await speak(r.vi,duration)
+    // An export keeps lines that were read with another voice; reading all again makes them alike.
+    if(!r.audio||action==='dub'&&r.audio.voice!==voice||r.audio.text!==r.vi.trim()||r.audio.duration!==duration||!fs.existsSync(media(r.audio.id)))r.audio=await speak(r.vi,duration)
    }
   }
   if(action==='dub')return rows

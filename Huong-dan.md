@@ -76,7 +76,7 @@ Mở **AI Studio** từ thanh trái của AI Clips. Chọn video trong dự án 
 
 1. Chọn ngôn ngữ gốc rồi bấm **Nhận dạng**. Có thể nhập SRT UTF-8 có mốc tương đối theo video. Với SRT song ngữ, đánh dấu **SRT hai thứ tiếng** trước khi nhập. Dòng đầu là lời gốc, dòng sau là bản dịch.
 2. Bấm **Dịch sang tiếng Việt** cho tiếng Anh, Trung, Nhật hoặc Hàn. Đối chiếu tên người, địa danh, số liệu và nghĩa câu. Mô hình dịch từng câu riêng nên có thể nhầm đại từ hoặc ngữ cảnh. Sửa ô bên phải để hiệu đính. Nếu nhận dạng tiếng Việt, ứng dụng điền sẵn lời Việt.
-3. Nhấn **Đọc toàn bộ** hoặc **Đọc lại** trên một câu. Dùng **Nghe** để kiểm tra WAV. Giọng đọc tự điều chỉnh theo thời lượng. Nếu lời quá nhanh, rút ngắn câu hoặc nới mốc, tránh chồng sang câu sau. Bản dịch và mốc được lưu theo từng nguồn trong dự án.
+3. Chọn **Giọng**: có tám giọng nam nữ của ba miền, bấm **▶ Nghe thử giọng** để so sánh. Nhấn **Đọc toàn bộ** hoặc **Đọc lại** trên một câu. Dùng **Nghe** để kiểm tra WAV. Giọng đọc tự điều chỉnh theo thời lượng. **Đọc toàn bộ** đọc lại cả những câu đã đọc bằng giọng khác, còn **Xuất MP4** giữ nguyên chúng, nên bạn có thể dùng hai giọng cho hai người nói. Nếu lời quá nhanh, rút ngắn câu hoặc nới mốc, tránh chồng sang câu sau. Bản dịch và mốc được lưu theo từng nguồn trong dự án.
 4. **Tách giọng và nhạc** tạo hai tệp WAV trong kho tư liệu. Hãy nghe thử vì giọng và nhạc có thể còn lẫn nhau. Chọn nhạc đã tách, giảm âm lượng tiếng gốc hoặc tắt nền khi lồng tiếng.
 5. Chọn chế độ phụ đề rồi **Tải SRT** hoặc **Xuất MP4**. Khi bật lồng tiếng, ứng dụng dùng lại câu đã tạo và đọc lại câu thay đổi. Khi tắt, phim giữ tiếng gốc. MP4 ghi vào Renders và hiển thị để kiểm tra. Phụ đề được in trực tiếp lên hình nếu đã bật. Kiểm tra font chữ trên máy khi xuất chữ Hán, Nhật hoặc Hàn.
 
@@ -84,7 +84,7 @@ Mở **AI Studio** từ thanh trái của AI Clips. Chọn video trong dự án 
 
 ### Cài thành phần AI trên máy mới
 
-Các mô hình và chương trình chạy cục bộ được cài riêng với mã nguồn Git. Sau khi có bộ chạy LumaCut cơ bản, xem hướng dẫn [Piper và VAIS1000](ai/voice/README.md), [M2M100](ai/translate/INSTALL.md) và [Spleeter](ai/separate/README.md). Chỉ bước tải thành phần cần mạng. Nhận dạng, dịch, đọc, tách âm thanh và tóm tắt chạy trên máy.
+Các mô hình và chương trình chạy cục bộ được cài riêng với mã nguồn Git. Sau khi có bộ chạy LumaCut cơ bản, xem hướng dẫn [M2M100](ai/translate/INSTALL.md) và [Spleeter](ai/separate/README.md). [Giọng đọc tiếng Việt](ai/voice/README.md) đã nằm sẵn trong mã nguồn. Chỉ bước tải thành phần cần mạng. Nhận dạng, dịch, đọc, tách âm thanh và tóm tắt chạy trên máy.
 
 ## Chọn cảnh và làm ảnh bìa 0.8
 

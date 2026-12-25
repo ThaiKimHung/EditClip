@@ -53,6 +53,12 @@ const server=http.createServer(async(req,res)=>{
  // The log keeps the original text; the page shows what it means.
  return json({summary:known(history.summary(scope)),list:{...list,items:list.items.map(x=>x.error?{...x,error:friendly(x.error,true)}:x)}})
  }
+ if(path==='voices')return json(require('./voice.cjs').voices())
+ if(path.startsWith('voices/')){
+ const file=require('./voice.cjs').example(path.slice(7))
+ if(!file)return res.writeHead(404).end()
+ res.setHeader('Content-Type','audio/mp4');return res.end(fs.readFileSync(file))
+ }
  if(path==='state')return json(projects.open(pid).data)
  if(path==='status'){
  const {id,busy,status,batch,mode,result,error}=recent.get(pid)||{}
