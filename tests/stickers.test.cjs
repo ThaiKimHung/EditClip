@@ -39,4 +39,8 @@ test('a sticker stays one through copies and templates, not through a new source
  assert.deepEqual(Edits.pasteLook([l],new Set(['a']),{...photo,opacity:.3})[0].sticker,l.sticker)
  const made=Template.fromProject({clips:[{id:video,start:0,end:3,volume:1,lines:[]}],layers:[l],assets:[{id,name:'Mũi tên',image:true,video:true,len:5},{id:video,name:'v',len:3,video:true}],opt:{ratio:'16:9'}})
  assert.deepEqual(made.layers[0].sticker,l.sticker)
+ // The file is known as that sticker, so using it again makes no second file. Other data is not trusted.
+ const named=sticker=>Template.fromProject({clips:[{id:video,start:0,end:3,volume:1,lines:[]}],layers:[l],assets:[{id,name:'Mũi tên',image:true,video:true,len:5,sticker},{id:video,name:'v',len:3,video:true}],opt:{ratio:'16:9'}}).assets.find(m=>m.id===id).sticker
+ assert.equal(named('arrow#ff3b30'),'arrow#ff3b30')
+ for(const bad of ['arrow','<b>#ff3b30',7,'x'.repeat(60)+'#ff3b30'])assert.equal(named(bad),undefined)
 })

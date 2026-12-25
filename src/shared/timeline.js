@@ -9,7 +9,8 @@ const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
 const Moves=typeof module!=='undefined'?require('./moves.js'):window.Moves
 const interpolate=(l,t)=>motion.pose(l,t)
 // [a,b] is a slice in local presentation time. Reversed clips count from the high source bound.
-function slice(l,a,b){
+// With `edge` the user moves an end of the layer; otherwise a part of it is taken.
+function slice(l,a,b,edge){
  // A deep copy: the two pieces of a cut must not share keyframes or volume points.
  const next={...structuredClone(l),at:l.at+a,duration:b-a}
  if(media(l))next.offset=Math.max(0,sourceAt(l,l.reverse?b:a))
@@ -17,7 +18,7 @@ function slice(l,a,b){
   next.keys=motion.cut(l,a,b)
  }
  // An effect with a beat goes on where it was.
- if(l.act)next.act=Moves.cut(l,a)
+ if(l.act)next.act=(edge?Moves.stretch:Moves.cut)(l,a,b)
  return next
 }
 // Fields that belong to one end of a layer. A cut is not an end, so each piece keeps only its outer one.
@@ -527,8 +528,8 @@ window.LayerTimeline=function(host,ctx){
    const after=media(l)&&m?(l.reverse?offset/speed:(m.len-offset)/speed-l.duration):span
    const min=Math.min(.1,l.duration)
    let next
-   if(side==='start')next=[slice(l,clamp(dx,-Math.min(l.at,Math.max(0,before)),l.duration-min),l.duration)]
-   else if(side==='end')next=[slice(l,0,clamp(l.duration+dx,min,Math.min(span-l.at,l.duration+Math.max(0,after))))]
+   if(side==='start')next=[slice(l,clamp(dx,-Math.min(l.at,Math.max(0,before)),l.duration-min),l.duration,true)]
+   else if(side==='end')next=[slice(l,0,clamp(l.duration+dx,min,Math.min(span-l.at,l.duration+Math.max(0,after))),true)]
    else{
     const d=group.length>1?clamp(dx,low,high):clamp(l.at+dx,0,span-l.duration)-l.at
     next=group.map(x=>({...x,at:x.at+d}))

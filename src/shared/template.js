@@ -77,6 +77,7 @@ function asset(m){
  const out={id:m.id,name:str(m.name,200)||'Tư liệu'}
  for(const key of ['video','image','alpha','lut','a'])if(typeof m[key]==='boolean')out[key]=m[key]
  for(const key of ['len','w','h'])if(Number.isFinite(m[key]))out[key]=num(m[key],0,1e6,0)
+ if(typeof m.sticker==='string'&&/^[\w-]{1,40}#[0-9a-f]{6}$/i.test(m.sticker))out.sticker=m.sticker
  if(typeof m.codec==='string')out.codec=m.codec.slice(0,20)
  return out
 }

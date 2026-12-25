@@ -5,7 +5,7 @@ const {randomUUID}=require('node:crypto')
 const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-moves-'))
 const {media,ff}=require('../src/server/engine.cjs')
 const composite=require('../src/server/composite.cjs')
-const Moves=require('../src/shared/moves.js'),Motion=require('../src/shared/motion.js'),Edits=require('../src/shared/edits.js'),{cutAt,compatible,join}=require('../src/shared/timeline.js')
+const Moves=require('../src/shared/moves.js'),Motion=require('../src/shared/motion.js'),Edits=require('../src/shared/edits.js'),{slice,cutAt,compatible,join}=require('../src/shared/timeline.js')
 test.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
 const W=320,H=180,FPS=30
 const files={}
@@ -134,4 +134,76 @@ test('a cut goes on with the beat, the pieces join again, and data of a project 
  assert.deepEqual(Moves.clean(adjust({act:{type:'flash',power:9,rate:50}})),{type:'flash',power:1,rate:3,from:0,span:1})
  const l={...act('pulse'),uid:'a'},other={...adjust({at:0,duration:2}),uid:'b'}
  assert.deepEqual(Edits.pasteLook([other],new Set(['b']),l)[0].act,l.act)
+})
+
+// How often it gets clearly brighter in the worst second, from the brightness of every frame.
+const worst=light=>{
+ const rises=[];let low=light[0]
+ for(let i=1;i<light.length;i++){low=Math.min(low,light[i]);if(light[i]>low+.04){rises.push(i);low=light[i]}}
+ return Math.max(0,...rises.map(a=>rises.filter(b=>b>=a&&b<a+FPS-.5).length))
+}
+const flashes=(at,duration,more={})=>act('flash',{rate:3,...more},{at,duration})
+const shine=(layers,total)=>{const since=Moves.lights(layers);return Array.from({length:Math.round(total*FPS)},(_,n)=>1-layers.reduce((dark,l,i)=>{const t=n/FPS-l.at+1e-6;return dark*(l.hidden||t<0||t>=l.duration-1e-5?1:1-Moves.flashAt(l,t,since[i]))},1))}
+test('several flash layers together keep to three flashes a second, and one alone is left as it is',async()=>{
+ const sets={
+  shifted:[flashes(0,2),flashes(1/6,2)],three:[flashes(0,2),flashes(1/9,2),flashes(2/9,2)],row:Array.from({length:10},(_,i)=>flashes(i*.2,.2)),
+  second:[flashes(0,.9),flashes(.9,.9),flashes(1.8,1)],inside:[flashes(0,3),flashes(1,.5)],slow:[flashes(0,3,{rate:1}),flashes(.5,2,{rate:1}),flashes(.7,2,{rate:.4})],
+  late:[flashes(0,2,{from:.3})],hidden:[{...flashes(0,2),hidden:true},flashes(.1,2)]
+ }
+ for(const [name,set] of Object.entries(sets)){const n=worst(shine(set,3));assert.ok(n>=1&&n<=3,name+' '+n)}
+ // Any mixture, on frames of any phase.
+ let seed=5;const random=()=>(seed=seed*16807%2147483647)/2147483647
+ for(let k=0;k<400;k++){
+  const set=Array.from({length:1+random()*7|0},()=>flashes(Math.round(random()*90)/30,Math.round(3+random()*60)/30,{rate:.2+2.8*random(),from:random()<.5?0:random()*2-1,power:.3+.7*random()}))
+  const n=worst(shine(set,6));assert.ok(n<=3,k+': '+n+' '+JSON.stringify(set.map(l=>[l.at,l.duration,l.act])))
+ }
+ assert.deepEqual(Moves.lights(sets.hidden),[0,0]);assert.equal(Moves.lights([sets.shifted[0],adjust()])[0],0)
+ // Pieces of one layer look like the whole.
+ const l={...flashes(0,3,{rate:2.3}),uid:'a'},[a,b]=cutAt(l,1.1),[c,e]=cutAt(b,.2)
+ const whole=shine([l],3);shine([a,c,e],3).forEach((v,i)=>assert.ok(Math.abs(v-whole[i])<1e-6,'piece at '+i))
+ // The export does the same.
+ for(const name of ['shifted','row']){
+  const out=await render(sets[name],{source:'color=c=0x202020'}),want=shine(sets[name],2),light=[]
+  for(let n=0;n<60;n++)light.push(((await out(Math.max(0,(n-.3)/FPS)))(50,50)[0]-32)/223)
+  assert.ok(worst(light)<=3,name+' export '+worst(light))
+  light.forEach((v,n)=>assert.ok(Math.abs(v-want[n])<.04,name+' frame '+n+': '+v+' want '+want[n]))
+ }
+})
+
+test('a zoom fills a layer whose ends are moved, a cut one goes on evenly, and beats stay in place',()=>{
+ const size=(l,t)=>Moves.cameraAt(l,t,1).k,full=1.6
+ const l={...act('zoom'),uid:'a',at:10,duration:4},edge=(l,a,b)=>slice(l,a,b,true)
+ for(const x of [edge(l,0,10),edge(l,-6,4),edge(edge(l,-6,4),6,10),edge(edge(l,0,2),0,4),Edits.resize(l,9),Edits.resize(edge(l,0,7),5)]){
+  assert.ok(Math.abs(size(x,0)-1)<1e-9&&Math.abs(size(x,x.duration)-full)<1e-9&&Math.abs(size(x,x.duration/2)-1.3)<1e-9,JSON.stringify([x.at,x.duration,x.act]))
+ }
+ const [a,b]=cutAt(l,2),longer=edge(b,0,5),earlier=edge(b,-3,2)
+ assert.ok(Math.abs(size(longer,0)-size(a,2))<1e-9&&Math.abs(size(longer,5)-full)<1e-9)
+ assert.ok(Math.abs(size(earlier,0)-1)<1e-9&&Math.abs(size(earlier,5)-full)<1e-9)
+ assert.ok(compatible(a,{...edge(edge(b,0,5),0,2),uid:'c'}))
+ // What is taken away is not squeezed into the rest.
+ assert.ok(Math.abs(size(Edits.trim([l],new Set(['a']),12,'left')[0],0)-1.3)<1e-9)
+ const p={...act('pulse',{rate:1.3}),uid:'p',at:10,duration:4},wide=edge(p,-3,6)
+ for(let t=0;t<4;t+=.17)assert.ok(Math.abs(size(p,t)-size(wide,t+3))<1e-9)
+ const c=Edits.pasteLook([{...adjust({duration:2}),uid:'n'}],new Set(['n']),b)[0]
+ assert.deepEqual(c.act,{type:'zoom',power:1})
+})
+
+test('an area and a layer that follows an object go below the effects that move the picture',async()=>{
+ const zoom={...act('zoom'),uid:'zoom'},area={...adjust({at:0,duration:2,x:225/W,y:55/H,scale:.16,rotation:0,mosaic:0,blur:0,brightness:-1,area:{shape:'rect',tall:1,feather:0}}),uid:'area'},text={uid:'t',kind:'text',at:0,duration:2}
+ const order=list=>Moves.settle(list).map(l=>l.uid).join(' ')
+ assert.equal(order([zoom,area]),'area zoom');assert.equal(order([text,zoom,{...zoom,uid:'b'},{...area},{...area,uid:'2'}]),'t area 2 zoom b')
+ assert.equal(order([zoom,{...text,follow:true}]),'t zoom');assert.equal(order([zoom,text]),'zoom t')
+ for(const calm of [{...zoom,hidden:true},{...zoom,at:2},{...zoom,act:{type:'flash'}}])assert.equal(order([calm,area]),'zoom area')
+ // One that may cover the layer in between is left, but it can be told and put there.
+ const kept=[zoom,text,area];assert.equal(Moves.settle(kept),kept);assert.equal(Moves.under(kept,2),0);assert.equal(Moves.lower(kept,2).map(l=>l.uid).join(' '),'area zoom t')
+ assert.equal(order([zoom,{...text,at:5},area]),'area zoom t')
+ // Nothing of the white mark is to be seen at any time.
+ const white=async set=>{const out=await render(set,{source:square,filter:mark});let most=0;for(const t of [.05,.7,1.4,1.95])most=Math.max(most,blob(await out(t)).n);return most}
+ assert.ok(await white([zoom,area])>200,'the test shows the fault');assert.equal(await white(Moves.settle([zoom,area])),0)
+})
+
+test('a place on the moved picture is found again without the movement',()=>{
+ const list=Moves.cameras([act('shake'),act('zoom'),act('swing')],-1,1.23,16/9)
+ for(const [x,y] of [[.5,.5],[.1,.8],[.93,.2]]){const p=Moves.unseen(Moves.seen({x,y,scale:1,rotation:0},list,16/9),list,16/9);assert.ok(Math.abs(p.x-x)+Math.abs(p.y-y)<1e-9)}
+ assert.ok(Math.abs(Moves.zoom(list)-list[0].k*list[1].k*list[2].k)<1e-12)
 })

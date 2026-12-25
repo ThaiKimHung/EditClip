@@ -4,7 +4,7 @@
 const Motion=require('../../shared/motion.js'),Look=require('../../shared/look.js'),Moves=require('../../shared/moves.js')
 const visual=require('./visual.cjs')
 // Pushes graph lines and returns the label of the new picture. Outside its time the frames pass through untouched.
-module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph}){
+module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,since}){
  const s=Look.spec(l),colours=visual.colours({l,i,s,dir,media})
  const area=Look.area(l)
  const start=at
@@ -22,7 +22,7 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph}){
  // strength is less movement here, not a second picture that shines through.
  const clock='((on-1)/'+fps+'-'+start+')',corners=Moves.corners(l,clock,Motion.expression(l,'opacity',0,1,1,clock),w,h)
  if(corners){graph.push(video+'perspective=sense=source:eval=frame:interpolation=cubic:'+corners+":enable='"+during+"'[moved"+i+']');video='[moved'+i+']'}
- const acts=Moves.filters(l,w,h,start,during),flash=Moves.flashExpr(l,'(T-'+start+')')
+ const acts=Moves.filters(l,w,h,start,during),flash=Moves.flashExpr(l,'(T-'+start+')',since)
  // White over the picture, as strong as the flash at that moment.
  const lit=picture=>{
   if(!flash)return picture

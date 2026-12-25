@@ -117,7 +117,7 @@
   }
   function tick(run=playing){
    playing=!!run
-   const {layers,time,selected}=ctx.get()
+   const {layers:stored,time,selected}=ctx.get(),layers=draft?stored.map(l=>l.uid===draft.uid?draft:l):stored
    const wanted=near(layers,time,selected)
    for(const [uid,node] of nodes){
     const l=wanted.get(uid)
@@ -126,21 +126,21 @@
    }
    for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
    const box={width:overlay.clientWidth,height:overlay.clientHeight},aspect=box.width/(box.height||1)
-   const acting=layers.some(l=>l.act)
-   layers.forEach((original,index)=>{
-    if(!wanted.has(original.uid))return
-    const node=nodes.get(original.uid)||create(original)
+   const acting=layers.some(l=>l.act),since=acting?Moves.lights(layers):[]
+   ctx.camera?.(acting?Moves.cameras(layers,-1,time,aspect):[])
+   layers.forEach((l,index)=>{
+    if(!wanted.has(l.uid))return
+    const node=nodes.get(l.uid)||create(l)
     if(!node)return
     Look.put(node,'zIndex',String(index+1))
-    const l=draft?.uid===original.uid?draft:original
     const t=time-l.at,active=!l.hidden&&t>=0&&t<l.duration
     if(isMedia(l))sync(node,l,t,active)
     const hidden=!active||l.kind==='audio'
     if(node.hidden!==hidden)node.hidden=hidden
     if(hidden){Look.hide(node);return}
-    const p=acting?Moves.seen(animated(l,t),Moves.cameras(layers,index,time,aspect),aspect):animated(l,t)
+    const moved=acting?Moves.cameras(layers,index,time,aspect):[],p=Moves.seen(animated(l,t),moved,aspect)
     // It covers the whole frame or an area, which has a position as other layers do.
-    if(l.kind==='adjust'){Look.backdrop(node,l,p,box,t);return}
+    if(l.kind==='adjust'){Look.backdrop(node,l,p,box,t,{css:Moves.css(moved,box.width,box.height),zoom:Moves.zoom(moved),since:since[index]});return}
     Look.put(node,'left',p.x*100+'%')
     Look.put(node,'top',p.y*100+'%')
     Look.put(node,'transform','translate(-50%,-50%) rotate('+p.rotation+'deg)')
@@ -211,6 +211,12 @@
    if(Edits.members(layers,l.uid).length>1)el(host,'p','Lớp thuộc một nhóm. Bảng này chỉ chỉnh lớp đang hiện.')
    const body=el(host,'fieldset')
    body.disabled=!!l.locked
+   if(Moves.under(layers,layers.indexOf(l))>=0){
+    const part=el(body,'p',(Look.area(l)?'Vùng che này':'Lớp này')+' nằm trên một hiệu ứng động nên không đi cùng hình và có thể lệch khỏi vật. ')
+    const down=el(part,'button','Đưa xuống dưới hiệu ứng')
+    down.type='button';down.dataset.key='under'
+    down.onclick=()=>ctx.change(all=>{const next=Moves.lower(all,all.findIndex(x=>x.uid===l.uid));all.splice(0,all.length,...next)})
+   }
    const edit=fn=>{
     draft=null
     ctx.change(all=>{

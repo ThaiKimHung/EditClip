@@ -100,6 +100,58 @@ async function test(){
   const box=await page.locator('.st-box').first().boundingBox(),frame=await page.locator('#mlFrame').boundingBox()
   assert.ok(Math.abs((box.x+box.width/2-frame.x)/frame.width-below[1])<.01,'handles')
 
+  // On the enlarged picture a layer goes as far as the pointer, and arrow keys as far as without the effect.
+  const centre=async()=>{const b=await page.locator('.st-box').first().boundingBox();return [b.x+b.width/2,b.y+b.height/2]}
+  const from=await centre();await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(from[0]-40,from[1]-30,{steps:4});await page.mouse.move(from[0]-90,from[1]-50,{steps:4});await page.mouse.up();await ready();await seek(4.5)
+  const to=await centre();assert.ok(Math.abs(to[0]-from[0]+90)<2&&Math.abs(to[1]-from[1]+50)<2,'dragged '+[to[0]-from[0],to[1]-from[1]])
+
+  // The main video moves at once when the window changes, and while the strength is dragged.
+  const shown=()=>page.evaluate(()=>{const f=document.querySelector('#mlFrame').getBoundingClientRect(),r=document.querySelector('#mlFrame .shot').getBoundingClientRect();return [r.width/f.width,(r.x+r.width/2-f.x)/f.width,(r.y+r.height/2-f.y)/f.height]})
+  await page.setViewportSize({width:1100,height:640});await page.waitForTimeout(300)
+  let now=await shown();assert.ok(Math.abs(now[0]-1.525)<.02&&Math.abs(now[1]-.5)<.01&&Math.abs(now[2]-.5)<.01,'after the window changed '+now)
+  await page.setViewportSize({width:1366,height:768});await page.waitForTimeout(300)
+  await page.locator('.lt-block[data-uid="'+l.uid+'"]').click({position:{x:12,y:8},delay:80});await seek(4.5)
+  const slide=v=>panel.locator('[data-key="act-power"]').evaluate((input,v)=>{input.value=v;input.dispatchEvent(new Event('input',{bubbles:true}))},v)
+  await slide(20);now=await shown();assert.ok(Math.abs(now[0]-(1+.12*3.5/4))<.02,'while the strength is dragged '+now[0]);await slide(100)
+
+  // Filters below a zoom are enlarged with the picture, as in the export.
+  await page.evaluate(()=>{d.layers=d.layers.filter(x=>x.kind==='adjust')});await set('act-power',100)
+  const film=async t=>{
+   await click('#mlPreview');await page.waitForFunction(()=>document.querySelector('#mlResult').open||!document.querySelector('.ml-main').inert,null,{timeout:60000})
+   assert.ok(await page.locator('#mlResult').isVisible(),await page.textContent('#mlStatus'));await click('#mlResult button')
+   return read(path.join(home,'Projects','default.mp4'),['-ss',String(t-.01)])
+  }
+  const zoomed=[await pixels('zoom-alone'),await film(4.5)]
+  // Squares have the same size, but the browser begins them at another corner.
+  for(const [name,look,limit] of [['vignette',{vignette:1},.1],['blur',{blur:.4},.3],['squares',{mosaic:.5},.85],['area',{mosaic:.6,x:.35,y:.4,scale:.3,rotation:20,area:{shape:'rect',tall:1,feather:0}},.85],['vhs',{act:{type:'vhs',power:1}},.75]]){
+   await page.evaluate(look=>{d.layers=[{uid:'filter',kind:'adjust',at:0,duration:6,opacity:1,keys:[],fx:'',brightness:0,contrast:1,saturation:1,...look},...d.layers.filter(x=>x.uid!=='filter')]},look)
+   await seek(4.4);await seek(4.5);const page1=await pixels('zoom-'+name);await page.evaluate(()=>save());await ready();const made=await film(4.5)
+   if(shots)ffmpeg(['-ss','4.49','-i',path.join(home,'Projects','default.mp4'),'-frames:v','1',path.join(shots,'moves-zoom-'+name+'-export.png')])
+   const off=apart(page1,zoomed[0],made,zoomed[1]),change=mean(made,zoomed[1])
+   console.log(name,'below a zoom: preview against export',off.toFixed(2),'· what it changes',change.toFixed(2));assert.ok(change>1&&off<change*limit,name+' '+off+' of '+change)
+  }
+  await page.evaluate(()=>{d.layers=d.layers.filter(x=>x.uid!=='filter');save()});await ready()
+
+  // An area that is added over an effect goes below it, and an object is followed where it is in the video.
+  await seek(2);await click('#mlHide')
+  const all=await rows();assert.deepEqual(all.map(x=>!!x.area),[true,false]);assert.match(await page.textContent('#mlStatus'),/dưới hiệu ứng động/)
+  await seek(4.5);await panel.locator('details',{hasText:'Bám theo vật thể'}).evaluate(x=>x.open=true);await panel.locator('[data-key="follow"]').click()
+  // Around the bright square of the video as it is on the enlarged picture.
+  const k=1.525,part={x:.5+(165/640-.5)*k,y:.5+(135/360-.5)*k,w:.15*k,h:.27*k},f2=await page.locator('#mlFrame').boundingBox()
+  await page.mouse.move(f2.x+(part.x-part.w/2)*f2.width,f2.y+(part.y-part.h/2)*f2.height);await page.mouse.down()
+  await page.mouse.move(f2.x+(part.x+part.w/2)*f2.width,f2.y+(part.y+part.h/2)*f2.height,{steps:5});await page.mouse.up()
+  const [asked]=await Promise.all([page.waitForRequest(r=>/\/run(\?|$)/.test(r.url())),page.keyboard.press('Enter')]),box2=asked.postDataJSON().box
+  assert.ok(Math.abs(box2.x-165/640)<.02&&Math.abs(box2.y-135/360)<.03&&Math.abs(box2.w-.15)<.02,'box '+JSON.stringify(box2))
+  await page.waitForFunction(()=>!document.querySelector('.ml-main').inert,null,{timeout:60000});await ready()
+  assert.match(await page.textContent('#mlStatus'),/Đã bám|bám được/)
+  await click('#mlDelete');await ready()
+
+  // Two flash layers: the panel of the second one says that it waits.
+  await seek(1.1);await click('#mlAct');await set('act-type','flash');const second=(await rows()).at(-1)
+  await page.locator('.lt-block[data-uid="'+l.uid+'"]').click({position:{x:12,y:8},delay:80});await set('act-type','flash')
+  await page.locator('.lt-block[data-uid="'+second.uid+'"]').click({position:{x:60,y:8},delay:80})
+  assert.match(await panel.textContent(),/Lớp này (không|chỉ) chớp/);await click('#mlDelete');await ready()
+
   // No effect: an ordinary adjustment layer. Flashes come with a warning and no more than three a second.
   await page.locator('.lt-block[data-uid="'+l.uid+'"]').click({position:{x:12,y:8},delay:80})
   await set('act-type','flash');assert.ok((await panel.textContent()).includes('nhạy cảm với ánh sáng'))

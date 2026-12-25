@@ -29,14 +29,16 @@
   // Sound has no place on the picture, nor has an adjustment layer that covers all of it.
   const positioned=l=>l.kind!=='audio'&&(l.kind!=='adjust'||!!Look.area(l))
   const visible=(l,time)=>positioned(l)&&!l.hidden&&time>=l.at&&time<l.at+l.duration
+  // What the moving effects above a layer do to it at a time.
+  const cameras=(l,time,f)=>{const {layers}=ctx.get();return Moves.cameras(layers,layers.findIndex(x=>x.uid===l.uid),time,f.w/f.h)}
   // Where a layer is drawn. The preview gives layer i the z-index i+1.
   function place(l,index,time,f){
    const node=[...overlay.children].find(x=>x.style.zIndex===String(index+1))
    if(!node)return
-   const {layers}=ctx.get(),p=Moves.seen(animated(l,time-l.at),Moves.cameras(layers,index,time,f.w/f.h),f.w/f.h),{crop}=Look.spec(l)
+   const list=cameras(l,time,f),p=Moves.seen(animated(l,time-l.at),list,f.w/f.h),{crop}=Look.spec(l),zoom=l.kind==='adjust'?Moves.zoom(list):1
    // The node keeps the shape of the uncropped picture; only the visible part gets a box.
    const shape=node.tagName==='DIV'?1:(1-crop.t-crop.b)/(1-crop.l-crop.r)
-   return {l,x:f.x+p.x*f.w,y:f.y+p.y*f.h,w:Math.max(12,node.offsetWidth),h:Math.max(12,node.offsetHeight*shape),angle:p.rotation,node}
+   return {l,x:f.x+p.x*f.w,y:f.y+p.y*f.h,w:Math.max(12,node.offsetWidth*zoom),h:Math.max(12,node.offsetHeight*zoom*shape),angle:p.rotation,seen:p,node}
   }
   function hit(px,py){
    const {layers,time}=ctx.get(),f=area()
@@ -119,6 +121,19 @@
    const at=group.flatMap(l=>visible(l,time)||!l.keys?.length?[current(l,time)[prop]]:l.keys.map(k=>k[prop]??.5))
    return clamp(delta,Math.min(0,-Math.min(...at)),Math.max(0,1-Math.max(...at)))
   }
+  // How far each of them has to go so that it moves by dx and dy, parts of the picture, on the screen: moving effects
+  // above a layer enlarge and turn that. Under the same effects a group stays inside the picture as a whole.
+  function steps(group,dx,dy,time){
+   const f=area(),lists=group.map(l=>cameras(l,time,f)),aspect=f.w/f.h
+   const own=lists.map(list=>{
+    if(!list.length)return [dx,dy]
+    const a=Moves.unseen({x:.5,y:.5},list,aspect),b=Moves.unseen({x:.5+dx,y:.5+dy},list,aspect)
+    return [b.x-a.x,b.y-a.y]
+   })
+   if(lists.some(list=>JSON.stringify(list)!==JSON.stringify(lists[0])))return new Map(group.map((l,i)=>[l.uid,own[i]]))
+   const step=[within(group,'x',own[0][0],time),within(group,'y',own[0][1],time)]
+   return new Map(group.map(l=>[l.uid,step]))
+  }
   // A layer on screen moves at the playhead, like one moved alone. One that is not on screen moves as a whole.
   function shift(row,dx,dy,time){
    const move=(value,delta)=>clamp(value+delta,0,1)
@@ -195,12 +210,12 @@
      const halfW=(Math.abs(target.w*Math.cos(a))+Math.abs(target.h*Math.sin(a)))/2/f.w
      const halfH=(Math.abs(target.w*Math.sin(a))+Math.abs(target.h*Math.cos(a)))/2/f.h
      let to
-     ;[to,lineX]=magnet(start.x+dx,halfW,f.w);dx=to-start.x
-     ;[to,lineY]=magnet(start.y+dy,halfH,f.h);dy=to-start.y
+     ;[to,lineX]=magnet(target.seen.x+dx,halfW,f.w);dx=to-target.seen.x
+     ;[to,lineY]=magnet(target.seen.y+dy,halfH,f.h);dy=to-target.seen.y
     }
     lines(lineX,lineY)
-    const byX=within(group,'x',dx,time),byY=within(group,'y',dy,time)
-    write=row=>shift(row,byX,byY,time)
+    const by=steps(group,dx,dy,time)
+    write=row=>shift(row,...by.get(row.uid),time)
    }
    drag.write=write
    ctx.preview(new Map(group.map(l=>{
@@ -265,14 +280,17 @@
    const {layers,selection,time}=ctx.get()
    const group=movers(layers,selection,time),uids=group.map(l=>l.uid)
    if(!group.some(l=>visible(l,time)))return false
-   const byX=within(group,'x',dx,time),byY=within(group,'y',dy,time)
+   const by=steps(group,dx,dy,time)
    ctx.change(rows=>{
-    for(const row of rows)if(uids.includes(row.uid))shift(row,byX,byY,time)
+    for(const row of rows)if(uids.includes(row.uid))shift(row,...by.get(row.uid),time)
    },'nudge:'+uids)
   }
   // Lets the user draw a box around something in the main video. Resolves to its middle and size as parts of the
-  // frame, or to null. Layers are hidden meanwhile, so that they cannot cover it.
-  function pick(start){
+  // frame without moving effects, or to null. It begins where layer l is. Layers are hidden meanwhile, so that they
+  // cannot cover it.
+  function pick(l){
+   const {layers,time}=ctx.get(),shape=frame.clientWidth/frame.clientHeight
+   const start=Moves.seen(current(l,time),cameras(l,time,area()),shape),list=Moves.cameras(layers,-1,time,shape)
    return new Promise(resolve=>{
     const box={x:clamp(start.x,.1,.9),y:clamp(start.y,.1,.9),w:.16,h:.16*frame.clientWidth/frame.clientHeight}
     box.h=Math.min(.5,box.h)
@@ -298,7 +316,10 @@
      // A key that is still held down would press the button that gets the focus next.
      const hush=e=>{if(e.type==='keydown'&&e.repeat){e.preventDefault();e.stopPropagation()}else for(const n of ['keydown','keyup'])document.removeEventListener(n,hush,true)}
      for(const n of ['keydown','keyup'])document.addEventListener(n,hush,true)
-     view.focus({preventScroll:true});resolve(value)
+     view.focus({preventScroll:true});
+     if(!value)return resolve(null)
+     const {x,y}=Moves.unseen(value,list,shape),k=Moves.zoom(list)
+     resolve({x,y,w:value.w/k,h:value.h/k})
     }
     go.onclick=()=>end({...box});no.onclick=()=>end(null)
     let from=null

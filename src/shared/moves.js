@@ -6,13 +6,13 @@
  const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const {num}=Motion
  const numbers={
-  add:(...a)=>a.reduce((x,y)=>x+y),mul:(...a)=>a.reduce((x,y)=>x*y),sin:Math.sin,cos:Math.cos,exp:Math.exp,min:Math.min,
+  add:(...a)=>a.reduce((x,y)=>x+y),mul:(...a)=>a.reduce((x,y)=>x*y),sin:Math.sin,cos:Math.cos,exp:Math.exp,min:Math.min,max:Math.max,
   part:x=>x-Math.floor(x),within:(x,a,b)=>+(x>=a&&x<b)
  }
  const s=x=>typeof x==='number'?String(+x.toFixed(8)):x
  const words={
   add:(...a)=>'('+a.map(s).join('+')+')',mul:(...a)=>'('+a.map(s).join('*')+')',sin:x=>'sin('+s(x)+')',cos:x=>'cos('+s(x)+')',exp:x=>'exp('+s(x)+')',
-  min:(a,b)=>'min('+s(a)+','+s(b)+')',part:x=>'mod('+s(x)+',1)',within:(x,a,b)=>'gte('+s(x)+','+s(a)+')*lt('+s(x)+','+s(b)+')'
+  min:(a,b)=>'min('+s(a)+','+s(b)+')',max:(a,b)=>'max('+s(a)+','+s(b)+')',part:x=>'('+s(x)+'-floor('+s(x)+'))',within:(x,a,b)=>'gte('+s(x)+','+s(a)+')*lt('+s(x)+','+s(b)+')'
  }
  // rate is how often something happens in a second: [usual, least, most]. Flashes stay at three a second or less,
  // because faster ones can harm people with photosensitive epilepsy.
@@ -28,15 +28,25 @@
   vhs:{label:'Băng VHS'}
  }
  // The safe numbers of the effect, or null. An area hides something and must stay in its place. from and span say
- // which part of the first layer this one is after a cut.
+ // which part of the first layer this one is after a cut. from is below zero when the layer begins earlier.
  function clean(l){
   const a=l?.act
   if(l?.kind!=='adjust'||!a||l.area||typeof a.type!=='string'||!Object.hasOwn(types,a.type))return null
   const [usual,low,high]=types[a.type].rate||[1,1,1]
-  return {type:a.type,power:num(a.power,0,1,.5),rate:num(a.rate??usual,low,high,usual),from:num(a.from??0,0,1e6,0),span:num(a.span??l.duration,.01,1e6,1)}
+  return {type:a.type,power:num(a.power,0,1,.5),rate:num(a.rate??usual,low,high,usual),from:num(a.from??0,-1e6,1e6,0),span:num(a.span??l.duration,.01,1e6,1)}
  }
  // The effect of the piece of a layer that starts at local time a.
  const cut=(l,a)=>{const now=clean(l);return now?{...l.act,from:now.from+a,span:now.span}:l.act}
+ // The effect of a layer whose edges were moved to the local times a and b. A zoom that is there from its start to its
+ // end fills the new length; beats stay where they are.
+ function stretch(l,a,b){
+  const now=clean(l)
+  if(now?.type!=='zoom')return cut(l,a)
+  const near=.002,whole=now.from<near&&now.from+l.duration>now.span-near||now.from+a<near&&now.from+b>now.span-near
+  if(!whole)return cut(l,a)
+  const {from,span,...act}=l.act
+  return act
+ }
  const follows=(a,b)=>{const x=clean(a),y=clean(b);return !x&&!y||!!x&&!!y&&x.type===y.type&&x.power===y.power&&x.rate===y.rate&&Math.abs(x.from+a.duration-y.from)<.002&&Math.abs(x.span-y.span)<.002}
  const TURN=2*Math.PI
  // [from, to, colours apart, picture aside] within one beat of the glitch.
@@ -52,7 +62,7 @@
    y=o.mul(most[1]/1.5,o.add(wave(1.3,2),o.mul(.5,wave(2.1,.5))))
    angle=o.mul(most[2],wave(.9,0))
   }else if(a.type==='pulse')k=o.mul(.3*p,o.exp(o.mul(-5,o.part(o.mul(a.rate,t)))))
-  else if(a.type==='zoom')k=o.mul(.6*p/a.span,o.min(t,a.span))
+  else if(a.type==='zoom')k=o.mul(.6*p/a.span,o.min(o.max(t,0),a.span))
   else if(a.type==='swing'){most=[0,0,.09*p];angle=o.mul(most[2],wave(1,0))}
   else if(a.type==='glitch'){
    most=[.03*p,0,0]
@@ -73,6 +83,33 @@
    const x=moved(i*w,words.mul(i,c.x)),y=moved(j*h,words.mul(j,c.y)),cos=words.cos(c.angle),sin=words.sin(c.angle)
    return 'x'+n+"='"+w/2+'+('+x+'*'+cos+'+'+y+'*'+sin+')/'+c.k+"':y"+n+"='"+h/2+'+('+y+'*'+cos+'-'+x+'*'+sin+')/'+c.k+"'"
   }).join(':')
+ }
+ // More than three flashes in a second can harm, also when they come from several layers. For every layer this gives
+ // the local time from which it may flash: 0, or later while layers that began before it flash, or never. After that
+ // the last flashes of those and its own first ones keep the limit together.
+ function lights(layers){
+  const out=layers.map(()=>0),seen=[],items=layers.map((l,i)=>({l,i,a:l.hidden?null:clean(l)})).filter(x=>x.a?.type==='flash').sort((x,y)=>x.l.at-y.l.at||x.i-y.i)
+  let busy=-1,last
+  for(const {l,i,a} of items){
+   const end=l.at+l.duration,step=1/a.rate,first=Math.ceil(a.from*a.rate-1e-6)*step-a.from
+   // The piece after a cut goes on with the flash it was cut in.
+   if(last&&Math.abs(last.end-l.at)<.002&&follows(last.l,l)&&out[last.i]<last.l.duration)out[i]=Math.max(0,out[last.i]-last.l.duration)
+   else{
+    // Each time it gets bright: at its start, which may be within a flash, and then with every beat.
+    const rises=[...first>1e-3?[0]:[],...[0,1,2,3].map(n=>first+n*step)]
+    const calm=t=>{
+     const next=[t,...[0,1,2,3].map(n=>first+(Math.floor((t-first)/step+1e-6)+1+n)*step)].map(x=>l.at+x),all=[...seen.slice(-3),...next]
+     return l.at+t>busy-1e-3&&all.every((x,k)=>k<3||x-all[k-3]>1-1e-3)
+    }
+    let t=rises.find(calm)
+    for(let n=4;t===undefined&&first+n*step<l.duration;n++)if(calm(first+n*step))t=first+n*step
+    out[i]=t!==undefined&&t<l.duration?t:Infinity
+   }
+   if(out[i]===Infinity)continue
+   for(let t=out[i];t<l.duration-1e-6;t=first+(Math.floor((t-first)/step+1e-6)+1)*step)if(!seen.length||l.at+t>seen.at(-1)+1e-3)seen.push(l.at+t)
+   if(end>=busy){busy=end;last={l,i,end}}
+  }
+  return out
  }
  const flash=(o,a,t)=>o.mul(a.power,o.exp(o.mul(-6,o.part(o.mul(a.rate,t)))))
  // How far red goes to the right and blue to the left, as a part of the width.
@@ -96,8 +133,9 @@
   if(q)out.push('format=yuv444p,drawgrid=w='+2*w+':h='+q.pitch+':x=-1:t='+q.pitch/2+':c=black@'+q.dark+":enable='"+during+"',format=yuv420p")
   return out
  }
- const flashAt=(l,t)=>{const a=clean(l);return a?.type==='flash'?flash(numbers,a,a.from+t):0}
- const flashExpr=(l,clock)=>{const a=clean(l);return a?.type==='flash'?flash(words,a,'('+clock+'+'+s(a.from)+')'):''}
+ // since comes from lights().
+ const flashAt=(l,t,since=0)=>{const a=clean(l);return a?.type==='flash'&&t>=since-1e-4?flash(numbers,a,a.from+t):0}
+ const flashExpr=(l,clock,since=0)=>{const a=clean(l);return a?.type==='flash'&&since<l.duration?flash(words,a,'('+clock+'+'+s(a.from)+')')+(since>0?'*gte('+clock+','+s(since-1e-4)+')':''):''}
  // The cameras of all layers above number `index` at a time of the timeline, in the order they are drawn.
  function cameras(layers,index,time,aspect){
   const out=[]
@@ -117,14 +155,48 @@
   }
   return p
  }
- const api={types,clean,cut,follows,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
+ // The same way back: what lies at a place of the moved picture.
+ function unseen(p,list,aspect){
+  for(const c of [...list].reverse()){
+   const X=(p.x-.5-c.x)*aspect/c.k,Y=(p.y-.5-c.y)/c.k,cos=Math.cos(c.angle),sin=Math.sin(c.angle)
+   p={...p,x:.5+(X*cos+Y*sin)/aspect,y:.5+Y*cos-X*sin}
+  }
+  return p
+ }
+ const zoom=list=>list.reduce((k,c)=>k*c.k,1)
+ const together=(a,b)=>!a.hidden&&!b.hidden&&a.at<b.at+b.duration-1e-6&&b.at<a.at+a.duration-1e-6
+ const steers=l=>!l.hidden&&!!cameraAt(l,0,1)
+ // An area that hides something and a layer that follows an object belong to the picture, so they lie below the
+ // effects that move it. Above, the picture would move away under them. Gives that place, or -1 when all is well.
+ const under=(layers,i)=>layers[i].kind!=='audio'&&(layers[i].area||layers[i].follow)?layers.findIndex((x,n)=>n<i&&steers(x)&&together(x,layers[i])):-1
+ // Layers in between that would no longer lie under it.
+ const between=(layers,i,to)=>layers.slice(to,i).some(x=>!['audio','adjust'].includes(x.kind)&&together(x,layers[i]))
+ function lower(layers,i){
+  const to=under(layers,i),out=[...layers]
+  if(to>=0)out.splice(to,0,...out.splice(i,1))
+  return out
+ }
+ // Puts all of them there. One that covers other layers as well stays, and the panel says what is wrong.
+ function settle(layers){
+  for(let i=0;i<layers.length;i++){
+   const to=under(layers,i)
+   if(to>=0&&!between(layers,i,to))layers=lower(layers,i)
+  }
+  return layers
+ }
+ const api={types,clean,cut,stretch,lights,unseen,zoom,under,lower,settle,follows,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
  if(typeof module!=='undefined'){module.exports=api;return}
- // Moves whole elements of the preview, such as the main video, with the middle of the frame as the fixed point.
- api.move=(nodes,list,w,h)=>{
+ // The movement as CSS, with the middle of the frame as the fixed point.
+ api.css=(list,w,h)=>{
   const m=new DOMMatrix()
   for(const c of list)m.preMultiplySelf(new DOMMatrix().translateSelf(c.x*w,c.y*h).rotateSelf(c.angle*180/Math.PI).scaleSelf(c.k))
+  return list.length?m.toString():''
+ }
+ // Moves whole elements of the preview, such as the main video.
+ api.move=(nodes,list,w,h)=>{
+  const value=api.css(list,w,h)
   for(const node of nodes){
-   const style=node.style,value=list.length?m.toString():''
+   const style=node.style
    if(style.transform!==value)style.transform=value
    if(list.length)style.transformOrigin=(w/2-node.offsetLeft)+'px '+(h/2-node.offsetTop)+'px'
   }

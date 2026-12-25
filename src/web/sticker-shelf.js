@@ -46,13 +46,13 @@
     cards.push({id,part,card,image,words:plain(s.name+' '+title)})
    }
   }
-  const none=node(list,'p','Không có nhãn dán nào khớp.')
+  const none=node(list,'p');none.setAttribute('role','status')
   const paint=()=>{reset.disabled=!own;for(const c of cards)c.image.src=source(c.id,own,160)}
   const search=()=>{
    const words=plain(find.value).split(/\s+/)
    for(const c of cards)c.card.hidden=!words.every(w=>c.words.includes(w))
    for(const part of new Set(cards.map(c=>c.part)))part.hidden=!part.querySelector('.sk-card:not([hidden])')
-   none.hidden=cards.some(c=>!c.card.hidden)
+   none.textContent=cards.some(c=>!c.card.hidden)?'':'Không có nhãn dán nào khớp.'
   }
   find.oninput=search
   tint.oninput=()=>{own=tint.value;paint()}

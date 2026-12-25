@@ -27,7 +27,9 @@
   const pushed=!joined&&remember(tag)
   joined=false
   fn(d.layers??=[])
-  put(d.layers,Edits.tidy(d.layers))
+  const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy)
+  if(settled!==tidy)note+=(note?' ':'')+'Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.'
+  put(d.layers,settled)
   const told=note,saved=told||'Đã lưu'
   note=''
   if(pushed&&!historyStack.settle(d,idx)){if(told)message(told);return redraw()}
@@ -91,12 +93,12 @@
    if(busy||picking||!l||l.locked)return
    play(false)
    if(time<l.at||time>=l.at+l.duration)seek(l.at)
-   const at=time,pose=Motion.pose(l,at-l.at)
+   const at=time,[wide,high]=Track.size(d.opt.ratio,720),pose=Motion.pose(l,at-l.at)
    // Everything but the picture waits, so that the layer and the playhead stay as they are.
    const rest=win.querySelectorAll('.ml-left,#mlInspector,#mlTimeline,.ml-controls,.ml-top>*:not(#mlStatus)')
    picking=true;for(const el of rest)el.inert=true
    message('Kéo khung bao quanh vật thể trong video gốc rồi bấm Bám theo.')
-   const box=await stage.pick(pose),moved='Lớp đã thay đổi trong lúc chọn vật thể. Hãy thử lại.'
+   const box=await stage.pick(l),moved='Lớp đã thay đổi trong lúc chọn vật thể. Hãy thử lại.'
    picking=false;for(const el of rest)el.inert=false
    if(!box){message('Đã hủy bám.');return focusFollow()}
    const {at:from,duration:long}=l,same=()=>{
@@ -115,7 +117,7 @@
     }
     if(r.error)throw Error(r.error)
     same()
-    const {samples,start,length}=r.result,told={},[wide,high]=Track.size(d.opt.ratio,720),keys=Follow.keys(l,samples,start,size,told,turn?wide/high:0)
+    const {samples,start,length}=r.result,told={},keys=Follow.keys(l,samples,start,size,told,turn?wide/high:0)
     if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
     const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
@@ -133,6 +135,12 @@
    const from=steadyFrom(layers().find(x=>x.uid===uid)?.id)
    if(from)change(rows=>{const row=rows.find(x=>x.uid===uid);if(!row.locked)row.id=from.id})
    focusSteady()
+  },
+  // The main video, its captions and titles move with the effects above them.
+  camera(list){
+   const frame=$('mlFrame'),shot=base.parentElement
+   // It gets this box, and the backdrop beside it, with the first picture.
+   if(shot.matches('.shot'))Moves.move([shot,shot.previousElementSibling,$('mlTitle'),$('mlCaption')].filter(Boolean),list,frame.clientWidth,frame.clientHeight)
   },
   // A layer element has its size now, so the handles on the picture can follow.
   loaded(){stage?.tick()},
@@ -230,8 +238,6 @@
   else music.pause()
   $('mlSeek').value=time
   $('mlClock').textContent=fmt(time)+' / '+fmt(duration)
-  const frame=$('mlFrame'),shot=base.parentElement
-  Moves.move([shot,shot.previousElementSibling,$('mlTitle'),$('mlCaption')],Moves.cameras(layers(),-1,time,frame.clientWidth/frame.clientHeight),frame.clientWidth,frame.clientHeight)
   timeline.tick();inspector.tick(playing);stage.tick()
  }
  // rate is negative when running backwards; media elements only play forwards.
@@ -352,7 +358,7 @@
    // The longer side is about a third of the shorter side of the frame.
    const scale=+(.36*Math.min(w,h)*Math.min(1,m.w/m.h)/w).toFixed(4)
    add('image',m,{scale,sticker:{id,color},...s.pop&&{animIn:{type:'pop',duration:.4},animOut:{type:'',duration:.5}}})
-  }catch(e){message(Track.friendly(e))}finally{lockLayer(false)}
+  }catch(e){message(Track.friendly(e))}finally{lockLayer(false);$('mlSticker').focus({preventScroll:true})}
  })
  on('mlSticker',()=>{if(!busy){play(false);stickers.open()}})
  // Editing commands. Each one is a single undo step and leaves locked layers alone.

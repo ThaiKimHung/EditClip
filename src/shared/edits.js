@@ -4,6 +4,7 @@
  const node=typeof module!=='undefined'
  const {slice,cutAt,sourceAt}=node?require('./timeline.js'):window.Segments
  const Motion=node?require('./motion.js'):window.Motion
+ const Moves=node?require('./moves.js'):window.Moves
 const Sound=()=>node?require('./sound.js'):window.Sound
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  const end=l=>l.at+l.duration
@@ -136,14 +137,17 @@ const Sound=()=>node?require('./sound.js'):window.Sound
    const next={}
    for(const key of own)if(key in l)next[key]=l[key]
    for(const [key,value] of Object.entries(source))if(!own.includes(key))next[key]=structuredClone(value)
+   // The whole effect, also when the source is a piece of a longer layer.
+   if(next.act){const {from,span,...act}=next.act;next.act=act}
    if(next.keys?.some(k=>k.t>next.duration))next.keys=Motion.cut(next,0,next.duration)
    return next
   })
  }
  // Changes the length and keeps the frame shown at the start.
  function resize(l,duration){
-  if(duration<=l.duration)return slice(l,0,duration)
+  if(duration<=l.duration)return slice(l,0,duration,true)
   const next={...l,duration}
+  if(l.act)next.act=Moves.stretch(l,0,duration)
   if(media(l)&&l.reverse)next.offset=Math.max(0,(l.offset||0)-(duration-l.duration)*(l.speed||1))
   return next
  }

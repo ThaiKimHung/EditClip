@@ -50,6 +50,7 @@ async function test(){
   // Added with its own colour, then the same one again: the project keeps one file.
   const add=async id=>{const n=(await state()).layers.length;await click('#mlSticker');await click(card(id));await page.waitForFunction(n=>d.layers.length===n+1&&!busy,n);return (await state()).layers.at(-1)}
   const first=await add('disc')
+  assert.equal(await page.evaluate(()=>document.activeElement.id),'mlSticker','focus after adding')
   assert.deepEqual([first.kind,first.sticker,'animIn' in first],['image',{id:'disc',color:'#ff3b30'},false])
   await add('disc');let now=await state()
   assert.deepEqual([now.assets.length,now.layers[0].id===now.layers[1].id],[2,true])
