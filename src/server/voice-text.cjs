@@ -26,7 +26,8 @@ async function reader(folder){
  return {
   normalize:s=>call(at=>w.sea_g2p_normalize(handle,at,0),s),
   close:s=>call(at=>w.sea_g2p_punc_norm(at),s),
-  phonemes:s=>call(at=>w.sea_g2p_phonemize(handle,at,1),s)
+  // The time for a word grows with the third power of its length, so letters without end are read in parts.
+  phonemes:s=>call(at=>w.sea_g2p_phonemize(handle,at,1),s.replace(/[\p{L}\p{M}]{60,}/gu,m=>m.match(/.{1,40}/gu).join(' ')))
  }
 }
 

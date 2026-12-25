@@ -115,11 +115,12 @@
   const list=$('duSpeaker')
   if(!list.options.length)try{
    const voices=await api('voices'),styles={tin_tuc:'tin tức',tu_nhien:'tự nhiên',doc_truyen:'kể chuyện'}
-   for(const region of ['Bắc','Trung','Nam']){
+   // All at once: the window may have been opened a second time while the list was on its way.
+   list.replaceChildren(...['Bắc','Trung','Nam'].map(region=>{
     const group=el('optgroup','');group.label='Miền '+region
     group.append(...voices.filter(x=>x.region===region).map(x=>new Option(x.name+' · '+(x.gender==='male'?'nam':'nữ')+', '+(styles[x.style]||'tự nhiên'),x.id)))
-    if(group.children.length)list.append(group)
-   }
+    return group
+   }).filter(group=>group.children.length))
   }catch(e){message(Track.friendly(e))}
   list.value=db().speaker||''
   if(list.selectedIndex<0)list.selectedIndex=0
@@ -129,7 +130,8 @@
  on('duSample',()=>{
   video.pause();$('duListen').hidden=true
   audio.src='voices/'+$('duSpeaker').value
-  audio.play().catch(e=>message(Track.friendly(e)))
+  // A second press starts it again and ends the first start, which is no error.
+  audio.play().catch(e=>{if(e.name!=='AbortError')message(Track.friendly(e))})
  })
  const entry=el('button','AI Studio')
  entry.id='openStudio';$('aiJump').after(entry)
@@ -258,7 +260,7 @@
   setBusy(true);message('Đang chuẩn bị…')
   try{
    if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
-   await api('run',{mode:'studio',action,id:d.id,lang:d.lang,voice:$('duSpeaker').value,...extra})
+   await api('run',{mode:'studio',action,id:d.id,lang:d.lang,voice:$('duSpeaker').value||db().speaker,...extra})
    for(;;){
     const r=await api('status')
     window.resourceProgress?.(r)

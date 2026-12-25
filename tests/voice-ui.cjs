@@ -25,9 +25,14 @@ async function test(){
   page.setDefaultTimeout(15000);page.on('pageerror',e=>errors.push(e.message))
   const shot=async name=>{if(shots)await page.screenshot({path:path.join(shots,name+'.png')})}
   await page.goto(url);await page.waitForFunction(()=>document.querySelector('#projectSaved').textContent==='Đã lưu')
-  await page.click('#openStudio')
+  const slow=/\/voices(\?|$)/
+  // The window is closed and opened again while the list of voices is on its way.
+  await page.route(slow,async r=>{await new Promise(ok=>setTimeout(ok,1200));await r.continue()})
+  for(let i=0;i<2;i++){await page.click('#openStudio');if(!i)await page.click('#duClose')}
   const list=page.locator('#duSpeaker')
   await page.waitForFunction(()=>document.querySelector('#duSpeaker').options.length===8)
+  await page.waitForTimeout(400);assert.equal(await list.locator('option').count(),8)
+  await page.unroute(slow)
   assert.deepEqual(await list.locator('optgroup').evaluateAll(x=>x.map(g=>g.label)),['Miền Bắc','Miền Trung','Miền Nam'])
   assert.equal(await list.inputValue(),'mai-anh')
   const saved=()=>page.waitForFunction(()=>document.querySelector('#duSaved').textContent==='Đã lưu')
@@ -56,6 +61,14 @@ async function test(){
    d=await run('#duGenerate');assert.deepEqual(d.sources[0].rows.map(r=>r.audio.voice),['mai-anh','mai-anh'])
    await page.reload();await page.click('#openStudio');await page.waitForFunction(()=>document.querySelector('#duSpeaker').value==='mai-anh')
   }
+  // Reading before the list is there, or without it, uses the voice of the project.
+  await page.route(slow,r=>r.abort());await page.route(/\/run(\?|$)/,r=>{asked=r.request().postDataJSON();return r.fulfill({status:500,body:'{}'})})
+  let asked
+  await page.reload();await page.click('#openStudio')
+  const kept=(await state()).dubbing.speaker
+  await page.click('#duTabVoice');await page.fill('#duText','Xin chào.');await page.click('#duRead')
+  for(let i=0;i<50&&!asked;i++)await page.waitForTimeout(100)
+  assert.equal(asked?.voice,kept,await page.textContent('#duMessage'));assert.ok(kept)
   assert.deepEqual(errors,[])
   console.log('OK: voices')
  }finally{await browser?.close();child.kill();await new Promise(ok=>child.once('exit',ok));fs.rmSync(home,{recursive:true,force:true,maxRetries:4})}

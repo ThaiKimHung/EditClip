@@ -24,6 +24,9 @@ test('numbers, dates, money, names and English words become the same words and p
  assert.equal(r.phonemes('còn chần chừ gì nữa mà không đặt hàng ngay?'),'kˌɔ2n tʃˈə2n tʃˈy2 zˈi2 nˈyə5 mˌaː2 xˌoŋ ɗˈa6t̪ hˈaː2ŋ ŋˈaj?')
  assert.equal(r.phonemes('chọn video.'),'tʃˈɔ6n vˈɪdɪoʊ.')
  assert.equal(r.phonemes('a\0b'),r.phonemes('ab'))
+ // Letters without end neither stop the voice nor lose the rest.
+ const start=Date.now(),long=r.phonemes('a'.repeat(5000)+' nhé.')
+ assert.ok(Date.now()-start<3000,'took '+(Date.now()-start));assert.ok(long.endsWith(r.phonemes('nhé.')))
 })
 test('text is cut at sentences, not inside quotes or numbers, with a longer pause between paragraphs',async()=>{
  const r=await reader,pieces=s=>Text.pieces(s,r)
