@@ -20,13 +20,13 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,sin
  const during='gte(t,'+at+')*lt(t,'+(at+d)+')'
  // The whole picture moves first. perspective counts frames from one; it rests outside the time of the layer. Less
  // strength is less movement here, not a second picture that shines through.
- const clock='((on-1)/'+fps+'-'+start+')',corners=Moves.corners(l,clock,Motion.expression(l,'opacity',0,1,1,clock),w,h)
+ const clock='((on-1)/'+fps+'-'+start+')',corners=Moves.corners(l,clock,w,h)
  if(corners){graph.push(video+'perspective=sense=source:eval=frame:interpolation=cubic:'+corners+":enable='"+during+"'[moved"+i+']');video='[moved'+i+']'}
  const acts=Moves.filters(l,w,h,start,during),flash=Moves.flashExpr(l,'(T-'+start+')',since)
  // White over the picture, as strong as the flash at that moment.
  const lit=picture=>{
   if(!flash)return picture
-  graph.push('color=white:s=2x2:r='+fps+':d='+total+",format=yuva444p,geq=lum=235:cb=128:cr=128:a='255*clip(if(gte(T,"+at+'),'+flash+'*'+strength+",0),0,1)',scale=w="+w+':h='+h+':flags=neighbor,setsar=1[light'+i+']')
+  graph.push('color=white:s=2x2:r='+fps+':d='+total+",format=yuva444p,geq=lum=235:cb=128:cr=128:a='255*clip(if(gte(T,"+at+'),'+flash+",0),0,1)',scale=w="+w+':h='+h+':flags=neighbor,setsar=1[light'+i+']')
   graph.push(picture+'[light'+i+"]overlay=enable='"+during+"':eof_action=pass:repeatlast=1[lit"+i+']')
   return '[lit'+i+']'
  }

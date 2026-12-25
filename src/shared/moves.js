@@ -74,9 +74,14 @@
   return {k:o.add(1,o.mul(strength,cover?cover*1.02+.002:k)),angle:scaled(angle),x:scaled(x),y:scaled(y)}
  }
  const cameraAt=(l,t,aspect)=>{const a=clean(l);return a&&camera(numbers,a,a.from+t,Motion.animated(l,t).opacity,aspect)}
+ // The strength of a layer as an FFmpeg expression that can be multiplied. With keys it is a sum.
+ function level(l,clock){
+  const expr=Motion.expression(l,'opacity',0,1,1,clock)
+  return Number.isFinite(+expr)?expr:'('+expr+')'
+ }
  // Where the corners of the picture are read from, for the perspective filter. clock is the local time.
- function corners(l,clock,strength,w,h){
-  const a=clean(l),c=a&&camera(words,a,'('+clock+'+'+s(a.from)+')',strength,w/h)
+ function corners(l,clock,w,h){
+  const a=clean(l),c=a&&camera(words,a,'('+clock+'+'+s(a.from)+')',level(l,clock),w/h)
   if(!c)return ''
   const moved=(side,by)=>'('+s(side/2)+'-'+s(side)+'*'+s(by)+')'
   return [[-1,-1],[1,-1],[-1,1],[1,1]].map(([i,j],n)=>{
@@ -143,9 +148,9 @@
   if(q)out.push('format=yuv444p,drawgrid=w='+2*w+':h='+q.pitch+':x=-1:t='+q.pitch/2+':c=black@'+q.dark+":enable='"+during+"',format=yuv420p")
   return out
  }
- // since comes from lights().
+ // since comes from lights(). flashExpr() has the strength of the layer in it.
  const flashAt=(l,t,since=0)=>{const a=clean(l);return a?.type==='flash'&&t>=since-1e-4?flash(numbers,a,a.from+t):0}
- const flashExpr=(l,clock,since=0)=>{const a=clean(l);return a?.type==='flash'&&since<l.duration?flash(words,a,'('+clock+'+'+s(a.from)+')')+(since>0?'*gte('+clock+','+s(since-1e-4)+')':''):''}
+ const flashExpr=(l,clock,since=0)=>{const a=clean(l);return a?.type==='flash'&&since<l.duration?flash(words,a,'('+clock+'+'+s(a.from)+')')+(since>0?'*gte('+clock+','+s(since-1e-4)+')':'')+'*'+level(l,clock):''}
  // The cameras of all layers above number `index` at a time of the timeline, in the order they are drawn.
  function cameras(layers,index,time,aspect){
   const out=[]

@@ -56,6 +56,25 @@ test('the camera of every effect is where the preview puts it, frame by frame',a
  }
 })
 
+test('strength with keys is the same in the export as in the preview, for movement and for flashes',async()=>{
+ const keys={rising:[{t:0,opacity:.2},{t:1.5,opacity:1}],falling:[{t:.1,opacity:1},{t:1,opacity:.6,ease:'inout'},{t:1.6,opacity:0}]}
+ for(const [type,extra] of [['shake',{rate:3}],['pulse',{rate:2}],['zoom',{}],['swing',{rate:.7}],['glitch',{rate:1.5}]])for(const [name,list] of Object.entries(keys)){
+  const l=act(type,extra,{at:.2,duration:1.7,keys:list}),out=await render([l],{source:square,filter:mark})
+  for(const n of [3,8,17,29,41,52,58]){
+   const got=blob(await out((n-.3)/FPS)),p=Moves.seen(at0,Moves.cameras([l],-1,n/FPS,W/H),W/H)
+   assert.ok(Math.abs(got.x-p.x)*W<1.2&&Math.abs(got.y-p.y)*H<1.2&&Math.abs(Math.sqrt(got.n)/30-p.scale/at0.scale)<.06,[type,name,n,got.x*W,p.x*W,got.y*H,p.y*H,got.n].join(' '))
+  }
+ }
+ const grey='color=c=0x505050',was=(await (await render([],{source:grey}))(1))(50,50)[0]
+ for(const [name,list] of Object.entries(keys)){
+  const l=act('flash',{rate:1.7},{at:.2,duration:1.7,keys:list}),out=await render([l],{source:grey})
+  for(const n of [6,8,12,20,24,25,30,41,42,50]){
+   const now=(await out((n-.3)/FPS))(50,50)[0],want=was+(255-was)*Moves.flashAt(l,n/FPS-.2)*Motion.animated(l,n/FPS-.2).opacity
+   assert.ok(Math.abs(now-want)<6,'flash '+name+' '+n+': '+now+' want '+want)
+  }
+ }
+})
+
 test('no edge comes into the picture, whatever the shape of the frame, and less strength moves less',async()=>{
  for(const type of Object.keys(Moves.types))for(const aspect of [16/9,9/16,1,21/9])for(const power of [.2,1])for(const opacity of [1,.4]){
   const l=act(type,{power},{opacity})
