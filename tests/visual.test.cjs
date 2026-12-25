@@ -274,7 +274,7 @@ test('every layer is drawn on the frames of its time, no more and no fewer, and 
  for(const rate of [24,25,30])await file('film'+rate,'mp4',['-f','lavfi','-i',source+rate,'-c:v','libx264','-qp','0','-pix_fmt','yuv420p'])
  // One beside the other, all with the same times.
  const kinds=Object.entries({
-  image:{kind:'image',id:files.white},text:{kind:'text',text:'██\n██',scale:.15},blend:{kind:'image',id:files.white,blend:'add'},fading:{kind:'image',id:files.white,opacity:.8,keys:[{t:0,opacity:.8},{t:.3,opacity:1}]},
+  image:{kind:'image',id:files.white},text:{kind:'text',text:'██\n██',scale:.15},'text with a style':{kind:'text',text:'██\n██',scale:.15,color:'#ffffff'},wave:{kind:'text',text:'█',scale:.3,color:'#ffffff',effect:'wave'},blend:{kind:'image',id:files.white,blend:'add'},fading:{kind:'image',id:files.white,opacity:.8,keys:[{t:0,opacity:.8},{t:.3,opacity:1}]},
   'film 24':{kind:'video',id:files.film24},'film 25, slow':{kind:'video',id:files.film25,speed:.5},'film 30, fast':{kind:'video',id:files.film30,speed:1.25},'film 30, backwards':{kind:'video',id:files.film30,reverse:true}
  }),wrong=[]
  // On frames whose times are rounded up and down, and between frames.
@@ -287,4 +287,17 @@ test('every layer is drawn on the frames of its time, no more and no fewer, and 
   })
  }
  assert.deepEqual(wrong,[])
+})
+
+test('an export has all of its frames when layers end with it, and a layer whose file ends early holds its last frame',async()=>{
+ await file('white','png',['-f','lavfi','-i','color=white:s=64x36','-frames:v','1']);await file('clip','mp4',['-f','lavfi','-i','color=white:s=64x36:r=30:d=2','-c:v','libx264','-pix_fmt','yuv420p'])
+ const text={kind:'text',text:'Ánh sáng',at:1,duration:1,x:.5,y:.8,scale:.1},row=(x,more)=>still({id:files.white,at:1,duration:1,scale:.1,x,y:.2,...more})
+ // Which of the inputs FFmpeg finishes last is a matter of luck, so more than once.
+ for(const layers of [[row(.2),row(.5),row(.8)],[row(.2,{kind:'video',id:files.clip,speed:2}),row(.5,{blend:'screen'}),{...text,effect:'wave',color:'#ffffff'},{...text,y:.5,color:'#ffffff'},text]])for(let n=0;n<4;n++){
+  const at=await (await render(layers,{base:'black'})).green();assert.notEqual(at(59,0,0),undefined,layers.length+' layers: the last frame is missing')
+  for(const l of layers)if(l.kind!=='text')assert.ok(at(59,l.x*W,l.y*H)>200)
+ }
+ // Only a tenth of a second is left of this file.
+ const at=await (await render([row(.5,{kind:'video',id:files.clip,offset:1.9,at:.5})],{base:'black'})).green()
+ for(const [n,on] of [[14,false],[15,true],[20,true],[44,true],[45,false]])assert.equal(at(n,.5*W,.2*H)>200,on,'frame '+n)
 })

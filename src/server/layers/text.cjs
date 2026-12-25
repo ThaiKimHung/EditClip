@@ -14,14 +14,16 @@ async function styled({l,i,d,w,h,fps,dir,j,ff}){
  const draw=colour=>'color='+colour+':s='+out.W+'x'+out.H+':r='+fps+':d='+(out.still?1/fps:out.cycle<out.frames?out.cycle/fps:d)+',format=gbrp,ass=filename=label'+i+'.ass:fontsdir='+faces
  const black='[black'+i+']',white='[white'+i+']',paint='[paint'+i+']',mask='[mask'+i+']',alpha='[alpha'+i+']'
  const scale=out.resized?{value:out.big,moving:true,size:'clip('+Motion.expression(l,'scale',.01,.3,.07)+',.01,.3)'}:null
- const chain=draw('black')+',split'+black+paint+';'+draw('white')+white+';'+white+black+'blend=all_mode=subtract,negate,extractplanes=g'+alpha+';'+paint+'format=gbrap'+mask+';'+mask+alpha+'alphamerge,unpremultiply=inplace=1'+(out.still?',loop=loop='+(out.frames-1)+':size=1,setpts=N/('+fps+'*TB)':'')
+ const chain=draw('black')+',split'+black+paint+';'+draw('white')+white+';'+white+black+'blend=all_mode=subtract,negate,extractplanes=g'+alpha+';'+paint+'format=gbrap'+mask+';'+mask+alpha+'alphamerge,unpremultiply=inplace=1'+(out.still?',loop=loop='+(out.frames+2)+':size=1,setpts=N/('+fps+'*TB)':'')
  if(out.still||out.cycle===out.frames)return {src:chain,scale}
  // A repeating effect is drawn once into a small file and played over and over.
  const name='cycle'+i+'.mkv'
  fs.writeFileSync(path.join(dir,'cycle'+i+'.txt'),chain+'[drawn]')
  await ff(['-/filter_complex','cycle'+i+'.txt','-map','[drawn]','-frames:v',String(out.cycle),'-c:v','ffv1','-pix_fmt','bgra',name],dir,j)
- return {src:'movie=filename='+name+':loop=0,settb=1/'+fps+',setpts=N,trim=end_frame='+out.frames+',format=gbrap',scale}
+ return {src:'movie=filename='+name+':loop=0,settb=1/'+fps+',setpts=N,trim=end_frame='+(out.frames+3)+',format=gbrap',scale}
 }
+// Pictures that repeat go on for three frames after the layer. place() may not be able to add any, since their frame rate
+// is unknown by then.
 // Resolves to src, a filter chain that generates one text layer on a transparent strip, and scale when place()
 // has to change its size over time.
 module.exports=async function text(layer){

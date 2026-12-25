@@ -28,10 +28,12 @@
   // An imported LUT and its first use are one step, see importLut.
   const pushed=!joined&&remember(tag)
   joined=false
-  const strays=Moves.strays(d.layers??=[]).length,add=s=>note+=(note?' ':'')+s
+  const above=new Set(Moves.strays(d.layers??=[]).map(l=>l.uid)),add=s=>note+=(note?' ':'')+s
   fn(d.layers)
-  const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy)
-  if(Moves.strays(settled).length>strays)add('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động. Hãy chọn lớp đó để xem cách xử lý.')
+  const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy),strays=Moves.strays(settled)
+  if(strays.length>above.size)add('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động. Hãy chọn lớp đó để xem cách xử lý.')
+  // One that was above until now had its place on the screen, not on the picture.
+  else if(Moves.strays(tidy).some(l=>above.has(l.uid)&&!strays.includes(l)))add('⚠ Vùng che hoặc lớp bám vừa xuống dưới hiệu ứng động và có thể đã lệch. Hãy xem lại vị trí của nó.')
   else if(settled!==tidy)add('Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.')
   put(d.layers,Moves.mark(settled))
   const told=note,saved=told||'Đã lưu'
@@ -121,14 +123,16 @@
     }
     if(r.error)throw Error(r.error)
     same()
-    const {samples,start,length}=r.result,told={},rows=layers(),placed=Moves.joining(rows,rows.indexOf(l),at,wide/high),{x,y,scale,rotation}=placed
-    const keys=Follow.keys(placed,samples,start,size,told,turn?wide/high:0)
+    const {samples,start,length}=r.result,told={},before=Moves.mark(layers()),i=before.indexOf(l),after=Moves.joining(before,i,at,wide/high),row=after.find(x=>x.uid===uid)
+    const keys=Follow.keys(row,samples,start,size,told,turn?wide/high:0)
     if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
     const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
     if(told.beyond>.005)note+=' Có lúc lớp phải ra ngoài khung hình nên nó dừng ở mép. Đặt lớp gần vật hơn nếu cần.'
     if(told.off>.006)note+=' Vật di chuyển phức tạp nên lớp có thể lệch một chút. Tách lớp thành phần ngắn hơn để bám sát hơn.'
-    change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,placed!==l&&{x,y,scale,rotation},{keys,follow:[size&&'size',turn&&'turn'].filter(Boolean).join('+')||true})})
+    if(Moves.loose(before,i).length)note+=' Vùng che đặt trên lớp này không bám theo. Nếu nó đang che lớp này, hãy cho nó bám cùng vật.'
+    if(after.some((x,n)=>x.uid!==before[n].uid))note+=' Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.'
+    change(rows=>{put(rows,after);Object.assign(row,{keys,follow:[size&&'size',turn&&'turn'].filter(Boolean).join('+')||true})})
    }catch(e){message(Track.friendly(e))}
    finally{lockLayer(false);window.resourceProgress?.();focusFollow()}
   },

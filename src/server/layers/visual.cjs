@@ -220,19 +220,22 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d)})
   const factor='('+(scale.size||sizeExpr(l,since('t')))+')/'+scale.value
   resize=',scale=w=\'max(2,round(iw*'+factor+'/2)*2)\':h=\'max(2,round(ih*'+factor+'/2)*2)\':eval=frame'
  }
- const lead=exact?first:Math.floor((at+EARLY)*fps),delay=",setpts='round(PTS-STARTPTS+"+lead/fps+"/TB)'"
+ // The last frame is held until the layer is over, also when its file ends early. After setpts tpad would not know the
+ // frame rate, and in the format that overlay takes a frame more costs nothing. The video below must be what ends the
+ // picture: with eof_action=repeat the last frame of an export got lost.
+ const lead=exact?first:Math.floor((at+EARLY)*fps),delay=format=>',format='+format+',tpad=stop_mode=clone:stop='+(Math.ceil(d*fps)+2)+",setpts='round(PTS-STARTPTS+"+lead/fps+"/TB)'"
  const local='(t-'+at+')',x=Motion.expression(l,'x',0,1,.5,local),y=Motion.expression(l,'y',0,1,.5,local),output='[mix'+i+']'
- const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\''+when+'\':eof_action=repeat'
+ const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\''+when+'\':eof_action=pass:repeatlast=1'
  if(!blend){
   // Padding by odd amounts must stay exact before magnifying, so that path keeps full colour resolution.
-  graph.push(src+(resize?',format='+(shrink?'yuva444p':'yuva420p')+resize:'')+delay+'[overlay'+i+']')
+  graph.push(src+(resize?',format='+(shrink?'yuva444p':'yuva420p')+resize:'')+delay('yuva420p')+'[overlay'+i+']')
   graph.push(video+'[overlay'+i+']overlay='+position+output)
   return output
  }
  // Blending needs the layer on a canvas of the frame size: its colour and, separately, its alpha.
  graph.push(src+',format=gbrap,split[paint'+i+'][cover'+i+']')
- graph.push('[paint'+i+']format=gbrp'+resize+delay+'[overlay'+i+']')
- graph.push('[cover'+i+']alphaextract,format=gbrp'+resize+delay+'[matte'+i+'b]')
+ graph.push('[paint'+i+']format=gbrp'+resize+delay('gbrap')+'[overlay'+i+']')
+ graph.push('[cover'+i+']alphaextract,format=gbrp'+resize+delay('gbrap')+'[matte'+i+'b]')
  graph.push(video+'format=gbrp,split=4[under'+i+'][below'+i+'][blank'+i+'][void'+i+']')
  graph.push('[blank'+i+']lutrgb=r=0:g=0:b=0[black'+i+']')
  graph.push('[void'+i+']lutrgb=r=0:g=0:b=0[empty'+i+']')

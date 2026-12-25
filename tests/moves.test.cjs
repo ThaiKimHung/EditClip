@@ -400,17 +400,13 @@ test('an area that covers a photo or a video above an effect never slips under i
  }
  // One that goes below an effect at another time makes way for a cover that was looked at before it.
  assert.equal(order(edit([{...act('shake'),uid:'shake',at:1},{...zoom,at:3,duration:1},{...structuredClone(area),over:true,at:3,duration:1},{...photo,follow:true,over:true,at:1}],same)),'photo shake area zoom')
- // Nothing is in its own way, and two of them not in that of each other. A photo with a cover that begins to follow is
- // seen where it was.
- {
-  const rows=[zoom,{...photo,x:.7,scale:.2,over:true},structuredClone(area)],placed=Moves.joining(rows,1,1.5,W/H),after=edit(rows,list=>list.map((l,i)=>i===1?{...placed,follow:true}:l)),seen=(list,uid)=>{const i=list.findIndex(l=>l.uid===uid);return Moves.seen(Motion.pose(list[i],1.5),Moves.cameras(list,i,1.5,W/H),W/H)}
-  assert.equal(order(after),'photo area zoom');for(const key of ['x','y','scale'])assert.ok(Math.abs(seen(rows,'photo')[key]-seen(after,'photo')[key])<1e-6,key)
- }
+ // Nothing is in its own way, and two of them not in that of each other.
+ assert.equal(order(edit([zoom,{...photo,over:true},structuredClone(area)],list=>Moves.joining(list,1,1.5,W/H))),'photo area zoom')
  const film=(uid,more)=>({...pip,uid,follow:true,keys:photo.keys,...more});assert.equal(order(edit([pip,film('one'),zoom],list=>[...list,{...structuredClone(list[1]),uid:'two'}])),'pip one two zoom')
  assert.equal(order(edit([zoom,film('one',{over:true}),film('two',{over:true}),structuredClone(area)],same)),'one two area zoom');assert.equal(order(edit([film('one'),zoom],list=>Moves.raise(list,0))),'one zoom')
  // Pieces with something between them that is seen at the same time, or that one of them may cover, are not joined.
  const [first,second]=cutAt({...structuredClone(area),duration:4},2).map((l,i)=>({...l,uid:'part'+i})),far={...pip,at:20};assert.ok(compatible(first,second))
- for(const [list,want] of [[[first,second],false],[[first,zoom,second],true],[[second,{...pip,at:1},first],true],[[first,far,second],false],[[first,far,{...second,over:true}],true],[[first,{...text,at:3},second],true],[[first,{...pip,kind:'audio'},second],false]])
+ for(const [list,want] of [[[first,second],false],[[first,zoom,second],true],[[second,{...pip,at:1},first],true],[[first,far,second],false],[[first,far,{...second,over:true}],true],[[first,{...text,at:3},second],true],[[first,{...pip,kind:'audio'},second],false],[[first,{...text,at:3,hidden:true},second],false],[[first,{...pip,hidden:true},{...second,over:true}],true]])
   assert.equal(Moves.parted(list,list.find(l=>l.uid==='part0'),list.find(l=>l.uid==='part1')),want,order(list))
  // Without its area a layer covers the whole picture and has no place, also when it still has the path that it followed.
  const whole={...adjust({at:0,duration:2,follow:true,keys:[{t:0,x:.5,y:.5}],act:{type:'zoom',power:1}}),uid:'whole'};assert.equal(order(edit([zoom,whole],same)),'zoom whole');assert.deepEqual(Moves.strays([zoom,whole]),[])
@@ -452,6 +448,84 @@ test('whatever is edited, no area goes below a photo or a video that it has lain
  assert.ok(moved>1000&&left>1000&&joined>200,moved+' '+left+' '+joined)
 })
 
+// Places of layers as they are seen, and of an area on the photo or video below it: how far from the middle, how large and how turned.
+const shown=(list,uid,time)=>{const i=list.findIndex(l=>l.uid===uid);return Moves.seen(Motion.pose(list[i],time-list[i].at),Moves.cameras(list,i,time,W/H),W/H)}
+const resting=(list,area,on,time)=>{const c=shown(list,area,time),p=shown(list,on,time),a=-p.rotation*Math.PI/180,x=(c.x-p.x)*W/H,y=c.y-p.y;return [(x*Math.cos(a)-y*Math.sin(a))/p.scale,(x*Math.sin(a)+y*Math.cos(a))/p.scale,c.scale/p.scale,c.rotation-p.rotation]}
+const alike=(a,b,name)=>a.forEach((v,i)=>assert.ok(Math.abs(v-b[i])<1e-6,name+': '+a+' is not '+b))
+const settled=list=>Moves.mark(Moves.settle(Edits.tidy(list)))
+
+test('an area stays on the photo or video that goes below an effect with it, when that follows something and by the button',async()=>{
+ const tall={shape:'rect',tall:1,feather:0},photo={uid:'photo',kind:'image',at:0,duration:6,x:.75,y:.35,scale:.3,rotation:20,keys:[{t:0,x:.75,y:.35,scale:.3,rotation:20,opacity:1}]},area={...adjust({at:0,duration:6,x:.72,y:.31,scale:.1,rotation:5,area:tall}),uid:'area'}
+ const zoom={...act('zoom',{},{duration:6}),uid:'zoom'},order=list=>list.map(l=>l.uid).join(' '),times=[.1,1,2.9,3,4.4,5.9]
+ const moving=[{t:0,x:.6,y:.3,scale:.1,rotation:0,opacity:1},{t:3,x:.8,y:.5,scale:.2,rotation:30,opacity:.5,ease:'inout'},{t:6,x:.7,y:.2,scale:.15,rotation:-10,opacity:1}]
+ for(const effects of [[zoom],[{...act('shake',{},{duration:6}),uid:'shake'}],[{...act('swing',{},{duration:6}),uid:'swing'},zoom]])for(const more of [{},{keys:moving},{at:1,duration:1},{at:4,duration:2}])for(const time of [.5,3,5]){
+  const rows=Moves.mark([...effects,photo,{...area,...more}]),name=[order(effects),JSON.stringify(more).slice(0,20),time].join(' ')
+  // It begins to follow, or it follows already, is above because of another video, and is put below after that is gone.
+  for(const next of [Moves.joining(rows,effects.length,time,W/H),Moves.lower(Moves.mark(rows.map(l=>l===photo?{...l,follow:true}:l)),effects.length,time,W/H)]){
+   const after=settled(next);assert.equal(order(after),'photo area '+order(effects),name)
+   for(const key of ['x','y','scale','rotation'])assert.ok(Math.abs(shown(rows,'photo',time)[key]-shown(after,'photo',time)[key])<1e-6,name+' '+key)
+   for(const t of times)if(t>=(more.at||0)&&t<(more.at||0)+(more.duration||6))alike(resting(after,'area','photo',t),resting(rows,'area','photo',t),name+' at '+t)
+  }
+ }
+ // An area lies on it at a time without the effect, or is hidden. It cannot get the same change, so the photo gets none and both move together.
+ const short={...zoom,duration:2}
+ for(const more of [{at:4,duration:1},{hidden:true}]){
+  const rows=Moves.mark([short,photo,{...area,...more}]),next=Moves.joining(rows,1,1,W/H),after=settled(settled(next).map(l=>({...l,hidden:false})))
+  assert.equal(order(next),'photo zoom area');assert.ok(next.every(l=>['x','scale'].every(k=>l[k]===rows.find(x=>x.uid===l.uid)[k])));for(const t of [.5,1.5,4.5])if(t>=(more.at||0)&&t<(more.at||0)+(more.duration||6))alike(resting(after,'area','photo',t),resting(rows,'area','photo',t),JSON.stringify(more))
+ }
+ // Another photo that was below the effect all along makes no difference, nor does an area that another video holds above it, as the panel says.
+ for(const [rows,go,want] of [[[{...photo,uid:'low',x:.2},zoom,photo,area],'joining','low photo area zoom'],[[{...photo,uid:'low',x:.2},zoom,{...photo,follow:true},{...photo,uid:'other',kind:'video'},area],'lower','low photo zoom other area']]){
+  const list=Moves.mark(structuredClone(rows)),after=settled(Moves[go](list,2,3,W/H));assert.equal(order(after),want)
+  for(const uid of ['photo','area'])for(const key of ['x','y','scale'])assert.ok(Math.abs(shown(list,uid,3)[key]-shown(after,uid,3)[key])<1e-6,go+' '+uid+' '+key)
+ }
+ // An area at another time goes below too, but the effect of now never moves it.
+ {
+  const rows=Moves.mark([{...zoom,uid:'late',at:3,duration:3},{...zoom,uid:'early',duration:2},{...photo,duration:4},{...area,at:4,duration:1,over:true}]),after=settled(Moves.joining(rows,2,1,W/H))
+  assert.equal(order(after),'photo area late early');assert.equal(after[1].x,.72);assert.notEqual(after[0].x,.75)
+ }
+ // With the playhead somewhere else nothing changes, and one that follows the same object keeps to its path.
+ assert.ok(Moves.lower(Moves.mark([{...zoom,duration:9},{...photo,follow:true}]),1,7,W/H).every(l=>!l.keys.length||l.keys[0].x===.75))
+ const path=[{t:0,x:.72,y:.31,scale:.1,rotation:5},{t:6,x:.52,y:.41,scale:.1,rotation:5}],both=settled(Moves.joining(Moves.mark([zoom,photo,{...area,follow:true,keys:path}]),1,3,W/H)).find(l=>l.uid==='area')
+ assert.ok(Math.abs(both.keys[1].x-both.keys[0].x+.2)<1e-9&&Math.abs(both.keys[1].y-both.keys[0].y-.1)<1e-9)
+ // Those that would stay behind, for the note about them.
+ const loose=more=>Moves.loose([{...area,uid:'below'},photo,{...area,...more}],1).length
+ assert.deepEqual([{},{follow:true},{hidden:true},{at:6},{area:undefined}].map(loose),[1,0,0,0,0]);assert.equal(Moves.loose([{...photo,sticker:{id:'arrow'}},area],0).length,0)
+ // The white spot of the photo never shows in the film.
+ const rows=Moves.mark([{...act('zoom'),uid:'zoom'},{...photo,id:files.green,duration:2,keys:[]},{...area,duration:2,x:.75,y:.35,scale:.16,rotation:20,brightness:-1}]),spot=async list=>{const out=await render(list,{source:'color=black'});let most=0;for(const t of [.05,.5,1,1.5,1.95]){const f=await out(t);let n=0;for(let i=0;i<W*H;i++)if(f.data[i*3]>150&&f.data[i*3+2]>150)n++;most=Math.max(most,n)}return most}
+ const next=Moves.joining(rows,1,1,W/H).map(l=>l.uid==='photo'?{...l,keys:[{t:0,...Motion.pose(l,0)}]}:l)
+ assert.ok(await spot(settled(rows.map(l=>l.uid==='photo'?next.find(x=>x.uid==='photo'):l)))>50,'the test shows the fault');assert.equal(await spot(settled(next)),0)
+})
+
+test('whatever lies above a photo or a video when it goes below an effect, no area comes off it without a word',()=>{
+ let seed=5;const random=()=>(seed=seed*16807%2147483647)/2147483647,pick=list=>list[random()*list.length|0],meet=(a,b)=>a.at<b.at+b.duration-1e-6&&b.at<a.at+a.duration-1e-6
+ const still=l=>(l.kind==='video'||l.kind==='image')&&!l.sticker,steers=l=>!l.hidden&&['zoom','shake','swing'].includes(l.act?.type),tall={shape:'rect',tall:1,feather:0}
+ // The effects that move a layer at a time, whatever that time is of the layer itself.
+ const above=(list,l,time)=>list.filter((x,n)=>n>list.indexOf(l)&&steers(x)&&time>=x.at&&time<x.at+x.duration).map(x=>x.uid).join(' ')
+ const shared=(a,b)=>{const from=Math.max(a.at,b.at),to=Math.min(a.at+a.duration,b.at+b.duration);return [.02,.3,.5,.8,.98].map(u=>from+(to-from)*u)}
+ let kept=0,plain=0,strays=0,sunk=0
+ for(let run=0;run<6000;run++){
+  const time=()=>({at:random()*4|0,duration:1+(random()*4|0)}),place=()=>({x:.2+random()*.6,y:.2+random()*.6,scale:.05+random()*.3,rotation:random()*60-30}),path=()=>random()<.3?[0,1,3].map(t=>({t,...place(),opacity:1})):[]
+  const list=Moves.mark(settled(Array.from({length:3+random()*6|0},(_,n)=>{const uid='n'+n,k=random();return k<.35?{...act(pick(['zoom','shake','swing','rgb'])),uid,...time(),hidden:random()<.1}:k<.65?{uid,kind:pick(['image','video']),...time(),...place(),keys:path(),hidden:random()<.1,...random()<.3&&{follow:true,keys:[{t:0,...place(),opacity:1}]}}:{...adjust({area:tall,...time(),...place(),keys:path(),hidden:random()<.15,...random()<.2&&{over:true}}),uid}})))
+  const stray=Moves.strays(list),free=list.filter(l=>still(l)&&!l.follow&&!l.keys.length),l=random()<.5&&stray.length?pick(stray):free.length&&pick(free);if(!l)continue
+  const now=l.at+random()*l.duration*.99,i=list.indexOf(l),rows=stray.includes(l)?Moves.lower(list,i,now,W/H):Moves.joining(list,i,now,W/H).map(x=>x.uid===l.uid?{...x,keys:[{t:0,...Motion.pose(x,0)}]}:x),after=settled(rows)
+  const find=(all,x)=>all.find(y=>y.uid===x.uid),jumped=x=>{const [a,b]=[shown(list,x.uid,now),shown(after,x.uid,now)];return ['x','y','scale'].some(k=>Math.abs(a[k]-b[k])>1e-6)}
+  const off=jumped(l);if(off)plain++;else if(above(list,l,now)!==above(after,find(after,l),now))sunk++
+  // Whatever is seen now is seen where it was, unless nothing was changed at all.
+  if(!off)for(const x of list)if(!x.hidden&&!x.act&&now>=x.at&&now<x.at+x.duration)assert.ok(!jumped(x),run+': '+x.uid+' jumps')
+  if(off)for(const x of rows){const y=find(list,x);assert.ok(x.x===y.x&&x.y===y.y&&x.scale===y.scale,run+': '+x.uid+' was changed')}
+  // Each area that was moved by the same effects as the photo or video below it still is where it was on that, but for one
+  // that the user puts below it with the button.
+  const show=all=>settled(all.map(x=>({...x,...!x.act&&{hidden:false}}))),[one,two]=[show(list),show(after)]
+  for(const c of one)if(c.area&&c.uid!==l.uid)for(const p of one){
+   if(!still(p)||p.hidden||one.indexOf(p)>one.indexOf(c)||!meet(p,c))continue
+   const at=shared(p,c);if(at.some(t=>above(one,p,t)!==above(one,c,t)))continue
+   if([after,two].some(all=>Moves.strays(all).some(x=>x.uid===c.uid))){strays++;continue}
+   for(const t of at)alike(resting(two,c.uid,p.uid,t),resting(one,c.uid,p.uid,t),run+': '+c.uid+' on '+p.uid+' at '+t);kept++
+  }
+ }
+ assert.ok(kept>2000&&plain>50&&sunk>500&&strays>100,[kept,plain,sunk,strays].join(' '))
+})
+
 test('the nearest point behind walls is allowed, and no other allowed one is nearer',()=>{
  let seed=3;const random=()=>(seed=seed*16807%2147483647)/2147483647
  for(let k=0;k<3000;k++){
@@ -475,8 +549,8 @@ test('a layer that is put below an effect is seen where it was at the playhead, 
   // Its movement goes on: every key is moved alike.
   if(own.keys){const d=next[0].keys.map((k,i)=>k.x-keys[i].x);assert.ok(Math.abs(d[0]-d[1])<1e-9&&Math.abs(d[0])>.005)}
   // The same when it begins to follow something, and nothing changes where it does not go lower.
-  const {follow,...text}=l;assert.deepEqual(Moves.joining([zoom,swing,text,above],2,time,aspect).x,next[0].x)
-  assert.equal(Moves.joining([text,zoom],0,time,aspect),text);const photo={uid:'p',kind:'image',at:0,duration:2},blocked=[zoom,photo,text];assert.equal(Moves.joining(blocked,2,time,aspect),text)
+  const {follow,...text}=l,joined=(rows,i)=>Moves.joining(rows,i,time,aspect);assert.deepEqual(joined([zoom,swing,text,above],2),next)
+  const photo={uid:'p',kind:'image',at:0,duration:2};assert.deepEqual(joined([text,zoom],0),[l,zoom]);assert.deepEqual(joined([zoom,photo,text],2),[zoom,photo,l])
  }
  // The playhead is somewhere else: it is not seen now, so it keeps its numbers.
  const l={uid:'a',kind:'text',follow:true,at:0,duration:1,x:.3,y:.4};assert.deepEqual(Moves.lower([zoom,l],1,1.5,aspect)[0],l)

@@ -274,21 +274,42 @@
  // photo or video.
  function parted(layers,a,b){
   const [i,j]=[layers.indexOf(a),layers.indexOf(b)].sort((x,y)=>x-y)
-  return a.kind!=='audio'&&layers.slice(i+1,j).some(x=>x.kind!=='audio'&&(meet(x,a)||meet(x,b))||(a.over||b.over)&&picture(x))
+  return a.kind!=='audio'&&layers.slice(i+1,j).some(x=>x.kind!=='audio'&&!x.hidden&&(meet(x,a)||meet(x,b))||(a.over||b.over)&&picture(x))
  }
- // Layer l as it has to be at place `to` below them, so that it is seen where it was at that time.
- function sunk(layers,i,to,time,aspect){
-  const l=layers[i],t=time-l.at,list=t<0||t>=l.duration?[]:cameras(layers.slice(0,i),to-1,time,aspect)
+ // Layer l as it has to be below those cameras, so that it is seen at its time t where it was. What follows an object
+ // keeps the path of that; any other path goes there as a whole.
+ function sunk(l,list,t,aspect){
   if(!list.length)return l
-  const {opacity,...own}=Motion.pose({...l,keys:[]},0),p=Motion.pose(l,t),q=unseen(p,list,aspect)
-  const inside=v=>Math.max(0,Math.min(1,v)),move=o=>({...o,x:inside(o.x+q.x-p.x),y:inside(o.y+q.y-p.y),scale:Math.max(.01,o.scale*q.scale/p.scale),rotation:o.rotation+q.rotation-p.rotation})
+  const {opacity,...own}=Motion.pose({...l,keys:[]},0),p=Motion.pose(l,t),q=unseen(p,list,aspect),inside=v=>Math.max(0,Math.min(1,v))
+  const move=o=>{
+   const n=l.follow?{...o,x:o.x+q.x-p.x,y:o.y+q.y-p.y,scale:o.scale*q.scale/p.scale,rotation:o.rotation+q.rotation-p.rotation}:unseen(o,list,aspect)
+   return {...n,x:inside(n.x),y:inside(n.y),scale:Math.max(.01,n.scale)}
+  }
   return {...l,...move(own),...l.keys?.length&&{keys:l.keys.map(key=>move({...own,...key}))}}
+ }
+ // Settles `rows`, the layers after l was changed so that it goes below effects, and others with it. They are to be seen
+ // where they were at this time. An area has to stay where it is on a photo or a video, so both must get the same change.
+ // Where they would not, as for one that is hidden or there at a time without the effect, nothing is changed: from their
+ // old places all of them move with the picture alike. One that is hidden goes below when it is shown.
+ function carry(layers,l,rows,time,aspect){
+  const next=settle(rows)
+  if(time<from(l)||time>=till(l))return next
+  const effects=next.filter(steers),places=list=>new Map(list.map((x,n)=>[x.uid,n])),was=places(layers),now=places(next)
+  const above=(place,x,e)=>place.get(x.uid)>place.get(e.uid)
+  // The effects of this time that move x from now on.
+  const passed=new Map(next.map(x=>[x,effects.filter(e=>time>=from(e)&&time<till(e)&&meet(x,e)&&above(was,x,e)&&!above(now,x,e))]))
+  const alike=(a,b)=>String(passed.get(a).map(e=>e.uid))===String(passed.get(b).map(e=>e.uid))
+  // Whether an effect moves only one of the two while both are there.
+  const apart=(place,a,b)=>effects.some(e=>above(place,a,e)!==above(place,b,e)&&Math.min(till(e),till(a),till(b))-Math.max(from(e),from(a),from(b))>1e-6)
+  const off=(p,c)=>c.kind==='adjust'&&c.area&&above(now,c,p)&&meet(c,p)&&!alike(c,p)&&(c.hidden||!apart(was,c,p)&&!apart(now,c,p))
+  if(next.some(p=>picture(p)&&next.some(c=>off(p,c))))return next
+  return next.map(x=>sunk(x,cameras(passed.get(x),-1,time,aspect),time-from(x),aspect))
  }
  function lower(layers,i,time,aspect){
   const to=under(layers,i)
   if(to<0)return layers
-  const {over,...l}=sunk(layers,i,to,time,aspect)
-  return put(layers,i,to,l)
+  const {over,...l}=layers[i]
+  return carry(layers,l,put(layers,i,to,l),time,aspect)
  }
  // The point nearest to [x,y] that lies behind none of the walls. Each wall [p,q,room] allows p*x+q*y<=room, with p and q
  // as a direction of length one, and [0,0] is always allowed. That point is the one asked for, or on a wall, or in the
@@ -303,12 +324,14 @@
   const far=([a,b])=>Math.hypot(a-x,b-y)
   return spots.filter(([a,b])=>walls.every(([p,q,room])=>p*a+q*b<room+1e-7)).reduce((a,b)=>far(b)<far(a)?b:a,[0,0])
  }
- // Layer i as it is when it follows an object from now on. settle() may put it lower, where it keeps its place.
+ // The layers when number i follows an object from now on, which may put it lower.
  function joining(layers,i,time,aspect){
-  const to=under(layers,i)<0?free(layers,i,{...layers[i],follow:true}):-1
-  return to<0?layers[i]:sunk(layers,i,to,time,aspect)
+  const l={...layers[i],follow:true}
+  return carry(layers,l,layers.map((x,n)=>n===i?l:x),time,aspect)
  }
- const api={types,clean,cut,stretch,lights,unseen,zoom,under,mark,strays,settle,raise,parted,lower,joining,nearest,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
+ // The areas on a photo or a video that do not follow anything. They stay behind when it does.
+ const loose=(layers,i)=>picture(layers[i])?layers.filter((c,n)=>n>i&&c.kind==='adjust'&&c.area&&!c.follow&&!c.hidden&&meet(c,layers[i])):[]
+ const api={types,clean,cut,stretch,lights,unseen,zoom,under,mark,strays,settle,raise,parted,lower,joining,loose,nearest,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
  if(typeof module!=='undefined'){module.exports=api;return}
  // The movement as CSS, with the middle of the frame as the fixed point.
  api.css=(list,w,h)=>{

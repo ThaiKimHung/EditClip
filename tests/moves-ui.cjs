@@ -205,11 +205,23 @@ async function test(){
   await pickRow('cover');await page.keyboard.press('Delete');await ready();await pickRow(pasted.uid);assert.ok(await later(pasted.uid,-5)<.1);now3=await names();assert.ok(now3.area.length===1&&now3.area[0]>now3.video[0]&&now3.video[0]>now3.zoom[0],'the copy '+JSON.stringify(now3))
 
   // Words above the zoom that begin to follow an object go below it and stay where they are seen.
-  await given([zoom,words],'words',4.5);const was=await away()
-  await panel.locator('details',{hasText:'Bám theo vật thể'}).evaluate(x=>x.open=true);await panel.locator('[data-key="follow"]').click()
-  const [px,py]=[.5+(165/640-.5)*1.45,.5+(135/360-.5)*1.45];await page.mouse.move(fr.x+(px-.11)*fr.width,fr.y+(py-.19)*fr.height);await page.mouse.down();await page.mouse.move(fr.x+(px+.11)*fr.width,fr.y+(py+.19)*fr.height,{steps:5});await page.mouse.up();await page.keyboard.press('Enter')
-  await page.waitForFunction(()=>d.layers.find(x=>x.uid==='words').follow||/Không|lỗi/i.test(document.querySelector('#mlStatus').textContent),null,{timeout:60000});await ready();await seek(4.5)
+  const chase=async uid=>{
+   await panel.locator('details',{hasText:'Bám theo vật thể'}).evaluate(x=>x.open=true);await panel.locator('[data-key="follow"]').click()
+   const [px,py]=[.5+(165/640-.5)*1.45,.5+(135/360-.5)*1.45];await page.mouse.move(fr.x+(px-.11)*fr.width,fr.y+(py-.19)*fr.height);await page.mouse.down();await page.mouse.move(fr.x+(px+.11)*fr.width,fr.y+(py+.19)*fr.height,{steps:5});await page.mouse.up();await page.keyboard.press('Enter')
+   await page.waitForFunction(uid=>d.layers.find(x=>x.uid===uid).follow||/Không|lỗi/i.test(document.querySelector('#mlStatus').textContent),uid,{timeout:60000});await ready();await seek(4.5)
+  }
+  await given([zoom,words],'words',4.5);const was=await away();await chase('words')
   assert.equal(await order(),'words zoom');const now2=await away();assert.ok(Math.hypot(was[0]-now2[0],was[1]-now2[1])<.012,'words jump from '+was+' to '+now2)
+  // So does a video with the cover on it, which stays where it is on the video at every time. A note says that it does not follow.
+  const spot=async uid=>{await page.locator('.lt-row[data-uid="'+uid+'"] .lt-kind').click();await page.waitForTimeout(100);const b=await page.locator('.st-box').first().boundingBox();return [(b.x+b.width/2-fr.x)/fr.width,(b.y+b.height/2-fr.y)/fr.height,b.width/fr.width]}
+  const resting=async()=>{const [c,p]=[await spot('cover'),await spot('pip')];return [(c[0]-p[0])/p[2],(c[1]-p[1])/p[2],c[2]/p[2]]}
+  await given([zoom,pip,{...cover,x:.78,y:.25,scale:.1}],'pip',4.5);const [held,seen]=[await resting(),await spot('pip')];await chase('pip')
+  const said=await page.textContent('#mlStatus');assert.match(said,/Vùng che đặt trên lớp này không bám theo.*Đã đặt lớp dưới hiệu ứng động/);assert.equal(await order(),'pip cover zoom')
+  const now4=await spot('pip');assert.ok(now4.every((v,i)=>Math.abs(v-seen[i])<.012),'the video jumps from '+seen+' to '+now4)
+  for(const t of [.5,4.5,5.8]){await seek(t);const on=await resting();assert.ok(on.every((v,i)=>Math.abs(v-held[i])<.03),'at '+t+' the cover is at '+on+', not at '+held)}
+  await shot('moves-followed-cover')
+  // One that was above goes down when nothing holds it there any more. It had its place on the screen, so the status says to look.
+  await given([zoom,pip,cover],'pip',3);await page.keyboard.press('Delete');await ready();assert.equal(await order(),'cover zoom');assert.match(await page.textContent('#mlStatus'),/có thể đã lệch/)
 
   // The place of rest sticks to the middle, not the place on the way in, with and without an effect above.
   for(const more of [[],[zoom]]){
