@@ -365,6 +365,7 @@
     panels.sound?.(ui,l)
    }
    if(l.kind==='image'||l.kind==='video'){
+    if(l.sticker)panels.sticker?.(ui,l)
     panels.visual?.(ui,l)
    }
    if(l.kind==='adjust')panels.adjust?.(ui,l)

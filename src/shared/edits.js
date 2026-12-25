@@ -127,7 +127,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   return {layers:[...layers,...made],made:made.map(l=>l.uid)}
  }
  // Fields that say what a layer is and when it plays. Everything else is its look, so new fields are copied too.
- const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words','group']
+ const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words','group','sticker']
  // An adjustment of everything and one that hides an area do not take each other's look: the area would be gone.
  const family=l=>l.kind==='text'||l.kind==='subtitle'?'text':l.kind==='audio'?'sound':l.kind==='adjust'?['circle','rect'].includes(l.area?.shape)?'area':'adjust':'picture'
  function pasteLook(layers,uids,source){
@@ -162,7 +162,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   const kind=m.image?'image':m.video?'video':'audio'
   let next={...l,kind,id:m.id}
   // Beats and volume points are times in the old source.
-  delete next.beats;delete next.volKeys;delete next.alpha
+  delete next.beats;delete next.volKeys;delete next.alpha;delete next.sticker
   if(m.alpha)next.alpha=true
   if(kind==='image')return {...next,offset:0,speed:1,reverse:false}
   const speed=l.speed||1,duration=Math.min(l.duration,m.len/speed)

@@ -138,6 +138,17 @@
   loaded(){stage?.tick()},
   // Shows layers as they would be, during a drag on the picture, without saving.
   preview(map){drafts=map;inspector.tick(playing);stage.tick()},
+  // Swaps the picture of a sticker for the same one in another colour.
+  async recolour(uid,color){
+   const l=layers().find(x=>x.uid===uid),s=Stickers.clean(l?.sticker)
+   if(busy||!s||l.locked)return
+   play(false);lockLayer(true)
+   try{
+    const m=await stickerAsset(s.id,color)
+    change(()=>{if(!asset(m.id))d.assets.push(m);Object.assign(l,{id:m.id,sticker:{id:s.id,color}})})
+   }catch(e){message(Track.friendly(e))}
+   finally{lockLayer(false);$('mlInspector').querySelector('[data-key="sticker-color"]')?.focus({preventScroll:true})}
+  },
   mark(fn,tag){change(()=>d.markers=fn(Edits.cleanMarkers(d.markers)),tag)},
   async importLut(){
    const f=await filePicker('.cube')
@@ -311,6 +322,36 @@
  on('mlAdjust',()=>adjustment())
  // An adjustment layer for one area only, which hides what lies under it.
  on('mlHide',()=>adjustment({x:.5,y:.5,scale:.25,rotation:0,mosaic:.4,area:{shape:'circle',tall:1.25,feather:0}}))
+ const dialog=(cls,title)=>{
+  const box=document.createElement('dialog')
+  box.className=cls
+  box.setAttribute('aria-label',title)
+  win.append(box)
+  return box
+ }
+ const element=(parent,tag,text='')=>{
+  const node=document.createElement(tag)
+  node.textContent=text
+  if(tag==='button')node.type='button'
+  parent.append(node)
+  return node
+ }
+ // The picture of a sticker. The project keeps one file for each sticker and colour.
+ async function stickerAsset(id,color){
+  const key=id+color,made=d.assets.find(m=>m.sticker===key)
+  return made||{...await upload(await StickerShelf.file(id,color)),name:Stickers.get(id).name,sticker:key}
+ }
+ const stickers=StickerShelf.shelf(dialog('ml-stickers','Nhãn dán và hình khối'),async(id,color)=>{
+  if(busy)return
+  lockLayer(true)
+  try{
+   const m=await stickerAsset(id,color),[w,h]=Track.size(d.opt.ratio,720),s=Stickers.get(id)
+   // The longer side is about a third of the shorter side of the frame.
+   const scale=+(.36*Math.min(w,h)*Math.min(1,m.w/m.h)/w).toFixed(4)
+   add('image',m,{scale,sticker:{id,color},...s.pop&&{animIn:{type:'pop',duration:.4},animOut:{type:'',duration:.5}}})
+  }catch(e){message(Track.friendly(e))}finally{lockLayer(false)}
+ })
+ on('mlSticker',()=>{if(!busy){play(false);stickers.open()}})
  // Editing commands. Each one is a single undo step and leaves locked layers alone.
  function removeSelected(){
   const groups=Edits.groups(layers())
@@ -416,20 +457,6 @@
    if(!asset(m.id))d.assets.push(m)
    rows[i]=Edits.replaceSource(rows[i],m)
   })
- }
- const dialog=(cls,title)=>{
-  const box=document.createElement('dialog')
-  box.className=cls
-  box.setAttribute('aria-label',title)
-  win.append(box)
-  return box
- }
- const element=(parent,tag,text='')=>{
-  const node=document.createElement(tag)
-  node.textContent=text
-  if(tag==='button')node.type='button'
-  parent.append(node)
-  return node
  }
  const replaceBox=dialog('ml-replace','Thay tư liệu')
  function replace(){
@@ -702,6 +729,7 @@
       change(()=>{
        d.assets.push(m)
        Object.assign(l,Edits.ownSource(l,m.id),{alpha:true})
+       delete l.sticker
       })
      }else message('Đã xuất '+r.result.length+' tệp vào Renders • '+r.result[0])
      break

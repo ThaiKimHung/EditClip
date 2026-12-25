@@ -21,6 +21,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 |---|---|
 | Xem trước | Một số hiệu ứng chỉ thấy hoặc nghe được trong **Dựng thử MP4** |
 | Chuyển cảnh và hiệu ứng | 49 chuyển cảnh có xem thử, 11 bộ màu và một số hiệu ứng, vẫn ít hơn thư viện của CapCut |
+| Nhãn dán | 53 hình tĩnh vẽ sẵn, đổi được màu, chưa có nhãn dán động |
 | Bám theo vật thể | Bám vị trí, cỡ và góc xoay trong mặt phẳng hình của video gốc, chưa theo được vật quay nghiêng, tối đa 2 phút |
 | Giọng đọc | Tám giọng tiếng Việt ba miền chạy trên máy, chưa có nhân bản giọng |
 | Tốc độ | Đường cong dùng cho video gốc, lớp phủ chỉ có một tốc độ |
@@ -31,7 +32,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 |---|---|
 | Ảnh động | WebP động chưa dùng được, cần đổi sang MP4 |
 | Kho mẫu của cộng đồng | Chỉ có mẫu bạn tự lưu trên máy |
-| Kho nhạc, nhãn dán, hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |
+| Kho nhạc và hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |
 | Làm đẹp khuôn mặt, chỉnh dáng, người ảo | Cần thêm mô hình AI |
 | Ứng dụng điện thoại, đồng bộ đám mây, làm việc nhóm | Ngoài phạm vi vì ứng dụng chạy trên một máy |
 | Đăng thẳng lên mạng xã hội | Không làm nếu chưa có yêu cầu riêng |

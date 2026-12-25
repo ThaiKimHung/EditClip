@@ -1,0 +1,71 @@
+'use strict'
+// The shelf to choose a sticker from, its picture as a PNG file, and its colour in the layer panel.
+;(()=>{
+ const node=(parent,tag,text='',cls='')=>{
+  const made=document.createElement(tag)
+  made.textContent=text;made.className=cls
+  if(tag==='button')made.type='button'
+  parent.append(made)
+  return made
+ }
+ const source=(id,color,long)=>'data:image/svg+xml,'+encodeURIComponent(Stickers.svg(id,color,long).svg)
+ async function file(id,color){
+  const {w,h}=Stickers.svg(id,color),image=new Image()
+  image.src=source(id,color)
+  await image.decode()
+  const canvas=document.createElement('canvas')
+  canvas.width=w;canvas.height=h
+  canvas.getContext('2d').drawImage(image,0,0,w,h)
+  const blob=await new Promise(ok=>canvas.toBlob(ok,'image/png'))
+  if(!blob)throw Error('Không vẽ được nhãn dán.')
+  return new File([blob],'nhan-dan.png')
+ }
+ // Words are found without their marks: "mui ten" finds "Mũi tên".
+ const plain=s=>s.normalize('NFD').replace(/\p{M}/gu,'').replace(/đ/gi,'d').toLowerCase().trim()
+ // box is an empty dialog. choose(id,color) is called after it has closed.
+ function shelf(box,choose){
+  let own=''
+  const head=node(box,'div','','sk-head')
+  node(head,'h3','Nhãn dán và hình khối')
+  const find=node(node(head,'label','Tìm'),'input')
+  find.type='search';find.placeholder='mũi tên, khung, đăng ký…'
+  const tint=node(node(head,'label','Màu'),'input')
+  tint.type='color';tint.value='#ff3b30'
+  const reset=node(head,'button','Màu gốc')
+  node(head,'button','Đóng').onclick=()=>box.close()
+  const list=node(box,'div','','sk-list'),cards=[]
+  for(const [title,items] of Object.entries(Stickers.groups)){
+   const part=node(list,'section')
+   node(part,'h4',title)
+   const grid=node(part,'div','','sk-grid')
+   for(const [id,s] of Object.entries(items)){
+    const card=node(grid,'button','','sk-card'),image=node(card,'img')
+    image.alt='';card.dataset.sticker=id
+    node(card,'span',s.name)
+    card.onclick=()=>{box.close();choose(id,own||s.color)}
+    cards.push({id,part,card,image,words:plain(s.name+' '+title)})
+   }
+  }
+  const none=node(list,'p','Không có nhãn dán nào khớp.')
+  const paint=()=>{reset.disabled=!own;for(const c of cards)c.image.src=source(c.id,own,160)}
+  const search=()=>{
+   const words=plain(find.value).split(/\s+/)
+   for(const c of cards)c.card.hidden=!words.every(w=>c.words.includes(w))
+   for(const part of new Set(cards.map(c=>c.part)))part.hidden=!part.querySelector('.sk-card:not([hidden])')
+   none.hidden=cards.some(c=>!c.card.hidden)
+  }
+  find.oninput=search
+  tint.oninput=()=>{own=tint.value;paint()}
+  reset.onclick=()=>{own='';paint();tint.focus()}
+  return {open(){find.value='';search();paint();box.showModal()}}
+ }
+ const panels=window.LayerPanels??={}
+ panels.sticker=({body,ctx,el},l)=>{
+  const s=Stickers.clean(l.sticker)
+  if(!s)return
+  const input=el(el(body,'label','Màu nhãn dán'),'input')
+  input.type='color';input.value=s.color;input.dataset.key='sticker-color'
+  input.onchange=()=>ctx.recolour(l.uid,input.value)
+ }
+ window.StickerShelf={shelf,file}
+})()

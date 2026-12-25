@@ -179,6 +179,7 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Chữ, hình hoặc video phủ bám theo một vật thể trong video gốc, có thể đổi cỡ và xoay theo.
 - [ ] Che mờ một vùng hình tròn hoặc chữ nhật bằng ô vuông hay làm mờ, có thể bám theo vật thể.
 - [ ] Tám giọng đọc tiếng Việt ba miền có sẵn trong mã nguồn, thay cho Piper.
+- [ ] Kho nhãn dán và hình khối vẽ sẵn, đổi được màu.
 - [ ] Tệp Kiem-tra.cmd xem máy, bộ mã hóa, trang web, chạy bài thử và ghi báo cáo.
 
 Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).
