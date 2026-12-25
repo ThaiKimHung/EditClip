@@ -214,7 +214,7 @@
    body.disabled=!!l.locked
    if(Moves.under(layers,layers.indexOf(l))>=0){
     const part=el(body,'p',Look.area(l)?'Vùng che này nằm trên một hiệu ứng động nên không đi cùng hình bên dưới. Nếu đang che vật trong video gốc, hãy đưa nó xuống. Nếu đang che ảnh hoặc video nằm trên hiệu ứng, hãy giữ nguyên, vì đưa xuống sẽ làm lộ phần đó. '
-     :'Lớp này nằm trên một hiệu ứng động nên không đi cùng hình bên dưới và có thể lệch khỏi vật. Khi đưa xuống, ảnh hoặc video nằm trên hiệu ứng có thể che mất nó. ')
+     :'Lớp này nằm trên một hiệu ứng động nên không đi cùng hình bên dưới và có thể lệch khỏi vật. Khi đưa xuống, ảnh hoặc video nằm trên hiệu ứng có thể che mất nó, và vùng che đang nằm trên nó phải được đưa xuống riêng. ')
     const down=el(part,'button','Đưa xuống dưới hiệu ứng')
     down.type='button';down.dataset.key='under'
     down.onclick=()=>ctx.change(all=>{

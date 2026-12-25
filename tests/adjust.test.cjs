@@ -124,11 +124,11 @@ test('the preview matrices give the same colours as the export',async()=>{
 })
 
 test('the filters of a short layer rest outside its time',()=>{
- const adjustLayer=require('../src/server/layers/adjust.cjs'),graph=[]
+ const adjustLayer=require('../src/server/layers/adjust.cjs'),{EARLY}=require('../src/shared/motion.js'),graph=[]
  adjustLayer({l:adjust({at:100,duration:1,brightness:.2,blur:.5,sharpen:.4,vignette:.5}),i:0,video:'[v]',at:100,d:1,total:300,w:W,h:H,fps:FPS,dir:home,media,graph})
  const all=graph.join(';'),costly=all.match(/(?<![a-z])(?:gblur|convolution|premultiply|eq|blend)=[^;[]*/g)||[]
  assert.ok(all.includes('gblur='),all)
- for(const part of costly)assert.ok(part.includes("enable='gte(t,99.99999)*lt(t,100.99999)'"),part)
+ for(const part of costly)assert.ok(part.includes("enable='gte(t,"+(100-EARLY)+")*lt(t,"+(101-EARLY)+")'"),part)
 })
 
 // How far a pixel is from the plain picture.
@@ -198,6 +198,21 @@ test('an area hides every frame that the preview hides: at its start, its end, a
   }
  }
  assert.deepEqual(missed,[])
+})
+
+test('an area hides every frame of a video that begins and ends with it, whatever the speed and the frame rate',async()=>{
+ // Fine stripes, which nothing but the area can take away.
+ for(const rate of [24,25,30]){files['stripes'+rate]=randomUUID()+'.mp4';await ff(['-f','lavfi','-i','color=gray:s=160x90:d=5:r='+rate+",format=gray,geq=lum='if(mod(floor(X/2),2),255,0)'",'-c:v','libx264','-qp','0','-pix_fmt','yuv420p',media(files['stripes'+rate])])}
+ const open=[]
+ for(const [rate,speed,fps,from,to,reverse] of [[25,2,60,13,46],[24,.5,30,11,22],[25,1,30,5,28,true],[24,1.25,25,10,21]])for(const early of [0,3]){
+  const at=from/fps,film={kind:'video',id:files['stripes'+rate],at,duration:to/fps-at,offset:0,speed,reverse:!!reverse,x:.5,y:.5,scale:1,opacity:1,keys:[]},start=(from-early)/fps
+  const cover=adjust({at:start,duration:to/fps-start,mosaic:100,blur:20,scale:2,x:.5,y:.5,area:{shape:'rect',tall:1,feather:0}})
+  for(const [name,layers] of [['open',[film]],['covered',[film,cover]]].slice(early?1:0)){
+   const made=await render(layers,{source:'color=gray',fps})
+   for(const n of [from,to-1,to]){const f=await made(Math.max(0,(n-.3)/fps)),rough=Array.from({length:60},(_,i)=>Math.abs(f(100+i,90)[0]-f(104+i,90)[0])).reduce((a,b)=>a+b)/60;if(name==='covered'?rough>20:rough>20!==n<to)open.push([name,rate,speed,fps,'frame',n,rough.toFixed()].join(' '))}
+  }
+ }
+ assert.deepEqual(open,[])
 })
 
 test('a turning area leaves nothing where it was before',async()=>{

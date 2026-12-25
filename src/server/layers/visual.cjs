@@ -1,7 +1,7 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path')
 const Motion=require('../../shared/motion.js'),Look=require('../../shared/look.js')
-const {num}=Motion
+const {num,EARLY}=Motion
 const even=x=>Math.max(2,Math.round(x/2)*2)
 const sizeExpr=(l,clock)=>Motion.expression(l,'scale',.01,2,.5,clock)
 // A size that changes over time is rendered at its largest keyed value and shrunk at the very end,
@@ -184,11 +184,13 @@ function fade(src,i,opacity,d,fps,graph){
  graph.push('[alone'+i+'][veil'+i+']blend=all_mode=multiply[faded'+i+']')
  return '[held'+i+'][faded'+i+']alphamerge'
 }
+// When a layer that starts at `at` and lasts d is drawn, as a condition for FFmpeg. more adds that time at both ends.
+const during=(at,d,more=0)=>'gte(t,'+(at-EARLY-more)+')*lt(t,'+(at+d-EARLY+more)+')'
 // Applies opacity, rotation and position to any visible layer, text included, and draws it on `video`.
 // Pushes graph lines and returns the label of the new picture. first is the number of the first frame of the video that
 // shows the layer, for one that must be right on every frame: its clock then starts as late as that frame does.
-function place({l,i,src,scale,video,at,d,w,h,fps,graph,first}){
- const exact=first!==undefined,late=exact?(first/fps-at).toFixed(9):0,since=t=>exact?'('+t+'+'+late+')':t
+function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d)}){
+ const exact=first!==undefined,late=exact?Math.max(0,first/fps-at).toFixed(9):0,since=t=>exact?'('+t+'+'+late+')':t
  const opacity=Motion.expression(l,'opacity',0,1,1,since('T')),rotation=Motion.expression(l,'rotation',-Motion.furthest,Motion.furthest,0,since('t'))
  const pictured=l.kind==='image'||l.kind==='video',blend=pictured?Look.blends[Look.spec(l).blend][1]:''
  if(pictured||l.kind==='adjust')scale=baseScale(l)
@@ -218,9 +220,9 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph,first}){
   const factor='('+(scale.size||sizeExpr(l,since('t')))+')/'+scale.value
   resize=',scale=w=\'max(2,round(iw*'+factor+'/2)*2)\':h=\'max(2,round(ih*'+factor+'/2)*2)\':eval=frame'
  }
- const delay=exact?",setpts='round(PTS-STARTPTS+"+first/fps+"/TB)'":',setpts=PTS-STARTPTS+'+at+'/TB'
+ const lead=exact?first:Math.floor((at+EARLY)*fps),delay=",setpts='round(PTS-STARTPTS+"+lead/fps+"/TB)'"
  const local='(t-'+at+')',x=Motion.expression(l,'x',0,1,.5,local),y=Motion.expression(l,'y',0,1,.5,local),output='[mix'+i+']'
- const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\'gte(t,'+at+')*lt(t,'+(at+d)+')\':eof_action=pass:repeatlast=1'
+ const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\''+when+'\':eof_action=repeat'
  if(!blend){
   // Padding by odd amounts must stay exact before magnifying, so that path keeps full colour resolution.
   graph.push(src+(resize?',format='+(shrink?'yuva444p':'yuva420p')+resize:'')+delay+'[overlay'+i+']')
@@ -240,4 +242,4 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph,first}){
  graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output
 }
-module.exports={cover,picture,place,huge,limits,colours,shape}
+module.exports={during,cover,picture,place,huge,limits,colours,shape}

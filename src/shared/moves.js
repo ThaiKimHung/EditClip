@@ -4,7 +4,7 @@
 // FFmpeg expressions for the export.
 ;(()=>{
  const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
- const {num}=Motion
+ const {num,EARLY}=Motion
  const numbers={
   add:(...a)=>a.reduce((x,y)=>x+y),mul:(...a)=>a.reduce((x,y)=>x*y),sin:Math.sin,cos:Math.cos,exp:Math.exp,min:Math.min,max:Math.max,
   part:x=>x-Math.floor(x),within:(x,a,b)=>+(x>=a&&x<b)
@@ -47,9 +47,7 @@
   const {from,span,...act}=l.act
   return act
  }
- // Times are rounded to millionths of a second. The frame that a beat or a layer starts with must not fall before it for
- // that, so both begin this much early.
- const EARLY=1e-5
+ // Beats begin early like the layers of an export, so that a frame exactly on one shows it.
  const beat=(o,rate,t)=>o.part(o.mul(rate,o.add(t,EARLY)))
  const follows=(a,b)=>{const x=clean(a),y=clean(b);return !x&&!y||!!x&&!!y&&x.type===y.type&&x.power===y.power&&x.rate===y.rate&&Math.abs(x.from+a.duration-y.from)<.002&&Math.abs(x.span-y.span)<.002}
  const TURN=2*Math.PI
@@ -235,27 +233,48 @@
  const picture=x=>(x.kind==='video'||x.kind==='image')&&!x.sticker
  // Such a layer may cover a photo or a video that lies above an effect. It gets the mark `over` once it has lain on one,
  // and keeps it through every cut and copy, also when the other one is hidden, cut or somewhere else by then. So does
- // one that is above an effect already. Writes into the layers; called before and after every edit.
+ // one that is above an effect already, and an adjustment of everything, which can be given an area later. Writes into
+ // the layers; called before and after every edit and before they are copied.
  function mark(layers){
-  layers.forEach((l,i)=>{if(tied(l)&&!l.over&&(under(layers,i)>=0||layers.some((x,n)=>n<i&&picture(x)&&meet(x,l))))l.over=true})
+  layers.forEach((l,i)=>{if((l.kind==='adjust'||tied(l))&&!l.over&&(under(layers,i)>=0||layers.some((x,n)=>n<i&&picture(x)&&meet(x,l))))l.over=true})
   return layers
  }
- // The lowest place to which it can go by itself, below as many of the effects as possible, or -1. With the mark it does
- // not go below any photo or video. Without it only those are in the way that it would be put below at this time.
- const free=(layers,i,l=layers[i])=>tied(l)&&!l.hidden?layers.findIndex((x,n)=>n<i&&steers(x)&&meet(x,l)&&!layers.some((y,k)=>k>n&&picture(y)&&(l.over||k<i&&meet(y,l)))):-1
+ // The lowest place to which it can go by itself, below as many of the effects as possible, or -1. It never goes below a
+ // photo or a video that it would be put below at this time. With the mark all others that stay above the effect are in
+ // the way too, and also for a photo or a video that something covers, because the cover could not come along.
+ function free(layers,i,l=layers[i]){
+  if(!tied(l)||l.hidden)return -1
+  const bound=l.over||picture(l)&&layers.some((c,k)=>k>i&&tied(c)&&(c.over||meet(c,l)))
+  const stays=(y,x)=>!tied(y)||y.hidden||!meet(x,y)
+  return layers.findIndex((x,n)=>n<i&&steers(x)&&meet(x,l)&&!layers.some((y,k)=>k>n&&k!==i&&picture(y)&&(k<i&&meet(y,l)||bound&&stays(y,x))))
+ }
  const put=(layers,i,to,l)=>{const out=[...layers];out.splice(i,1);out.splice(to,0,l);return out}
  // Those that stay above an effect. The panel says what that means and offers lower().
  const strays=layers=>layers.filter((l,i)=>under(layers,i)>=0)
  // Puts the others there after an edit.
  function settle(layers){
-  for(let i=0;i<layers.length;i++){
-   const l=layers[i],to=free(layers,i)
-   if(to<0)continue
-   layers=put(layers,i,to,l)
-   // A photo that follows something was in the way of others until now.
-   if(picture(l))i=-1
+  for(let again=true;again;){
+   again=false
+   for(let i=0;i<layers.length;i++){
+    const l=layers[i],to=free(layers,i)
+    if(to<0)continue
+    layers=put(layers,i,to,l)
+    // A photo that follows something may have been in the way of others until now.
+    again||=picture(l)
+   }
   }
   return layers
+ }
+ // One step up. What would be put back below an effect goes on to the next photo or video, on which it can lie.
+ function raise(layers,i){
+  const l=layers[i],next=put(layers,i,i+1,l),on=layers.findIndex((x,k)=>k>i+1&&picture(x)&&meet(x,l))
+  return free(next,i+1)<0||on<0||layers.slice(i+1,on+1).some(x=>x.locked)?next:put(layers,i,on,l)
+ }
+ // Whether joining two pieces would take one of them past something that is seen with it, or one with the mark past any
+ // photo or video.
+ function parted(layers,a,b){
+  const [i,j]=[layers.indexOf(a),layers.indexOf(b)].sort((x,y)=>x-y)
+  return a.kind!=='audio'&&layers.slice(i+1,j).some(x=>x.kind!=='audio'&&(meet(x,a)||meet(x,b))||(a.over||b.over)&&picture(x))
  }
  // Layer l as it has to be at place `to` below them, so that it is seen where it was at that time.
  function sunk(layers,i,to,time,aspect){
@@ -289,7 +308,7 @@
   const to=under(layers,i)<0?free(layers,i,{...layers[i],follow:true}):-1
   return to<0?layers[i]:sunk(layers,i,to,time,aspect)
  }
- const api={EARLY,types,clean,cut,stretch,lights,unseen,zoom,under,tied,mark,strays,settle,lower,joining,nearest,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
+ const api={types,clean,cut,stretch,lights,unseen,zoom,under,mark,strays,settle,raise,parted,lower,joining,nearest,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
  if(typeof module!=='undefined'){module.exports=api;return}
  // The movement as CSS, with the middle of the frame as the fixed point.
  api.css=(list,w,h)=>{

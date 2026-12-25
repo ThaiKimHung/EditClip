@@ -191,13 +191,18 @@ async function test(){
   await pickRow('pip');await page.locator('.lt-row[data-uid="cover"] .lt-kind').click({modifiers:['Shift']});await page.locator('#mlView').focus();await seek(0);await page.keyboard.press(modifier+'+x');await ready();assert.equal(await order(),'zoom')
   await page.keyboard.press(modifier+'+v');await ready();const copy=(await rows()).find(l=>l.kind==='video');assert.ok(copy.at>2);await pickRow(copy.uid);assert.ok(await later(copy.uid,-4)<.1);now3=await names();assert.ok(now3.area[0]>now3.video[0]&&now3.video[0]>now3.zoom[0],'after pasting '+JSON.stringify(now3))
 
-  // An area below the effect can be raised to a video above it, step by step.
-  await given([cover,zoom,{...pip,at:0}],'cover',3);await click('#mlRaise');await ready();assert.equal(await order(),'zoom cover pip');await click('#mlRaise');await ready();assert.equal(await order(),'zoom pip cover')
+  // An area below the effect can be raised to a video above it.
+  await given([cover,zoom,{...pip,at:0}],'cover',3);await click('#mlRaise');await ready();assert.equal(await order(),'zoom pip cover')
   // Without one it belongs to the main video.
   await given([cover,zoom],'cover',3);await click('#mlRaise');await ready();assert.equal(await order(),'cover zoom');assert.match(await page.textContent('#mlStatus'),/đi cùng hình/)
   // Pieces of which only one lies on a video can be joined again.
   await given([{...pip,duration:1},{...cover,duration:4}],'cover',2);await page.locator('#mlView').focus();await page.keyboard.press(modifier+'+b');await ready();let parts=(await rows()).filter(l=>l.area);assert.equal(parts.length,2)
   await later('pip',.5);await pickRow(parts[0].uid);await page.locator('.lt-row[data-uid="'+parts[1].uid+'"] .lt-kind').click({modifiers:['Shift']});await page.locator('.lt-host').getByRole('button',{name:'Nối',exact:false}).first().click({delay:80});await ready();parts=(await rows()).filter(l=>l.area);assert.deepEqual(parts.map(l=>[l.duration,l.over]),[[4,true]])
+  // With a video between them they are not: one of them would go below it.
+  await given([{...cover,uid:'early',duration:2},zoom,{...pip,at:2,duration:2},{...cover,uid:'late',at:2,duration:2}],'early',1);const joining=page.locator('.lt-host button',{hasText:/^Nối$/});assert.ok(await joining.isDisabled());assert.match(await joining.getAttribute('title'),/có lớp khác nằm giữa hai đoạn/)
+  // Copied before anything was edited, as after opening an older project: the copy knows as well that it lay on a video.
+  await given([zoom,{...pip,duration:2},{...cover,duration:2}],'cover',3.5);await page.locator('#mlView').focus();await page.keyboard.press(modifier+'+c');await page.keyboard.press(modifier+'+v');await ready();const pasted=(await rows()).at(-1);assert.ok(pasted.area&&pasted.uid!=='cover'&&pasted.at>3)
+  await pickRow('cover');await page.keyboard.press('Delete');await ready();await pickRow(pasted.uid);assert.ok(await later(pasted.uid,-5)<.1);now3=await names();assert.ok(now3.area.length===1&&now3.area[0]>now3.video[0]&&now3.video[0]>now3.zoom[0],'the copy '+JSON.stringify(now3))
 
   // Words above the zoom that begin to follow an object go below it and stay where they are seen.
   await given([zoom,words],'words',4.5);const was=await away()

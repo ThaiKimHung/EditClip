@@ -65,6 +65,10 @@
  function num(value,low,high,fallback=low){
   return Number.isFinite(+value)?+clamp(+value,low,high).toFixed(6):fallback
  }
+ // That rounds times to millionths of a second. The frame that a layer or a beat begins with, or that a layer ends
+ // before, must not change sides for it, so an export counts all of them this much earlier. Not a whole number of
+ // millionths or of thirds of them, or a rounded time could still meet a frame.
+ const EARLY=1.05e-5
  // Entry and exit animations. A side type names the edge the layer comes from or leaves to.
  const moves={
   fade:{fade:1},
@@ -142,6 +146,6 @@
   if(prop==='x'&&old(l)==='slide')expr+='-max(0,1-'+clock+'/'+Math.min(.35,l.duration)+')'
   return animatedExpression(expr,l,prop,clock)
  }
- const api={pose,putKey,cut,animated,expression,num,eases,props,furthest,textLayer,sameKey,anims,shownAnims,old}
+ const api={EARLY,pose,putKey,cut,animated,expression,num,eases,props,furthest,textLayer,sameKey,anims,shownAnims,old}
  if(typeof module!=='undefined')module.exports=api;else window.Motion=api
 })()

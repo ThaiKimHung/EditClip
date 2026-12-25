@@ -104,9 +104,9 @@ window.LayerTimeline=function(host,ctx){
  })
  function pair(l,layers){
   if(!l)return
-  const right=layers.find(b=>compatible(l,b))
+  const right=layers.find(b=>compatible(l,b)&&!Moves.parted(layers,l,b))
   if(right)return [l,right]
-  const left=layers.find(a=>compatible(a,l))
+  const left=layers.find(a=>compatible(a,l)&&!Moves.parted(layers,a,l))
   if(left)return [left,l]
  }
  // Why two parts cannot be joined, shown on the disabled button.
@@ -115,6 +115,7 @@ window.LayerTimeline=function(host,ctx){
   if(l.locked)return 'đoạn đang khóa'
   const next=layers.filter(x=>x!==l&&x.kind===l.kind&&x.id===l.id&&x.text===l.text&&(Math.abs(end(x)-l.at)<=.001||Math.abs(end(l)-x.at)<=.001))
   if(!next.length)return 'không có đoạn cùng nguồn nằm liền sát'
+  if(next.some(x=>compatible(l,x)||compatible(x,l)))return 'có lớp khác nằm giữa hai đoạn'
   return next.every(x=>x.locked)?'đoạn liền sát đang khóa':'đoạn liền sát có mốc nguồn hoặc thuộc tính khác'
  }
  const merge=button(toolbar,'Nối','Nối',()=>{

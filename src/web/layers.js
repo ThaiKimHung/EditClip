@@ -391,7 +391,7 @@
   if(held&&$(id).disabled)$(other).focus({preventScroll:true})
  })
  function copy(){
-  const items=layers().filter(l=>selection.has(l.uid))
+  const items=Moves.mark(layers()).filter(l=>selection.has(l.uid))
   if(!items.length)return message('Chọn lớp trước khi sao chép.')
   const used=new Set(items.flatMap(l=>[l.id,l.lut]))
   clipboard=structuredClone({items,primary:active(),assets:d.assets.filter(m=>used.has(m.id))})
@@ -692,9 +692,9 @@
   tool('?','Danh sách phím tắt (?)',showHelp)
  }
  for(const [id,n] of [['mlRaise',1],['mlLower',-1]])on(id,()=>change(rows=>{
-  const l=active(),i=rows.indexOf(l);rows.splice(i+n,0,rows.splice(i,1)[0])
-  // Raised above an effect on its way to a photo or a video, it is not put back, see Moves.mark().
-  if(n>0&&Moves.tied(l))l.over=true
+  const i=rows.indexOf(active())
+  if(n>0)put(rows,Moves.raise(rows,i))
+  else rows.splice(i-1,0,rows.splice(i,1)[0])
  }))
  function lockLayer(value,cancel=false){
   busy=value

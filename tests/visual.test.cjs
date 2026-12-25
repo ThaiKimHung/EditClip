@@ -24,7 +24,12 @@ async function render(layers,{base='blue',total=2,w=W,h=H}={}){
  const dir=fs.mkdtempSync(path.join(home,'job-'))
  await ff(['-f','lavfi','-i','color='+base+':s='+w+'x'+h+':r='+FPS+':d='+total,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(total),'-c:v','libx264','-qp','0','-pix_fmt','yuv420p','-c:a','aac','base.mp4'],dir)
  await composite({layers,w,h,fps:FPS,total,dir,j:{gpu:false},ff,media,probe})
- return async time=>{
+ // The green of all frames, as (frame, x, y).
+ const green=async()=>{
+  await ff(['-i','done.mp4','-vf','format=gbrp,extractplanes=g','-pix_fmt','gray','-f','rawvideo','all.raw'],dir)
+  const all=fs.readFileSync(path.join(dir,'all.raw'));return (n,x,y)=>all[(n*h+Math.round(y))*w+Math.round(x)]
+ }
+ return Object.assign(async time=>{
   await ff(['-ss',String(time),'-i','done.mp4','-frames:v','1','-pix_fmt','rgb24','-f','rawvideo','frame.raw'],dir)
   const data=fs.readFileSync(path.join(dir,'frame.raw'))
   const at=(x,y)=>[...data.subarray((y*w+x)*3,(y*w+x)*3+3)]
@@ -34,7 +39,7 @@ async function render(layers,{base='blue',total=2,w=W,h=H}={}){
    return n
   }
   return at
- }
+ },{green})
 }
 const red=([r,g,b])=>r>180&&g<70&&b<70
 const blue=([r,g,b])=>b>180&&r<70&&g<70
@@ -261,4 +266,25 @@ test('a layer that starts late appears on time through shape, fade and blend ste
  assert.ok(blue((await at(1.4))(160,90)))
  const p=(await at(1.9))(160,90)
  assert.ok(p[0]>180&&p[2]>180,'lighten over blue '+p)
+})
+
+test('every layer is drawn on the frames of its time, no more and no fewer, and pieces of a cut one leave no gap',async()=>{
+ const {cutAt}=require('../src/shared/timeline.js'),source='color=white:s=64x36:d=6:r=',total=2.5
+ await file('white','png',['-f','lavfi','-i','color=white:s=64x36','-frames:v','1'])
+ for(const rate of [24,25,30])await file('film'+rate,'mp4',['-f','lavfi','-i',source+rate,'-c:v','libx264','-qp','0','-pix_fmt','yuv420p'])
+ // One beside the other, all with the same times.
+ const kinds=Object.entries({
+  image:{kind:'image',id:files.white},text:{kind:'text',text:'██\n██',scale:.15},blend:{kind:'image',id:files.white,blend:'add'},fading:{kind:'image',id:files.white,opacity:.8,keys:[{t:0,opacity:.8},{t:.3,opacity:1}]},
+  'film 24':{kind:'video',id:files.film24},'film 25, slow':{kind:'video',id:files.film25,speed:.5},'film 30, fast':{kind:'video',id:files.film30,speed:1.25},'film 30, backwards':{kind:'video',id:files.film30,reverse:true}
+ }),wrong=[]
+ // On frames whose times are rounded up and down, and between frames.
+ for(const [at,to] of [[1/3,2],[2/3,4/3],[0,2/3],[.35,1.35],[31/30,2.017]])for(const cut of [0,(to-at)*.4,Math.round((at+(to-at)*.4)*FPS)/FPS-at]){
+  const layers=kinds.map(([,l],i)=>({at,duration:to-at,offset:0,speed:1,x:(i+.5)/kinds.length,y:.5,scale:.1,opacity:1,keys:[],...l}))
+  const seen=await (await render(cut?layers.flatMap(l=>cutAt(l,cut)):layers,{base:'black',total})).green()
+  kinds.forEach(([name],i)=>{
+   const off=Array.from({length:total*FPS},(_,n)=>n).filter(n=>seen(n,(i+.5)*W/kinds.length,H/2)>60!==(n/FPS>=at-1e-6&&n/FPS<to-1e-6))
+   if(off.length)wrong.push([name,cut?'cut at '+(at+cut).toFixed(3):'whole',at.toFixed(3),to.toFixed(3),'frames',off].join(' '))
+  })
+ }
+ assert.deepEqual(wrong,[])
 })

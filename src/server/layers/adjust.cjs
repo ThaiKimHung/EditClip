@@ -7,8 +7,6 @@ const visual=require('./visual.cjs')
 module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,light}){
  const s=Look.spec(l),colours=visual.colours({l,i,s,dir,media})
  const area=Look.area(l)
- const start=at
- at=Math.max(0,at-Moves.EARLY)
  // The size the page shows when the project has none.
  if(area)l={...l,scale:l.scale??Motion.pose(l,0).scale}
  // The dark corners belong to the whole picture.
@@ -16,16 +14,17 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,lig
  const shaped=!!(s.blur||s.sharpen||s.vignette)
  const strength=Motion.expression(l,'opacity',0,1,1,'(T-'+at+')')
  if(+strength===0)return video
- const during='gte(t,'+at+')*lt(t,'+(at+d)+')'
+ // What covers something lasts a hair longer than that, whichever way the times of the two were rounded.
+ const more=area?Motion.EARLY/2:0,during=visual.during(at,d,more)
  // The whole picture moves first. perspective counts frames from one; it rests outside the time of the layer. Less
  // strength is less movement here, not a second picture that shines through.
- const clock='((on-1)/'+fps+'-'+start+')',corners=Moves.corners(l,clock,w,h)
+ const clock='((on-1)/'+fps+'-'+at+')',corners=Moves.corners(l,clock,w,h)
  if(corners){graph.push(video+'perspective=sense=source:eval=frame:interpolation=cubic:'+corners+":enable='"+during+"'[moved"+i+']');video='[moved'+i+']'}
- const acts=Moves.filters(l,w,h,start,during),flash=Moves.flashExpr(l,'(T-'+start+')',light)
+ const acts=Moves.filters(l,w,h,at,during),flash=Moves.flashExpr(l,'(T-'+at+')',light)
  // White over the picture, as strong as the flash at that moment.
  const lit=picture=>{
   if(!flash)return picture
-  graph.push('color=white:s=2x2:r='+fps+':d='+total+",format=yuva444p,geq=lum=235:cb=128:cr=128:a='255*clip(if(gte(T,"+at+'),'+flash+",0),0,1)',scale=w="+w+':h='+h+':flags=neighbor,setsar=1[light'+i+']')
+  graph.push('color=white:s=2x2:r='+fps+':d='+total+",format=yuva444p,geq=lum=235:cb=128:cr=128:a='255*clip(if(gte(T,"+(at-Motion.EARLY)+'),'+flash+",0),0,1)',scale=w="+w+':h='+h+':flags=neighbor,setsar=1[light'+i+']')
   graph.push(picture+'[light'+i+"]overlay=enable='"+during+"':eof_action=pass:repeatlast=1[lit"+i+']')
   return '[lit'+i+']'
  }
@@ -46,7 +45,7 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,lig
   const n='area'+i
   graph.push(src+',format=yuv420p[plain'+i+']')
   graph.push('color=black:s='+w+'x'+h+':r='+fps+':d='+total+',format=yuv420p[void'+n+']')
-  const drawn=visual.place({l,i:n,src:visual.cover({l,area,w,h,d,fps}),scale:null,video:'[void'+n+']',at,d,w,h,fps,graph,first:Math.ceil(at*fps-1e-9)})
+  const drawn=visual.place({l,i:n,src:visual.cover({l,area,w,h,d,fps}),scale:null,video:'[void'+n+']',at,d,w,h,fps,graph,when:during,first:Math.max(0,Math.ceil((at-Motion.EARLY-more)*fps))})
   // The brightness of that picture runs from 16 to 235, transparency from 0 to 255.
   graph.push(drawn+'extractplanes=y,lut=c0=\'clip((val-16)*255/219,0,255)\'[veil'+i+']')
   src='[plain'+i+'][veil'+i+']alphamerge'
