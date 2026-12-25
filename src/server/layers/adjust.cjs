@@ -4,12 +4,11 @@
 const Motion=require('../../shared/motion.js'),Look=require('../../shared/look.js'),Moves=require('../../shared/moves.js')
 const visual=require('./visual.cjs')
 // Pushes graph lines and returns the label of the new picture. Outside its time the frames pass through untouched.
-module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,since}){
+module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,light}){
  const s=Look.spec(l),colours=visual.colours({l,i,s,dir,media})
  const area=Look.area(l)
  const start=at
- // Times are rounded to millionths of a second. The frame a layer starts with must not fall before it for that.
- at=Math.max(0,at-1e-5)
+ at=Math.max(0,at-Moves.EARLY)
  // The size the page shows when the project has none.
  if(area)l={...l,scale:l.scale??Motion.pose(l,0).scale}
  // The dark corners belong to the whole picture.
@@ -22,7 +21,7 @@ module.exports=function adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,sin
  // strength is less movement here, not a second picture that shines through.
  const clock='((on-1)/'+fps+'-'+start+')',corners=Moves.corners(l,clock,w,h)
  if(corners){graph.push(video+'perspective=sense=source:eval=frame:interpolation=cubic:'+corners+":enable='"+during+"'[moved"+i+']');video='[moved'+i+']'}
- const acts=Moves.filters(l,w,h,start,during),flash=Moves.flashExpr(l,'(T-'+start+')',since)
+ const acts=Moves.filters(l,w,h,start,during),flash=Moves.flashExpr(l,'(T-'+start+')',light)
  // White over the picture, as strong as the flash at that moment.
  const lit=picture=>{
   if(!flash)return picture

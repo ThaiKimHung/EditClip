@@ -60,7 +60,7 @@ function layer(raw,known,budget){
  if(!kinds.includes(raw.kind))return null
  const l=plain(raw,budget),text=l.kind==='text'||l.kind==='subtitle',adjust=l.kind==='adjust'
  if(!text&&!adjust&&!(media(l.id)&&known.has(l.id)))return null
- delete l.uid;delete l.over
+ delete l.uid
  if(text||adjust)delete l.id
  if(text)l.text=str(l.text,5000)
  if(l.lut&&!(media(l.lut)&&known.has(l.lut)))delete l.lut

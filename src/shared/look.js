@@ -469,8 +469,8 @@
  // The preview of an adjustment layer: an element over the frame that filters what lies behind it. p is the
  // animated pose, whose opacity is the strength, and box the preview size in pixels. With an area it is as large as that.
  // t is the local time, for effects that move. view says what effects above it do: css for the frame, zoom for an area,
- // which p has moved already. since is the local time from which it may flash.
- function backdrop(node,l,p,box,t=0,{css='',zoom=1,since=0}={}){
+ // which p has moved already. light is what Moves.lights() says about it.
+ function backdrop(node,l,p,box,t=0,{css='',zoom=1,light}={}){
   const act=Moves.clean(l),shift=act?Math.round(Moves.apart(act,act.from+t)*box.width):0,grain=act?Moves.grain(act)/60:0
   const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),part=area(l),side=s.mosaic?tile(s.mosaic,box.width):0,key=JSON.stringify([steps.map(x=>x===lut?l.lut:x),s.sharpen,side,shift,grain])
   if(part)s.vignette=0
@@ -498,11 +498,11 @@
   put(node,'backdropFilter',[l.fx==='warm'?preset(l.fx).css:'',node.adjust.colour,node.adjust.mosaic,sigma>.05?'blur('+sigma.toFixed(2)+'px)':'',node.adjust.sharpen,node.adjust.shift,grain?'url(#'+node.adjust.id+'g'+Math.floor(t*30)*3%patterns+')':''].filter(Boolean).join(' '))
   // Black laid over the filtered picture with the strength of the vignette, which reaches the corners at 100 %.
   const stops=Array.from({length:11},(x,i)=>{const u=i/10;return 'rgba(0,0,0,'+(s.vignette*u*u*(3-2*u)).toFixed(4)+') '+(30+70*u)+'%'})
-  const images=[],places=[],lit=Moves.flashAt(l,t,since),lines=act&&Moves.lines(act,box.height)
+  const images=[],places=[],lit=Moves.flashAt(l,t,light),lines=act&&Moves.lines(act,box.height)
   const over=(image,place='0 0')=>{images.push(image);places.push(place)}
   // The element has the strength of the layer, a flash has one of its own.
-  const whole=lit?Math.max(lit,Moves.strength(l,t)):p.opacity,light=lit&&lit/whole
-  if(light>.002)over('linear-gradient(rgba(255,255,255,'+light.toFixed(3)+'),rgba(255,255,255,'+light.toFixed(3)+'))')
+  const whole=lit?Math.max(lit,Moves.strength(l,t)):p.opacity,white=lit&&lit/whole
+  if(white>.002)over('linear-gradient(rgba(255,255,255,'+white.toFixed(3)+'),rgba(255,255,255,'+white.toFixed(3)+'))')
   if(lines)over('repeating-linear-gradient(rgba(0,0,0,'+lines.dark+') 0 '+lines.pitch/2+'px,transparent 0 '+lines.pitch+'px)')
   if(s.vignette)over('radial-gradient(ellipse farthest-corner,'+stops.join(',')+')')
   put(node,'backgroundImage',images.join(','));put(node,'backgroundPosition',images.length?places.join(','):'')

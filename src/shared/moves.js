@@ -47,6 +47,10 @@
   const {from,span,...act}=l.act
   return act
  }
+ // Times are rounded to millionths of a second. The frame that a beat or a layer starts with must not fall before it for
+ // that, so both begin this much early.
+ const EARLY=1e-5
+ const beat=(o,rate,t)=>o.part(o.mul(rate,o.add(t,EARLY)))
  const follows=(a,b)=>{const x=clean(a),y=clean(b);return !x&&!y||!!x&&!!y&&x.type===y.type&&x.power===y.power&&x.rate===y.rate&&Math.abs(x.from+a.duration-y.from)<.002&&Math.abs(x.span-y.span)<.002}
  const TURN=2*Math.PI
  // [from, to, colours apart, picture aside] within one beat of the glitch.
@@ -61,13 +65,13 @@
    x=o.mul(most[0]/1.5,o.add(wave(1,0),o.mul(.5,wave(1.7,1))))
    y=o.mul(most[1]/1.5,o.add(wave(1.3,2),o.mul(.5,wave(2.1,.5))))
    angle=o.mul(most[2],wave(.9,0))
-  }else if(a.type==='pulse')k=o.mul(.3*p,o.exp(o.mul(-5,o.part(o.mul(a.rate,t)))))
+  }else if(a.type==='pulse')k=o.mul(.3*p,o.exp(o.mul(-5,beat(o,a.rate,t))))
   else if(a.type==='zoom')k=o.mul(.6*p/a.span,o.min(o.max(t,0),a.span))
   else if(a.type==='swing'){most=[0,0,.09*p];angle=o.mul(most[2],wave(1,0))}
   else if(a.type==='glitch'){
    most=[.03*p,0,0]
-   const beat=o.part(o.mul(a.rate,t))
-   x=o.add(...slots.filter(q=>q[3]).map(([from,to,,side])=>o.mul(side*p,o.within(beat,from,to))))
+   const now=beat(o,a.rate,t)
+   x=o.add(...slots.filter(q=>q[3]).map(([from,to,,side])=>o.mul(side*p,o.within(now,from,to))))
   }else return null
   const [X,Y,A]=most,long=Math.max(aspect,1/aspect),cover=Math.max(1+2*X+long*(1+2*Y)*Math.sin(A),1+2*Y+long*(1+2*X)*Math.sin(A))-1
   const scaled=v=>v===0?0:o.mul(strength,v)
@@ -94,52 +98,74 @@
    return 'x'+n+"='"+w/2+'+('+x+'*'+cos+'+'+y+'*'+sin+')/'+c.k+"':y"+n+"='"+h/2+'+('+y+'*'+cos+'-'+x+'*'+sin+')/'+c.k+"'"
   }).join(':')
  }
+ // The longest frame of an export.
+ const FRAME=1/24
+ // The local time of the first flash that begins in a layer. Before that it shows the rest of an earlier one.
+ const first=a=>Math.ceil((a.from-EARLY)*a.rate)/a.rate-a.from
  // More than three flashes in a second can harm, also when they come from several layers. For every layer this gives
- // the local time from which it may flash: 0, or later while layers that began before it flash, or never. After that
- // the last flashes of those and its own first ones keep the limit together. The numbers are made safe as in the
+ // since, the local time from which it may flash: 0, or later while layers that began before it flash, or Infinity.
+ // After that the last flashes of those and its own first ones keep the limit together. Pieces of one layer count as
+ // that layer, and rest is how strong the flash is that such a piece goes on with. The numbers are made safe as in the
  // export, and the work does not grow with the length of a layer, because the preview asks for every frame.
  function lights(layers){
-  const out=layers.map(()=>0),items=[]
+  const out=layers.map(()=>({since:0})),rows=[],chains=[]
   layers.forEach((l,i)=>{
    const a=l.hidden?null:clean(l)
    // One without any strength is not seen.
    if(a?.type!=='flash'||!a.power||!l.keys?.length&&num(l.opacity??1,0,1,1)===0)return
-   const at=num(l.at,0,1e6,0),duration=num(l.duration,.001,1e6,1)
-   items.push({l:{...l,at,duration},i,at,duration,step:1/a.rate,first:Math.ceil(a.from*a.rate-1e-6)/a.rate-a.from})
+   const at=num(l.at,0,1e6,0),end=at+num(l.duration,.001,1e6,1)
+   rows.push({l,i,a,at,end,rate:a.rate,zero:at-a.from})
   })
-  items.sort((x,y)=>x.at-y.at||x.i-y.i)
-  // The times of the last three flashes, the end of the layers that flash, and the last of those.
-  let seen=[],busy=-1,last
-  for(const x of items){
-   const {l,i,at,duration,step,first}=x,beat=n=>first+n*step,after=t=>Math.max(0,Math.floor((t-first)/step+1e-6)+1)
-   // It gets bright at t and then with every beat.
-   const calm=t=>{
-    const n=after(t),rises=[t,beat(n),beat(n+1),beat(n+2)].filter(v=>v<duration-1e-6)
-    // Frames round the times: the flashes of two layers may come a frame closer to each other than those of one.
-    return at+t>busy-1e-3&&[...seen,...rises.map(v=>at+v)].every((v,k,all)=>k<3||v-all[k-3]>(k-3<seen.length?1+FRAME:1)-1e-3)
+  rows.sort((x,y)=>x.at-y.at||x.i-y.i)
+  for(const x of rows){
+   const c=chains.find(c=>c.rate===x.rate&&Math.abs(c.end-x.at)<EARLY&&Math.abs(c.zero-x.zero)<EARLY)
+   if(c){c.parts.push(x);c.end=x.end}
+   else chains.push({parts:[x],at:x.at,end:x.end,rate:x.rate,zero:x.zero})
+  }
+  // The last three flashes so far and the end of the layers that flash. Beat number n of a chain is at zero+n/rate.
+  let seen=[],busy=-1
+  for(const c of chains){
+   const time=n=>c.zero+n/c.rate,after=t=>Math.ceil((t-c.zero-EARLY)*c.rate),start=after(c.at)
+   // It gets bright at t: with a beat, or at its start in the middle of a flash.
+   const rise=(t,regular)=>({t,regular,rate:c.rate,zero:c.zero})
+   // Frames round the times. Beats of one rhythm move alike, others may come a frame closer to each other.
+   const alike=(x,y)=>{const n=(x.zero-y.zero)*x.rate;return x.regular&&y.regular&&x.rate===y.rate&&Math.abs(n-Math.round(n))<EARLY*x.rate}
+   const calm=(t,regular)=>{
+    const n=after(t)+regular,next=[rise(t,regular),...[n,n+1,n+2].map(n=>rise(time(n),true))].filter(x=>x.t<c.end-1e-6)
+    return t>busy-1e-3&&[...seen,...next].every((x,k,all)=>k<3||x.t-all[k-3].t>(alike(x,all[k-3])?1:1+FRAME)-1e-3)
    }
-   // The piece after a cut goes on with the flash it was cut in. When keys would make it brighter there, that rest of
-   // a flash is left out.
-   const goes=last&&Math.abs(last.at+last.duration-at)<.002&&follows(last.l,l),rises=goes&&first>1e-3&&flashAt(l,0)>flashAt(last.l,last.duration)+.04
-   let from=rises?first<duration?first:Infinity:goes||first>1e-3&&calm(0)?0:Infinity
+   const inside=time(start)-c.at>1e-3&&calm(c.at,false)
+   let from=inside?c.at:Infinity
    // Later than a second after the others every beat is free.
-   for(let n=Math.max(0,Math.ceil((busy-1e-3-at-first)/step)),k=0;from===Infinity&&k<8&&beat(n)<duration-1e-6;n++,k++)if(calm(beat(n)))from=beat(n)
-   out[i]=from
-   if(from===Infinity)continue
-   const next=after(from),end=Math.ceil((duration-1e-6-first)/step)-1,mine=goes&&!from&&first>1e-3?[]:[at+from]
-   for(let n=Math.max(next,end-2);n<=end;n++)mine.push(at+beat(n))
-   seen=[...seen,...mine].slice(-3)
-   if(at+duration>=busy){busy=at+duration;last=x}
+   for(let n=Math.max(start,after(busy)),k=0;from===Infinity&&k<8&&time(n)<c.end-1e-6;n++,k++)if(calm(time(n),true))from=time(n)
+   if(from<Infinity){
+    const last=after(c.end)-1
+    seen.push(rise(from,!inside))
+    for(let n=Math.max(after(from)+!inside,last-2);n<=last;n++)seen.push(rise(time(n),true))
+    seen=seen.slice(-3)
+    busy=Math.max(busy,c.end)
+   }
+   let rest
+   for(const {l,i,a,at,end} of c.parts){
+    const since=from-at<1e-3?0:from<end-1e-6?from-at:Infinity
+    out[i]=rest===undefined?{since}:{since,rest}
+    if(c.parts.length<2)continue
+    // The flash that is on at the end of this piece.
+    const begun=time(after(end)-1)-at
+    if(since===Infinity)rest=0
+    else if(begun>=-EARLY||rest===undefined)rest=a.power*strength(l,Math.max(0,begun)+FRAME)
+   }
   }
   return out
  }
- const flash=(o,a,t)=>o.mul(a.power,o.exp(o.mul(-6,o.part(o.mul(a.rate,t)))))
+ // It falls from its beginning.
+ const fall=(o,a,t)=>o.exp(o.mul(-6,beat(o,a.rate,t)))
  // How far red goes to the right and blue to the left, as a part of the width.
  function apart(a,t){
   if(a.type==='rgb')return .014*a.power
   if(a.type==='vhs')return .006*a.power
-  const beat=numbers.part(a.rate*t)
-  return a.type==='glitch'?.03*a.power*(slots.find(q=>beat>=q[0]&&beat<q[1])?.[2]||0):0
+  const now=beat(numbers,a.rate,t)
+  return a.type==='glitch'?.03*a.power*(slots.find(q=>now>=q[0]&&now<q[1])?.[2]||0):0
  }
  const grain=a=>a.type==='grain'?Math.round(8+52*a.power):a.type==='vhs'?Math.round(4+22*a.power):0
  const lines=(a,h)=>a.type==='vhs'?{pitch:Math.max(2,2*Math.round(h/360)),dark:+(.1+.3*a.power).toFixed(3)}:null
@@ -148,27 +174,28 @@
   const a=clean(l),out=[]
   if(!a)return out
   const shift=(part,when)=>{const n=Math.round(part*w);if(n)out.push('rgbashift=rh='+n+':bh='+-n+":edge=smear:enable='"+during+when+"'")}
-  if(a.type==='glitch')for(const [from,to,side] of slots)shift(.03*a.power*side,'*'+words.within(words.part(words.mul(a.rate,'(t-'+at+'+'+s(a.from)+')')),from,to))
+  if(a.type==='glitch')for(const [from,to,side] of slots)shift(.03*a.power*side,'*'+words.within(beat(words,a.rate,'(t-'+at+'+'+s(a.from)+')'),from,to))
   else shift(apart(a,0),'')
   const g=grain(a),q=lines(a,h)
   if(g)out.push("format=yuv420p,noise=c0s="+g+":c0f=t:enable='"+during+"'")
   if(q)out.push('format=yuv444p,drawgrid=w='+2*w+':h='+q.pitch+':x=-1:t='+q.pitch/2+':c=black@'+q.dark+":enable='"+during+"',format=yuv420p")
   return out
  }
- // The longest frame of an export.
- const FRAME=1/24
  // A flash keeps the strength that the layer has a frame after it began, because keys in between would make flashes of
- // their own. since comes from lights().
- function flashAt(l,t,since=0){
+ // their own. since and rest come from lights().
+ function flashAt(l,t,{since=0,rest}={}){
   const a=clean(l)
-  if(a?.type!=='flash'||!(t>=since-1e-4))return 0
-  return flash(numbers,a,a.from+t)*strength(l,Math.max(0,Math.floor(a.rate*(a.from+t))/a.rate-a.from)+FRAME)
+  if(a?.type!=='flash'||!(t>=since-EARLY))return 0
+  const begun=Math.floor(a.rate*(a.from+t+EARLY))/a.rate-a.from
+  return (rest!==undefined&&t<first(a)-EARLY?rest:a.power*strength(l,Math.max(0,begun)+FRAME))*fall(numbers,a,a.from+t)
  }
- function flashExpr(l,clock,since=0){
+ function flashExpr(l,clock,{since=0,rest}={}){
   const a=clean(l)
   if(a?.type!=='flash'||since>=l.duration)return ''
-  const t='('+clock+'+'+s(a.from)+')',begun='(max(0,'+words.add('floor('+words.mul(a.rate,t)+')/'+s(a.rate),-a.from)+')+'+s(FRAME)+')'
-  return flash(words,a,t)+(since>0?'*gte('+clock+','+s(since-1e-4)+')':'')+'*'+level(l,begun)
+  const t='('+clock+'+'+s(a.from)+')',begun='(max(0,'+words.add('floor('+words.mul(a.rate,words.add(t,EARLY))+')/'+s(a.rate),-a.from)+')+'+s(FRAME)+')'
+  let strong=words.mul(a.power,level(l,begun))
+  if(rest!==undefined&&first(a)>EARLY)strong='if(lt('+clock+','+s(first(a)-EARLY)+'),'+s(rest)+','+strong+')'
+  return strong+'*'+fall(words,a,t)+(since>0?'*gte('+clock+','+s(since-EARLY)+')':'')
  }
  // The cameras of all layers above number `index` at a time of the timeline, in the order they are drawn.
  function cameras(layers,index,time,aspect){
@@ -203,32 +230,30 @@
  const steers=l=>!l.hidden&&!!cameraAt(l,0,1)
  // An area that hides something and a layer that follows an object belong to the picture, so they lie below the
  // effects that move it. Above, the picture would move away under them. Gives that place, or -1 when all is well.
- const under=(layers,i,l=layers[i])=>l.kind!=='audio'&&!l.hidden&&(l.area||l.follow)?layers.findIndex((x,n)=>n<i&&steers(x)&&meet(x,l)):-1
+ const tied=l=>l.kind==='adjust'?!!l.area:l.kind!=='audio'&&!!l.follow
+ const under=(layers,i,l=layers[i])=>tied(l)&&!l.hidden?layers.findIndex((x,n)=>n<i&&steers(x)&&meet(x,l)):-1
  const picture=x=>(x.kind==='video'||x.kind==='image')&&!x.sticker
- const covered=l=>Array.isArray(l.over)?l.over:[]
- // Such a layer keeps the uids of the photos and videos that it has lain on, also when they are hidden or moved to
- // another time later. It may cover them, so it never goes below them by itself. Writes into the layers.
+ // Such a layer may cover a photo or a video that lies above an effect. It gets the mark `over` once it has lain on one,
+ // and keeps it through every cut and copy, also when the other one is hidden, cut or somewhere else by then. So does
+ // one that is above an effect already. Writes into the layers; called before and after every edit.
  function mark(layers){
-  layers.forEach((l,i)=>{
-   const on=l.kind!=='audio'&&(l.area||l.follow)?layers.filter((x,n)=>picture(x)&&(covered(l).includes(x.uid)||n<i&&meet(x,l))):[]
-   if(on.length)l.over=on.map(x=>x.uid)
-   else delete l.over
-  })
+  layers.forEach((l,i)=>{if(tied(l)&&!l.over&&(under(layers,i)>=0||layers.some((x,n)=>n<i&&picture(x)&&meet(x,l))))l.over=true})
   return layers
  }
- // The place below the effects to which it can go without uncovering anything, or -1.
- function free(layers,i,l=layers[i]){
-  const to=under(layers,i,l)
-  return to<0||layers.some((x,n)=>n>=to&&picture(x)&&(covered(l).includes(x.uid)||n<i&&meet(x,l)))?-1:to
- }
+ // The lowest place to which it can go by itself, below as many of the effects as possible, or -1. With the mark it does
+ // not go below any photo or video. Without it only those are in the way that it would be put below at this time.
+ const free=(layers,i,l=layers[i])=>tied(l)&&!l.hidden?layers.findIndex((x,n)=>n<i&&steers(x)&&meet(x,l)&&!layers.some((y,k)=>k>n&&picture(y)&&(l.over||k<i&&meet(y,l)))):-1
  const put=(layers,i,to,l)=>{const out=[...layers];out.splice(i,1);out.splice(to,0,l);return out}
  // Those that stay above an effect. The panel says what that means and offers lower().
  const strays=layers=>layers.filter((l,i)=>under(layers,i)>=0)
- // Puts the others there after an edit, see mark().
+ // Puts the others there after an edit.
  function settle(layers){
   for(let i=0;i<layers.length;i++){
-   const to=free(layers,i)
-   if(to>=0)layers=put(layers,i,to,layers[i])
+   const l=layers[i],to=free(layers,i)
+   if(to<0)continue
+   layers=put(layers,i,to,l)
+   // A photo that follows something was in the way of others until now.
+   if(picture(l))i=-1
   }
   return layers
  }
@@ -246,12 +271,25 @@
   const {over,...l}=sunk(layers,i,to,time,aspect)
   return put(layers,i,to,l)
  }
+ // The point nearest to [x,y] that lies behind none of the walls. Each wall [p,q,room] allows p*x+q*y<=room, with p and q
+ // as a direction of length one, and [0,0] is always allowed. That point is the one asked for, or on a wall, or in the
+ // corner of two.
+ function nearest(walls,[x,y]){
+  const spots=[[x,y]]
+  walls.forEach(([p,q,room],i)=>{
+   const far=p*x+q*y-room
+   spots.push([x-far*p,y-far*q])
+   for(const [u,v,other] of walls.slice(i+1)){const d=p*v-q*u;if(Math.abs(d)>1e-9)spots.push([(room*v-q*other)/d,(p*other-room*u)/d])}
+  })
+  const far=([a,b])=>Math.hypot(a-x,b-y)
+  return spots.filter(([a,b])=>walls.every(([p,q,room])=>p*a+q*b<room+1e-7)).reduce((a,b)=>far(b)<far(a)?b:a,[0,0])
+ }
  // Layer i as it is when it follows an object from now on. settle() may put it lower, where it keeps its place.
  function joining(layers,i,time,aspect){
   const to=under(layers,i)<0?free(layers,i,{...layers[i],follow:true}):-1
   return to<0?layers[i]:sunk(layers,i,to,time,aspect)
  }
- const api={types,clean,cut,stretch,lights,unseen,zoom,under,mark,strays,settle,lower,joining,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
+ const api={EARLY,types,clean,cut,stretch,lights,unseen,zoom,under,tied,mark,strays,settle,lower,joining,nearest,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
  if(typeof module!=='undefined'){module.exports=api;return}
  // The movement as CSS, with the middle of the frame as the fixed point.
  api.css=(list,w,h)=>{

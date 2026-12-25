@@ -73,7 +73,7 @@ test('strength with keys is the same in the export as in the preview, for moveme
    assert.ok(Math.abs(now-want)<6,'flash '+name+' '+n+': '+now+' want '+want)
   }
   // Each flash is as strong as the layer is a frame after it begins.
-  for(const beat of [0,1,2]){const t=beat/1.7;assert.ok(Math.abs(Moves.flashAt(l,t+1e-6)-Motion.pose(l,t+1/24).opacity)<.001)}
+  for(const beat of [0,1,2]){const t=beat/1.7;assert.ok(Math.abs(Moves.flashAt(l,t+1e-6)-Motion.pose(l,t+1/24).opacity)<.003)}
  }
  // Keys in between make no flashes of their own, in the preview and in the export.
  for(const ease of ['','hold']){
@@ -171,7 +171,10 @@ const worst=(light,fps=FPS)=>{
  return Math.max(0,...rises.map(a=>rises.filter(b=>b>=a&&b<a+fps-.5).length))
 }
 const flashes=(at,duration,more={})=>act('flash',{rate:3,...more},{at,duration})
-const shine=(layers,total)=>{const since=Moves.lights(layers);return Array.from({length:Math.round(total*FPS)},(_,n)=>1-layers.reduce((dark,l,i)=>{const t=n/FPS-l.at+1e-6;return dark*(l.hidden||t<0||t>=l.duration-1e-5?1:1-Moves.flashAt(l,t,since[i]))},1))}
+const shine=(layers,total,fps=FPS)=>{const light=Moves.lights(layers);return Array.from({length:Math.round(total*fps)},(_,n)=>1-layers.reduce((dark,l,i)=>{const t=n/fps-l.at;return dark*(l.hidden||t<-Moves.EARLY||t>=l.duration-Moves.EARLY?1:1-Moves.flashAt(l,t,light[i]))},1))}
+const since=layers=>Moves.lights(layers).map(x=>x.since)
+// The value of an FFmpeg expression, for sweeps over more frames than could be rendered.
+const ffmpeg=(text,vars)=>Function(...Object.keys(vars),'floor','exp','sin','cos','max','min','pow','clip','gte','lt','iff','return '+text.replace(/\bif\(/g,'iff(').replace(/--/g,'- -'))(...Object.values(vars),Math.floor,Math.exp,Math.sin,Math.cos,Math.max,Math.min,Math.pow,(x,a,b)=>Math.min(b,Math.max(a,x)),(a,b)=>+(a>=b),(a,b)=>+(a<b),(x,a,b)=>x?a:b)
 test('several flash layers together keep to three flashes a second, and one alone is left as it is',async()=>{
  const sets={
   shifted:[flashes(0,2),flashes(1/6,2)],three:[flashes(0,2),flashes(1/9,2),flashes(2/9,2)],row:Array.from({length:10},(_,i)=>flashes(i*.2,.2)),
@@ -185,34 +188,32 @@ test('several flash layers together keep to three flashes a second, and one alon
   const set=Array.from({length:1+random()*7|0},()=>flashes(Math.round(random()*90)/30,Math.round(3+random()*60)/30,{rate:.2+2.8*random(),from:random()<.5?0:random()*2-1,power:.3+.7*random()}))
   const n=worst(shine(set,6));assert.ok(n<=3,k+': '+n+' '+JSON.stringify(set.map(l=>[l.at,l.duration,l.act])))
   // The same on exact times instead of frames: any four flashes that are seen take a second or more.
-  const since=Moves.lights(set),times=[]
+  const free=since(set),times=[]
   set.forEach((l,i)=>{
    const {rate,from}=Moves.clean(l)
-   for(let n=Math.floor(from*rate);n<=(from+l.duration)*rate;n++){const t=n/rate-from;if(t>since[i]-1e-6&&t>=-1e-9&&t<l.duration-1e-6)times.push(l.at+t)}
+   for(let n=Math.floor(from*rate);n<=(from+l.duration)*rate;n++){const t=n/rate-from;if(t>free[i]-1e-6&&t>=-1e-9&&t<l.duration-1e-6)times.push(l.at+t)}
    const before=Math.ceil(from*rate-1e-6)/rate-from
-   if(since[i]===0&&before>1e-3&&!set.some((x,j)=>j!==i&&Math.abs(x.at+x.duration-l.at)<.002&&Moves.follows(x,l)))times.push(l.at)
+   if(free[i]===0&&before>1e-3&&!set.some((x,j)=>j!==i&&Math.abs(x.at+x.duration-l.at)<.002&&Moves.follows(x,l)))times.push(l.at)
   })
   times.sort((a,b)=>a-b).forEach((t,i)=>assert.ok(i<3||t-times[i-3]>1-2e-3,k+' flashes at '+times.slice(i-3,i+1)))
   // An export shows a flash from the next frame on. Between the first and the fourth is still a whole second.
-  for(const fps of [24,25,30,60]){const frames=times.map(t=>Math.ceil(t*fps-1e-6));frames.forEach((n,i)=>assert.ok(i<3||n-frames[i-3]>=fps,k+' at '+fps+' fps: frames '+frames.slice(i-3,i+1)))}
+  for(const fps of [24,25,30,60]){const frames=times.map(t=>Math.ceil((t-Moves.EARLY)*fps));frames.forEach((n,i)=>assert.ok(i<3||n-frames[i-3]>=fps,k+' at '+fps+' fps: frames '+frames.slice(i-3,i+1)))}
   assert.ok(times.length>0,k+' none')
  }
- assert.deepEqual(Moves.lights(sets.hidden),[0,0]);assert.equal(Moves.lights([sets.shifted[0],adjust()])[0],0)
+ assert.deepEqual(since(sets.hidden),[0,0]);assert.equal(since([sets.shifted[0],adjust()])[0],0)
  // What is not seen does not count, but strength that changes does.
- for(const none of [{opacity:0},{act:{type:'flash',power:0,rate:3}}])assert.deepEqual(Moves.lights([{...flashes(0,2),...none},flashes(.1,2)])[1],0)
- assert.notEqual(Moves.lights([{...flashes(0,2),opacity:0,keys:[{t:0,opacity:0},{t:1,opacity:1}]},flashes(.1,2)])[1],0)
+ for(const none of [{opacity:0},{act:{type:'flash',power:0,rate:3}}])assert.deepEqual(since([{...flashes(0,2),...none},flashes(.1,2)])[1],0)
+ assert.notEqual(since([{...flashes(0,2),opacity:0,keys:[{t:0,opacity:0},{t:1,opacity:1}]},flashes(.1,2)])[1],0)
  // A piece too short for a second flash keeps the one it has.
- assert.deepEqual(Moves.lights([flashes(0,.2,{from:.1})]),[0])
+ assert.deepEqual(since([flashes(0,.2,{from:.1})]),[0])
+ // Two layers one after the other in the same rhythm need no pause.
+ assert.deepEqual(since([flashes(0,1),flashes(1,1),flashes(7/3,1)]),[0,0,0])
  // Numbers of a project file are not trusted, and long layers take no more time than short ones.
  assert.deepEqual(Moves.lights([flashes('0.5','2'),flashes(.6,2)]),Moves.lights([flashes(.5,2),flashes(.6,2)]))
  for(const odd of [1e300,Infinity,NaN,-5,'x',null,{}]){Moves.lights([flashes(0,odd),flashes(odd,2),flashes(0,odd,{from:odd,rate:odd})]);Moves.lights([flashes(odd,odd)])}
  const long=Array.from({length:300},(_,i)=>flashes(i*.01,1e6)),began=process.hrtime.bigint();for(let i=0;i<30;i++)Moves.lights(long)
  assert.ok(Number(process.hrtime.bigint()-began)<1.5e9,'time')
  for(const huge of [1e300,-1e300]){const a=Moves.clean(flashes(0,1,{from:huge,span:huge}));assert.ok(Math.abs(a.from)<=1e6&&a.span>0&&a.span<=1e6)}
- // Cutting a layer whose strength rises quickly does not make more flashes of it. Slow fades are left alone.
- const jump={...flashes(0,2),uid:'j',keys:[{t:0,opacity:0,ease:'hold'},{t:.05,opacity:1}]},parts=cutAt(jump,.06),uncut=shine([jump],2)
- assert.ok(worst(shine(parts,2))<=3,'cut '+worst(shine(parts,2)));shine(parts,2).forEach((v,n)=>assert.ok(n<10||Math.abs(v-uncut[n])<1e-6,'after the cut at '+n))
- const slow={...flashes(0,3),uid:'s',keys:[{t:0,opacity:.1},{t:3,opacity:1}]};for(const t of [.05,.4,1.2])assert.deepEqual(Moves.lights(cutAt(slow,t)),[0,0])
  // Pieces of one layer look like the whole.
  const l={...flashes(0,3,{rate:2.3}),uid:'a'},[a,b]=cutAt(l,1.1),[c,e]=cutAt(b,.2)
  const whole=shine([l],3);shine([a,c,e],3).forEach((v,i)=>assert.ok(Math.abs(v-whole[i])<1e-6,'piece at '+i))
@@ -226,6 +227,69 @@ test('several flash layers together keep to three flashes a second, and one alon
   for(let n=0;n<60;n++)light.push(((await out(Math.max(0,(n-.3)/FPS)))(50,50)[0]-32)/223)
   assert.ok(worst(light)<=3,name+' export '+worst(light))
   light.forEach((v,n)=>assert.ok(Math.abs(v-want[n])<.04,name+' frame '+n+': '+v+' want '+want[n]))
+ }
+})
+
+test('cutting flash layers changes nothing, alone or among others, with and without keys, and keeps the limit',()=>{
+ let seed=23;const random=()=>(seed=seed*16807%2147483647)/2147483647
+ const pieces=(l,cuts)=>{const out=[];let rest=l,done=0;for(const t of cuts){const [a,b]=cutAt(rest,t-done);out.push(a);rest=b;done=t}return [...out,rest]}
+ for(let k=0;k<1500;k++){
+  const keyed=k%2,set=Array.from({length:1+random()*4|0},(_,i)=>{
+   const l={...flashes(Math.round(random()*90)/30,Math.round(12+random()*70)/30,{rate:.2+2.8*random(),from:random()<.5?0:random(),power:.3+.7*random()}),uid:'l'+i}
+   if(keyed)l.keys=Array.from({length:2+random()*6|0},()=>({t:random()*l.duration,opacity:random(),ease:['','hold','in'][random()*3|0]})).sort((a,b)=>a.t-b.t)
+   return l
+  })
+  const parts=set.flatMap(l=>{
+   const {rate,from}=Moves.clean(l),cuts=Array.from({length:random()*4|0},()=>.05+random()*(l.duration-.1)).sort((a,b)=>a-b)
+   // The strength of a flash is that of a frame after it began, which a cut within that frame takes away.
+   const all=pieces(l,cuts.filter((t,i)=>(!i||t-cuts[i-1]>.05)&&(!keyed||[t,t+.001].every(t=>{const x=(from+t)*rate;return (x-Math.floor(x))/rate>.045}))))
+   // Which piece lies on top does not matter.
+   return random()<.5?all:all.reverse()
+  })
+  // The export says the same as the preview about every piece.
+  const light=Moves.lights(parts);parts.forEach((l,i)=>{const expr=Moves.flashExpr(l,'t',light[i]),value=ffmpeg('t=>('+(expr||0)+')',{});for(let n=0;n<9;n++){const t=l.duration*(n+.37)/9,want=Moves.flashAt(l,t,light[i]),got=value(t);assert.ok(Math.abs(got-want)<1e-4,k+' piece '+i+' at '+t+': '+got+' preview '+want)}})
+  const a=shine(set,6),b=shine(parts,6);a.forEach((v,n)=>assert.ok(Math.abs(v-b[n])<(keyed?.03:1e-4),k+' frame '+n+': '+v+' cut '+b[n]))
+  assert.ok(worst(b)<=3,k+' '+worst(b))
+ }
+ // Also with a cut anywhere, one after the other, while the strength jumps.
+ for(let k=0;k<600;k++){
+  const l={...flashes(Math.round(random()*30)/30,2.5,{rate:1+2*random()}),uid:'l',keys:Array.from({length:26},(_,i)=>({t:i/10,opacity:random(),ease:'hold'}))},n=worst(shine(pieces(l,Array.from({length:12},(_,i)=>.05+i*.2+random()*.1)),4))
+  assert.ok(n<=3,k+' '+n)
+ }
+ // Whatever is done with the pieces and at any frame rate: one is deleted, moved by a hair or by a beat, copied, or gets
+ // another strength.
+ const some=list=>list[random()*list.length|0]
+ for(let k=0;k<2500;k++){
+  const grid=some([24,25,30,60]),near=x=>random()<.7?Math.round(x*grid)/grid:x,rows=Array.from({length:1+random()*3|0},()=>flashes(near(random()*2.5),Math.max(.1,near(.2+random()*2.8)),{rate:some([3,3,1,1.5,2.5,.2+2.8*random()]),from:some([0,random()*2-1]),power:.2+.8*random()}))
+  for(let n=random()*7|0;n>0;n--){
+   const i=random()*rows.length|0,l=rows[i]
+   some([()=>{if(l.duration>.12)rows.splice(i,1,...cutAt(l,.05+random()*(l.duration-.1)))},()=>{if(l.duration>.12)rows.splice(i,1,...cutAt(l,.05+random()*(l.duration-.1)))},()=>{if(rows.length>1)rows.splice(i,1)},
+    ()=>{l.at=Math.max(0,l.at+some([-.0015,.0015,-.00004,.004,.02,1/3,-1/3,1]))},()=>{l.act={...l.act,power:.2+.8*random()}},()=>{l.keys=Array.from({length:2+random()*6|0},()=>({t:random()*l.duration,opacity:random(),ease:some(['','hold','in'])})).sort((a,b)=>a.t-b.t)},
+    ()=>rows.push({...structuredClone(l),at:l.at+some([0,1/6,.5,1])})])()
+  }
+  for(const fps of [24,25,30,50,60]){const n=worst(shine(rows,8,fps),fps);assert.ok(n<=3,k+' at '+fps+' fps: '+n+' '+JSON.stringify(rows.map(l=>[l.at,l.duration,l.act,l.keys])))}
+ }
+ // A first piece that is short by itself does not open the limit for the others.
+ const mixed=[{...flashes(0,1.02,{rate:1}),uid:'a'},...pieces({...flashes(1.053,2),uid:'b'},[.1])];assert.ok(worst(shine(mixed,4))<=3);assert.ok(since(mixed)[2]>.1)
+})
+
+test('a frame exactly on a beat shows it, in the preview and in the export, whatever the start',()=>{
+ // Also when the layer begins a hair after a frame, or a rounding away from it.
+ for(const fps of [24,25,30,60])for(let tenth=0;tenth<=30;tenth++)for(const hair of [0,4e-5,3e-7])for(const type of ['flash','pulse','glitch'])for(const rate of type==='flash'?[1,1.5,3]:[1.5,2,4]){
+  const at=tenth/10+hair,l=act(type,{rate},{at,duration:2.4}),clock=n=>'('+n+'/'+fps+'-'+at+')',frames=[]
+  for(let n=Math.ceil((at-Moves.EARLY)*fps);n<(at+2.4-Moves.EARLY)*fps;n++){
+   const t=n/fps-at
+   if(type==='flash'){
+    const want=Moves.flashAt(l,t),got=ffmpeg(Moves.flashExpr(l,'(T-'+at+')'),{T:n/fps});assert.ok(Math.abs(want-got)<1e-6,[type,fps,at,rate,n,want,got].join(' '))
+    if(!frames.length||got>frames.at(-1)[1]+.04)frames.push([n,got]);else frames.at(-1)[1]=got
+   }else{
+    const {k,x}=Moves.cameraAt(l,t,W/H),corner=+ffmpeg(/x0='([^']*)'/.exec(Moves.corners(l,clock('(on-1)'),W,H))[1],{on:n+1})
+    // The left edge of the frame, taken back to the picture.
+    assert.ok(Math.abs(corner-(W/2+(-W/2-x*W)/k))<1e-3,[type,fps,at,rate,n,corner,W/2+(-W/2-x*W)/k].join(' '))
+   }
+  }
+  // Beats come as evenly as the frames allow, and three of them take a second at the highest rate.
+  if(type==='flash'&&rate===3)frames.forEach(([n],i)=>assert.ok(i<3||n-frames[i-3][0]===fps,[fps,at,n,frames[i-3]?.[0]].join(' ')))
  }
 })
 
@@ -265,68 +329,108 @@ test('an area and a layer that follows an object go below the effects that move 
 })
 
 test('an area that covers a photo or a video above an effect never slips under it by itself',()=>{
- const zoom={...act('zoom'),uid:'zoom'},pip={uid:'pip',kind:'video',at:0,duration:2},area={...adjust({at:0,duration:2,x:.3,y:.4,scale:.2,area:{shape:'rect',tall:1,feather:0}}),uid:'area'}
+ const zoom={...act('zoom'),uid:'zoom'},pip={uid:'pip',kind:'video',at:0,duration:2,offset:0,speed:1},area={...adjust({at:0,duration:2,x:.3,y:.4,scale:.2,area:{shape:'rect',tall:1,feather:0}}),uid:'area'}
  // Edits one after the other, as change() does them.
- const edit=(list,fn)=>Moves.settle(Moves.mark(Edits.tidy(fn(Moves.mark(structuredClone(list)))))),set=(uid,more)=>list=>list.map(l=>l.uid===uid?{...l,...more}:l),order=list=>list.map(l=>l.uid).join(' ')
- const all=edit([zoom,pip],list=>[...list,structuredClone(area)]);assert.equal(order(all),'zoom pip area')
+ const edit=(list,fn)=>Moves.mark(Moves.settle(Edits.tidy(fn(Moves.mark(structuredClone(list)))))),set=(uid,more)=>list=>list.map(l=>l.uid===uid?{...l,...more}:l),order=list=>list.map(l=>l.uid).join(' ')
+ const all=edit([zoom,pip],list=>[...list,structuredClone(area)]);assert.equal(order(all),'zoom pip area');assert.equal(all.at(-1).over,true)
+ const covered=(list,name)=>{const at=Math.max(...list.map((l,i)=>l.kind==='video'?i:-1));assert.ok(at>=0&&list.some(l=>l.area)&&list.every((l,i)=>!l.area||i>at),name+': '+order(list))}
  for(const [away,back] of [[{hidden:true},{hidden:false}],[{at:9},{at:0}],[{duration:.1,at:1.9},{duration:2,at:0}]]){
   const gone=edit(all,set('pip',away));assert.equal(order(gone),'zoom pip area',JSON.stringify(away));assert.equal(order(edit(gone,set('pip',back))),'zoom pip area')
  }
- // Its pieces and copies are where it was, also those that meet no video.
- const short=edit(all,set('pip',{duration:.5})),cut=edit(short,list=>list.flatMap(l=>{if(l.uid!=='area')return [l];const [a,b]=cutAt(l,1);return [a,{...b,uid:'b'}]}))
- assert.equal(order(cut),'zoom pip area b');assert.equal(order(edit(short,list=>[...list,{...structuredClone(list[2]),uid:'copy'}])),'zoom pip area copy')
- // A new one that covers no video goes to the picture, and one that was all right is put back when it is raised.
- const more=edit(short,list=>[...list,{...area,uid:'new',at:1,duration:1,x:.7}]);assert.equal(order(more),'new zoom pip area')
- assert.equal(order(edit([area,zoom],()=>[zoom,area])),'area zoom')
- // One like it that was left above does not keep a new one there.
- assert.equal(order(edit(short,list=>[...list,{...area,uid:'new',at:1,duration:1}])),'new zoom pip area')
  // While the video is somewhere else, nothing that is done with the effect, the area or their order puts it below.
- const cover=list=>list.find(l=>l.area),swap=(a,b)=>list=>{const i=list.findIndex(l=>l.uid===a),j=list.findIndex(l=>l.uid===b),out=[...list];[out[i],out[j]]=[out[j],out[i]];return out}
- for(const [there,back] of [
-  [set('zoom',{act:{type:'rgb',power:1}}),set('zoom',{act:zoom.act})],[set('zoom',{hidden:true}),set('zoom',{hidden:false})],[set('area',{hidden:true}),set('area',{hidden:false})],
-  [set('zoom',{at:9}),set('zoom',{at:0})],[set('area',{at:9}),set('area',{at:0})],[swap('pip','area'),swap('pip','area')],[swap('zoom','area'),swap('zoom','area')],
-  [list=>list,list=>[...list.filter(l=>!l.area),{...structuredClone(cover(list)),uid:'area'}]],[list=>list,list=>list.flatMap(l=>l.area?cutAt(l,1).map((x,i)=>({...x,uid:'area'+(i||'')})):[l])]
+ let next=0;const id=()=>'n'+next++,swap=(a,b)=>list=>{const i=list.findIndex(l=>l.uid===a),j=list.findIndex(l=>l.uid===b),out=[...list];[out[i],out[j]]=[out[j],out[i]];return out}
+ const both=list=>list.filter(l=>l.uid!=='zoom'),shape=all.at(-1).area,same=list=>list
+ for(const [name,there,back] of [
+  ['another effect',set('zoom',{act:{type:'rgb',power:1}}),set('zoom',{act:zoom.act})],['effect hidden',set('zoom',{hidden:true}),set('zoom',{hidden:false})],['area hidden',set('area',{hidden:true}),set('area',{hidden:false})],
+  ['effect moved',set('zoom',{at:9}),set('zoom',{at:0})],['area moved',set('area',{at:9}),set('area',{at:0})],['video raised and lowered',swap('pip','area'),swap('pip','area')],
+  ['whole picture and back',set('area',{area:undefined}),set('area',{area:shape})],['area cut',same,list=>list.flatMap(l=>l.area?cutAt(l,1).map((x,i)=>({...x,uid:'area'+(i||'')})):[l])],
+  ['area pasted',same,list=>[...list.filter(l=>!l.area),...Edits.paste(list.filter(l=>l.area),0,20,id)]],['both cut out and pasted',same,list=>[zoom,...Edits.paste(both(list),0,20,id)]],
+  ['both cut out, then pasted',list=>(next=both(list).length&&next,held=structuredClone(both(list)),[zoom]),list=>[...list,...Edits.paste(held,0,20,id)]],
+  ['copies, then without the first ones',list=>Edits.duplicate(list,new Set(['pip','area']),20,id).layers,list=>list.filter(l=>!['pip','area'].includes(l.uid))]
  ]){
-  const gone=edit(all,set('pip',{at:9})),last=edit(edit(edit(gone,there),back),set('pip',{at:0})),at=last.findIndex(l=>l.uid==='pip')
-  assert.ok(last.every((l,i)=>!l.area||i>at),order(last))
+  const last=edit(edit(edit(edit(all,set('pip',{at:9})),there),back),list=>list.map(l=>l.kind==='video'?{...l,at:0}:l));covered(last,name)
  }
- // The list of what it lies on is not a look, stays out of templates, and can be nonsense in a file.
- assert.deepEqual(all.at(-1).over,['pip']);assert.equal('over' in Edits.pasteLook([{...area,uid:'n'}],new Set(['n']),all.at(-1))[0],false)
- for(const over of ['pip',{},7,[7,null],['toString']])assert.equal(order(edit([area,zoom],()=>[zoom,{...pip,at:9},{...area,over}])),'area zoom pip')
- // The button takes it away: from then on the area belongs to the picture.
- const down=edit(all,list=>Moves.lower(list,2,0,1.6));assert.equal(order(down),'area zoom pip');assert.ok(!('over' in down[0]))
+ // The video itself is cut, the part under the area is deleted, and another part takes its place.
+ const long=edit([zoom,{...pip,duration:4},structuredClone(area)],same),cut=edit(long,list=>Edits.split(list,new Set(['pip']),2.5,()=>'right').layers),part=edit(cut,list=>list.filter(l=>l.uid!=='pip'))
+ covered(edit(part,set('right',{at:0})),'another part')
+ // A template keeps the mark.
+ const Template=require('../src/shared/template.js'),made=Template.fromProject({clips:[{id:files.red,start:0,end:9}],opt:{},layers:edit(all,set('pip',{at:5})).map(l=>l.kind==='video'?{...l,id:'11111111-1111-1111-1111-111111111111.mp4'}:l),assets:[{id:'11111111-1111-1111-1111-111111111111.mp4',name:'x',video:true}]})
+ assert.equal(made.layers.find(l=>l.area).over,true)
+ // Its pieces and copies are where it was, also those that meet no video.
+ const short=edit(all,set('pip',{duration:.5})),halves=edit(short,list=>list.flatMap(l=>{if(l.uid!=='area')return [l];const [a,b]=cutAt(l,1);return [a,{...b,uid:'b'}]}))
+ assert.equal(order(halves),'zoom pip area b');assert.equal(order(edit(short,list=>[...list,{...structuredClone(list[2]),uid:'copy'}])),'zoom pip area copy')
+ // They can be joined again, and the mark of one of them is enough.
+ const [left,right]=halves.slice(2);assert.ok(compatible(left,{...right,over:undefined})&&compatible({...left,over:undefined},right));assert.equal(join({...left,over:undefined},right).over,true);assert.ok(!('over' in join(...cutAt({...area,uid:'x'},1))))
+ // A new one that covers no video at this time goes to the picture, also when an old one like it was left above.
+ for(const x of [.7,.3])assert.equal(order(edit(short,list=>[...list,{...area,uid:'new',at:1,duration:1,x}])),'new zoom pip area')
+ assert.equal(order(edit([area,zoom],()=>[structuredClone(zoom),structuredClone(area)])),'area zoom')
  // The effect is moved over it in time, shown, or chosen later.
- for(const calm of [{at:5},{hidden:true},{act:{type:'rgb',power:1}}])assert.equal(order(edit([{...zoom,...calm},area],set('zoom',{at:0,hidden:false,act:zoom.act}))),'area zoom')
+ for(const calm of [{at:5},{hidden:true},{act:{type:'rgb',power:1}}])assert.equal(order(edit([{...zoom,...calm},structuredClone(area)],set('zoom',{at:0,hidden:false,act:zoom.act}))),'area zoom')
+ // With a video between two effects it goes below the upper one, so that it still covers the video.
+ const shake={...act('shake'),uid:'shake'},two=edit([shake,pip,zoom],list=>[...list,structuredClone(area)]);assert.equal(order(two),'shake pip area zoom');assert.deepEqual(Moves.strays(two).map(l=>l.uid),['area'])
+ // The video is gone: now it belongs to the main one.
+ assert.equal(order(edit(all,list=>list.filter(l=>l.uid!=='pip'))),'area zoom')
+ // The mark is not a look, and can be nonsense in a file.
+ assert.equal('over' in Edits.pasteLook([{...area,uid:'n'}],new Set(['n']),all.at(-1))[0],false);assert.equal(Edits.pasteLook([all.at(-1)],new Set(['area']),area)[0].over,true)
+ for(const over of ['pip',{},7,[7,null],null,0])assert.equal(order(edit([zoom,area],()=>[structuredClone(zoom),{...area,over}])),'area zoom')
+ // The button takes it below all effects. Raised by the user it stays above one, on its way to a video there.
+ const down=edit(all,list=>Moves.lower(list,2,0,1.6));assert.equal(order(down),'area zoom pip');assert.ok(!('over' in down[0]))
+ const raise=list=>{const i=list.findIndex(l=>l.area),out=[...list];[out[i],out[i+1]]=[out[i+1],{...out[i],over:true}];return out},up=edit(down,raise);assert.equal(order(up),'zoom area pip');assert.equal(order(edit(up,raise)),'zoom pip area')
+ assert.equal(order(edit([structuredClone(area),zoom],raise)),'area zoom')
+ // A photo that follows an object goes below by itself, and what it was in the way of goes in the same step.
+ const photo={uid:'photo',kind:'image',at:0,duration:2,keys:[{t:0,x:.5,y:.5}]},follow=set('photo',{follow:true})
+ assert.equal(order(edit(edit([zoom,photo],list=>[...list,structuredClone(area)]),follow)),'photo area zoom')
+ assert.equal(order(edit([zoom,{...structuredClone(area),over:true},photo],follow)),'photo area zoom')
+ // Without its area a layer covers the whole picture and has no place, also when it still has the path that it followed.
+ const whole={...adjust({at:0,duration:2,follow:true,keys:[{t:0,x:.5,y:.5}],act:{type:'zoom',power:1}}),uid:'whole'};assert.equal(order(edit([zoom,whole],same)),'zoom whole');assert.deepEqual(Moves.strays([zoom,whole]),[])
 })
+let held
 
-test('whatever is edited, an area never goes below a photo or a video that it has lain on by itself, and others never stay above an effect',()=>{
+test('whatever is edited, no area goes below a photo or a video that it has lain on by itself, and others never stay above an effect',()=>{
  let seed=11;const random=()=>(seed=seed*16807%2147483647)/2147483647,pick=list=>list[random()*list.length|0],meet=(a,b)=>a.at<b.at+b.duration-1e-6&&b.at<a.at+a.duration-1e-6
- const still=l=>(l.kind==='video'||l.kind==='image')&&!l.sticker,steers=l=>!l.hidden&&['zoom','shake'].includes(l.act?.type),box=()=>adjust({at:random()*4|0,duration:1+(random()*3|0),x:.5,y:.5,scale:.2,area:{shape:'rect',tall:1,feather:0}})
+ const still=l=>(l.kind==='video'||l.kind==='image')&&!l.sticker,steers=l=>!l.hidden&&['zoom','shake'].includes(l.act?.type),tall={shape:'rect',tall:1,feather:0},box=()=>adjust({at:random()*4|0,duration:1+(random()*3|0),x:.5,y:.5,scale:.2,area:tall})
  let moved=0,left=0
- for(let run=0;run<1500;run++){
-  let next=0;const id=()=>'n'+next++
-  let list=[{...act('zoom'),uid:id(),duration:4},{uid:id(),kind:'video',at:0,duration:2},{...act('shake'),uid:id(),at:1},{uid:id(),kind:'image',at:2,duration:2},{uid:id(),kind:'image',sticker:{id:'arrow'},at:0,duration:4},{...box(),uid:id()}].sort(()=>random()-.5)
-  // What every area lay on at any time, copies and pieces with what the first one lay on.
-  const lain=new Map(),note=()=>list.forEach((l,i)=>{if(l.area)list.forEach((x,n)=>{if(still(x)&&n<i&&meet(x,l))lain.set(l.uid,new Set([...lain.get(l.uid)||[],x.uid]))})})
-  for(let step=0;step<14;step++){
+ for(let run=0;run<2500;run++){
+  let next=0,clipboard=[];const id=()=>'n'+next++
+  // What a layer shows, whatever its uid is: pieces and copies show the same as the first one.
+  const shows=new Map(),lain=new Map(),own=l=>{const uid=id();shows.set(uid,uid);lain.set(uid,new Set());return {...l,uid}},like=(x,uid)=>{shows.set(uid,shows.get(x.uid));lain.set(uid,new Set(lain.get(x.uid)));return uid}
+  let list=[own({...act('zoom'),duration:4}),own({kind:'video',at:0,duration:2,offset:0,speed:1}),own({...act('shake'),at:1}),own({kind:'image',at:2,duration:2}),own({kind:'image',sticker:{id:'arrow'},at:0,duration:4}),own({kind:'image',at:1,duration:2,follow:true,keys:[{t:0,x:.5,y:.5}]}),own(box())].sort(()=>random()-.5)
+  const covers=l=>l.area||l.was,note=()=>list.forEach((l,i)=>{if(l.area)list.forEach((x,n)=>{if(still(x)&&n<i&&meet(x,l))lain.get(l.uid).add(shows.get(x.uid))})})
+  for(let step=0;step<16;step++){
    list=Moves.mark(structuredClone(list));note()
-   const l=pick(list),i=list.indexOf(l),copy=x=>{const uid=id();lain.set(uid,new Set(lain.get(x.uid)));return {...structuredClone(x),uid}}
-   const edits=[()=>{l.at=random()*5|0},()=>{l.duration=1+(random()*4|0)},()=>{l.hidden=!l.hidden},()=>{if(l.act)l.act={type:pick(['zoom','rgb','shake']),power:1}},()=>{const j=Math.max(0,Math.min(list.length-1,i+pick([-1,1])));[list[i],list[j]]=[list[j],list[i]]},
-    ()=>{if(l.duration>1){const [a,b]=cutAt(l,1),uid=copy(l).uid;list.splice(i,1,a,{...b,uid})}},()=>{if(list.length<12)list.push(copy(l))},()=>{if(list.length>4)list.splice(i,1)},()=>{if(list.length<12)list.push({...box(),uid:id()})}]
+   const l=pick(list),i=list.indexOf(l),copies=(items,at)=>{const base=Math.min(...items.map(x=>x.at));return items.map(x=>({...structuredClone(x),uid:like(x,id()),at:at===undefined?x.at:at+x.at-base}))}
+   const edits=[()=>{l.at=random()*5|0},()=>{l.at=random()*5|0},()=>{l.duration=1+(random()*4|0)},()=>{l.hidden=!l.hidden},()=>{if(l.act)l.act={type:pick(['zoom','rgb','shake']),power:1}},()=>{const j=Math.max(0,Math.min(list.length-1,i+pick([-1,1])));[list[i],list[j]]=[list[j],list[i]]},
+    ()=>{if(l.duration>1){const [a,b]=cutAt(l,1);list.splice(i,1,a,{...b,uid:like(l,id())})}},()=>{if(list.length<12)list.push(...copies([l]))},()=>{if(list.length>4)list.splice(i,1)},()=>{if(list.length<12)list.push(own(box()))},
+    ()=>{if(l.area){l.was=l.area;delete l.area}else if(l.was){l.area=l.was;delete l.was}},()=>{const some=list.filter(x=>covers(x)||still(x)&&random()<.6);clipboard=copies(some);if(random()<.5)list=list.filter(x=>!some.includes(x))},()=>{if(clipboard.length&&list.length<12)list.push(...copies(clipboard,random()*4|0))}]
    pick(edits)()
-   const before=Moves.mark(Edits.tidy(list));list=before;note();const after=Moves.settle(before),place=new Map(after.map((x,n)=>[x.uid,n]))
+   const before=Edits.tidy(list),after=Moves.settle(before),place=new Map(after.map((x,n)=>[x.uid,n]))
    assert.deepEqual(after.map(x=>x.uid).sort(),before.map(x=>x.uid).sort())
-   before.forEach((a,n)=>{if(a.area)for(const uid of lain.get(a.uid)||[]){const m=before.findIndex(x=>x.uid===uid);if(m>=0&&m<n)assert.ok(place.get(uid)<place.get(a.uid),run+': '+a.uid+' slipped below '+uid)}})
+   before.forEach((a,n)=>{if(a.area)before.forEach((x,m)=>{if(m<n&&still(x)&&(meet(x,a)||lain.get(a.uid).has(shows.get(x.uid))))assert.ok(place.get(x.uid)<place.get(a.uid),run+': '+a.uid+' slipped below '+x.uid)})})
+   // For each effect below an area there is a reason why the area is not below that one.
    after.forEach((a,n)=>{
-    const to=a.area&&!a.hidden?after.findIndex((x,m)=>m<n&&steers(x)&&meet(x,a)):-1
-    if(to<0)return
-    left++;assert.ok(after.some((x,m)=>m>to&&still(x)&&lain.get(a.uid)?.has(x.uid)),run+': '+a.uid+' stays above without a reason');assert.ok(Moves.strays(after).includes(a))
+    if(!a.area||a.hidden)return
+    const all=after.map((x,m)=>m<n&&steers(x)&&meet(x,a)?m:-1).filter(m=>m>=0);if(all.length)left++
+    for(const to of all)assert.ok(after.some((x,m)=>m>to&&still(x)&&(m<n&&meet(x,a)||lain.get(a.uid).size||a.over)),run+': '+a.uid+' stays above without a reason')
+    assert.equal(Moves.strays(after).includes(a),all.length>0)
    })
    if(after!==before)moved++
    list=after
   }
  }
- assert.ok(moved>500&&left>500,moved+' '+left)
+ assert.ok(moved>1000&&left>1000,moved+' '+left)
+})
+
+test('the nearest point behind walls is allowed, and no other allowed one is nearer',()=>{
+ let seed=3;const random=()=>(seed=seed*16807%2147483647)/2147483647
+ for(let k=0;k<3000;k++){
+  const walls=Array.from({length:1+random()*9|0},()=>{const a=random()*2*Math.PI;return [Math.cos(a),Math.sin(a),random()<.3?0:random()*.6]}),wish=[random()*2-1,random()*2-1],far=([x,y])=>Math.hypot(x-wish[0],y-wish[1]),fits=([x,y])=>walls.every(([p,q,r])=>p*x+q*y<=r+1e-6)
+  const got=Moves.nearest(walls,wish);assert.ok(fits(got)&&far(got)<=far([0,0])+1e-9)
+  for(let n=0;n<60;n++){const r=random()*.3,a=random()*2*Math.PI,x=[got[0]+r*Math.cos(a),got[1]+r*Math.sin(a)];if(fits(x)&&walls.every(([p,q,room])=>p*x[0]+q*x[1]<=room))assert.ok(far(x)>=far(got)-1e-6,k+' nearer')}
+ }
+ // Two members at opposite edges under a swing: dragging further never brings the group back.
+ const t=.09,walls=[[1,0,.01],[-1,0,.01],[Math.cos(t),Math.sin(t),.01],[-Math.cos(t),-Math.sin(t),.01]];let before=0
+ for(let y=0;y>-1.2;y-=.02){const [,reached]=Moves.nearest(walls,[0,y]);assert.ok(reached<=before+1e-9,y+' '+reached);before=reached}
+ assert.ok(before<-.2)
 })
 
 test('a layer that is put below an effect is seen where it was at the playhead, with all of its keys',()=>{

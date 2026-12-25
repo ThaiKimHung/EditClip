@@ -23,17 +23,17 @@
   return {...m,name:f.name,enabled:false}
  }
  function change(fn,tag){
-  // Before the edit too: a project of an older version does not know yet what its covers lie on.
+  // Before the edit too: a project of an older version has no marks yet.
   Moves.mark(d.layers||[])
   // An imported LUT and its first use are one step, see importLut.
   const pushed=!joined&&remember(tag)
   joined=false
   const strays=Moves.strays(d.layers??=[]).length,add=s=>note+=(note?' ':'')+s
   fn(d.layers)
-  const tidy=Moves.mark(Edits.tidy(d.layers)),settled=Moves.settle(tidy)
-  if(settled!==tidy)add('Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.')
+  const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy)
   if(Moves.strays(settled).length>strays)add('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động. Hãy chọn lớp đó để xem cách xử lý.')
-  put(d.layers,settled)
+  else if(settled!==tidy)add('Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.')
+  put(d.layers,Moves.mark(settled))
   const told=note,saved=told||'Đã lưu'
   note=''
   if(pushed&&!historyStack.settle(d,idx)){if(told)message(told);return redraw()}
@@ -692,7 +692,9 @@
   tool('?','Danh sách phím tắt (?)',showHelp)
  }
  for(const [id,n] of [['mlRaise',1],['mlLower',-1]])on(id,()=>change(rows=>{
-  const i=rows.indexOf(active());rows.splice(i+n,0,rows.splice(i,1)[0])
+  const l=active(),i=rows.indexOf(l);rows.splice(i+n,0,rows.splice(i,1)[0])
+  // Raised above an effect on its way to a photo or a video, it is not put back, see Moves.mark().
+  if(n>0&&Moves.tied(l))l.over=true
  }))
  function lockLayer(value,cancel=false){
   busy=value

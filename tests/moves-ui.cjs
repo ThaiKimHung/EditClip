@@ -177,8 +177,27 @@ async function test(){
   assert.ok(await later('pip',-4)<.2);assert.equal(await order(),'zoom pip cover');await pickRow('cover');assert.match(await panel.textContent(),/giữ nguyên, vì đưa xuống sẽ làm lộ/)
   // An area that lies on nothing but the main video still goes to it, although a photo or a video is there at another time.
   assert.ok(await later('pip',4.5)>3.99);await seek(0);await click('#mlHide');assert.equal((await order()).split(' ').slice(1).join(' '),'zoom pip cover');assert.match(await page.textContent('#mlStatus'),/Đã đặt lớp dưới/)
-  // What it lies on is saved with the edit that puts it there, so a copy made right after that knows it too.
-  await seek(4.5);await click('#mlHide');assert.deepEqual((await rows()).at(-1).over,['pip'])
+  // The mark is saved with the edit that puts it on the video, so a copy made right after that has it too.
+  await seek(4.5);await click('#mlHide');assert.equal((await rows()).at(-1).over,true)
+
+  // The video is cut, the part under the area is deleted, and another part takes its place.
+  const modifier=process.platform==='darwin'?'Meta':'Control',names=async()=>{const all=await rows(),n=k=>all.map((l,i)=>k(l)?i:-1).filter(i=>i>=0);return {area:n(l=>l.area),video:n(l=>l.kind==='video'),zoom:n(l=>l.act)}}
+  await given([zoom,{...pip,duration:4},{...cover,duration:2}],'pip',2.5)
+  await page.locator('#mlView').focus();await page.keyboard.press(modifier+'+b');await ready();const halves=(await rows()).filter(l=>l.kind==='video');assert.equal(halves.length,2)
+  await pickRow(halves.find(l=>l.at<1).uid);await page.keyboard.press('Delete');await ready();assert.equal((await rows()).length,3)
+  const rest=halves.find(l=>l.at>1).uid;assert.ok(await later(rest,-3)<.1);let now3=await names();assert.ok(now3.area[0]>now3.video[0]&&now3.video[0]>now3.zoom[0],'after the cut '+JSON.stringify(now3))
+  // Both are cut out and pasted while the video is somewhere else.
+  await given([zoom,{...pip,duration:2},{...cover,duration:2}],'pip',1);await later('pip',3.5)
+  await pickRow('pip');await page.locator('.lt-row[data-uid="cover"] .lt-kind').click({modifiers:['Shift']});await page.locator('#mlView').focus();await seek(0);await page.keyboard.press(modifier+'+x');await ready();assert.equal(await order(),'zoom')
+  await page.keyboard.press(modifier+'+v');await ready();const copy=(await rows()).find(l=>l.kind==='video');assert.ok(copy.at>2);await pickRow(copy.uid);assert.ok(await later(copy.uid,-4)<.1);now3=await names();assert.ok(now3.area[0]>now3.video[0]&&now3.video[0]>now3.zoom[0],'after pasting '+JSON.stringify(now3))
+
+  // An area below the effect can be raised to a video above it, step by step.
+  await given([cover,zoom,{...pip,at:0}],'cover',3);await click('#mlRaise');await ready();assert.equal(await order(),'zoom cover pip');await click('#mlRaise');await ready();assert.equal(await order(),'zoom pip cover')
+  // Without one it belongs to the main video.
+  await given([cover,zoom],'cover',3);await click('#mlRaise');await ready();assert.equal(await order(),'cover zoom');assert.match(await page.textContent('#mlStatus'),/đi cùng hình/)
+  // Pieces of which only one lies on a video can be joined again.
+  await given([{...pip,duration:1},{...cover,duration:4}],'cover',2);await page.locator('#mlView').focus();await page.keyboard.press(modifier+'+b');await ready();let parts=(await rows()).filter(l=>l.area);assert.equal(parts.length,2)
+  await later('pip',.5);await pickRow(parts[0].uid);await page.locator('.lt-row[data-uid="'+parts[1].uid+'"] .lt-kind').click({modifiers:['Shift']});await page.locator('.lt-host').getByRole('button',{name:'Nối',exact:false}).first().click({delay:80});await ready();parts=(await rows()).filter(l=>l.area);assert.deepEqual(parts.map(l=>[l.duration,l.over]),[[4,true]])
 
   // Words above the zoom that begin to follow an object go below it and stay where they are seen.
   await given([zoom,words],'words',4.5);const was=await away()
@@ -212,6 +231,14 @@ async function test(){
    await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(from[0],from[1]+y/2,{steps:4});await page.mouse.move(from[0],from[1]+y,{steps:4});await page.mouse.up();await ready();await seek(t)
    const b=await spots(),[p,q]=[shape(a),shape(b)],went=(b.find(s=>s[0]==='high')[2]-at[2])*fr.height
    assert.ok(Math.abs(went-y)<8&&Math.hypot(p[0]-q[0],p[1]-q[1])<.012,'at '+t+' went '+went+' of '+y+', shape '+p+' became '+q);assert.ok((await rows()).filter(x=>x.group).every(l=>l.x>=0&&l.x<=1))
+  }
+
+  // Two of them at opposite edges: a long way of the pointer does not bring them back.
+  await given([{...words,uid:'low',x:.01,y:.5,scale:.04,group:'g3'},swing,{...words,uid:'high',x:.99,y:.5,scale:.04,group:'g3'}],'high',.5)
+  {
+   const at=(await spots()).find(s=>s[0]==='high'),from=[fr.x+at[1]*fr.width,fr.y+at[2]*fr.height],ways=[];await page.mouse.move(...from);await page.mouse.down()
+   for(const part of [.05,.1,.2,.3,.4,.45,.48]){await page.mouse.move(from[0],from[1]-part*fr.height,{steps:2});await page.waitForTimeout(60);ways.push((at[2]-(await spots()).find(s=>s[0]==='high')[2]))}
+   await page.mouse.up();await ready();ways.forEach((v,i)=>assert.ok(!i||v>=ways[i-1]-.004,'goes back '+ways.map(v=>v.toFixed(3))));assert.ok(ways.at(-1)>.1,'moves '+ways)
   }
 
   // Every flash keeps its strength while keys change that of the layer, also next to colours of the same layer.

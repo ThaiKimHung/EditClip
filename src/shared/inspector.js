@@ -127,7 +127,7 @@
    for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
    // Without a size while the window closes.
    const box={width:overlay.clientWidth,height:overlay.clientHeight},aspect=box.width/box.height||1
-   const acting=layers.some(l=>l.act),since=acting?Moves.lights(layers):[]
+   const acting=layers.some(l=>l.act),lights=acting?Moves.lights(layers):[]
    ctx.camera?.(acting?Moves.cameras(layers,-1,time,aspect):[])
    layers.forEach((l,index)=>{
     if(!wanted.has(l.uid))return
@@ -141,7 +141,7 @@
     if(hidden){Look.hide(node);return}
     const moved=acting?Moves.cameras(layers,index,time,aspect):[],p=Moves.seen(animated(l,t),moved,aspect)
     // It covers the whole frame or an area, which has a position as other layers do.
-    if(l.kind==='adjust'){Look.backdrop(node,l,p,box,t,{css:Moves.css(moved,box.width,box.height),zoom:Moves.zoom(moved),since:since[index]});return}
+    if(l.kind==='adjust'){Look.backdrop(node,l,p,box,t,{css:Moves.css(moved,box.width,box.height),zoom:Moves.zoom(moved),light:lights[index]});return}
     Look.put(node,'left',p.x*100+'%')
     Look.put(node,'top',p.y*100+'%')
     Look.put(node,'transform','translate(-50%,-50%) rotate('+p.rotation+'deg)')

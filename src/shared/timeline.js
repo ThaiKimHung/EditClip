@@ -42,7 +42,7 @@ function compatible(a,b){
  const slid=a.transition==='slide'&&!b.transition
  if(media(a)&&(!!a.reverse!==!!b.reverse||(a.speed||1)!==(b.speed||1)||Math.abs(sourceAt(a,a.duration)-sourceAt(b,0))>.001))return false
  for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
-  if(['uid','at','offset','duration','keys','group','act',...starts,...ends].includes(field)||field==='transition'&&slid)continue
+  if(['uid','at','offset','duration','keys','group','act','over',...starts,...ends].includes(field)||field==='transition'&&slid)continue
   if(JSON.stringify(a[field])!==JSON.stringify(b[field]))return false
  }
  if(!!a.keys?.length!==!!b.keys?.length||!Moves.follows(a,b))return false
@@ -56,6 +56,7 @@ function compatible(a,b){
 function join(a,b){
  const merged=without({...a,duration:a.duration+b.duration},ends)
  for(const n of ends)if(n in b)merged[n]=b[n]
+ if(b.over)merged.over=true
  if(media(a)&&a.reverse)merged.offset=b.offset
  if(a.keys?.length)merged.keys=[...a.keys.filter(k=>k.t<a.duration),{...interpolate(a,a.duration),...(b.keys[0].t===0&&b.keys[0].ease?{ease:b.keys[0].ease}:{}),t:a.duration},...b.keys.filter(k=>k.t>0).map(k=>({...k,t:k.t+a.duration}))]
  return merged

@@ -17,12 +17,12 @@ async function decoded(file,{ff,dir,j}){
 module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,probe,choice=exporter.profile()}){
  const args=['-i','base.mp4'],graph=[],tracks=[],picture=layers.some(l=>l.kind!=='audio')
  let input=1,video='[0:v]'
- const since=lights(layers)
+ const light=lights(layers)
  j.status='Ghép các lớp hình, chữ và âm thanh'
  for(const [i,l] of layers.entries()){
   const at=num(l.at,0,total),d=num(l.duration,.001,total-at),speed=num(l.speed,.25,4,1)
   // No media of its own: it filters what has been drawn up to here.
-  if(l.kind==='adjust'){video=adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,since:since[i]});continue}
+  if(l.kind==='adjust'){video=adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,light:light[i]});continue}
   const image=l.kind==='image'
   let src,scale
   if(['text','subtitle'].includes(l.kind))({src,scale}=await text({l,i,d,w,h,fps,dir,j,ff}))

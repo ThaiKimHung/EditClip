@@ -138,22 +138,17 @@
    }
    // Under different effects each one goes its own way. When one comes to the edge, all of them slide along it.
    if(group.some(l=>l.group)){
-    // How far each member goes to the right, left, down and up with dx and dy, and how far it can.
-    const walls=group.flatMap((l,i)=>{
-     const [a,b]=own(lists[i],1,0),[c,d]=own(lists[i],0,1),at=places(l,time)
+    // How far the members under the same effects go to the right, left, down and up with dx and dy, and how far they can.
+    const teams=new Map()
+    lists.forEach((list,i)=>{const id=JSON.stringify(list),team=teams.get(id)||{list,at:[]};team.at.push(...places(group[i],time));teams.set(id,team)})
+    const walls=[...teams.values()].flatMap(({list,at})=>{
+     const [a,b]=own(list,1,0),[c,d]=own(list,0,1)
      return [['x',a,c],['y',b,d]].flatMap(([prop,p,q])=>{
       const all=at.map(v=>v[prop]??.5),size=Math.hypot(p,q)
       return [[p/size,q/size,Math.max(0,1-Math.max(...all))/size],[-p/size,-q/size,Math.max(0,Math.min(...all))/size]]
      })
     })
-    const beyond=([p,q,room])=>p*dx+q*dy-room
-    for(let n=0;n<200;n++){
-     const wall=walls.reduce((a,b)=>beyond(b)>beyond(a)?b:a),far=beyond(wall)
-     if(far<1e-7)break
-     dx-=far*wall[0];dy-=far*wall[1]
-    }
-    // Members at opposite edges can leave no way that keeps the shape.
-    if(walls.some(wall=>beyond(wall)>1e-4))dx=dy=0
+    ;[dx,dy]=Moves.nearest(walls,[dx,dy])
    }
    return new Map(group.map((l,i)=>[l.uid,own(lists[i],dx,dy)]))
   }
