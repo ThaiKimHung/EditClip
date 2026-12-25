@@ -452,7 +452,7 @@ test('importing a JSON copy still creates a separate project',async t=>{
 // Every status the server can report, read from its source so new ones are covered too.
 function statuses(){
  const dir=p.join(__dirname,'../src/server'),found=[]
- const scope={i:1,group:[1,2,3],rows:[1,2,3],rolls:[1,2,3],items:[1,2,3],lines:[1,2,3],clips:[1,2,3],total:4,offset:600,meta:{len:1800},frame:0,image:false,duration:2,map:{}}
+ const scope={i:1,group:[1,2,3],rows:[1,2,3],rolls:[1,2,3],items:[1,2,3],lines:[1,2,3],clips:[1,2,3],total:4,offset:600,meta:{len:1800},frame:0,image:false,duration:2,map:{},status:'Tạo giọng đọc',m:{piece:1,total:3}}
  for(const name of fs.readdirSync(dir).filter(x=>x.endsWith('.cjs'))){
   const code=fs.readFileSync(p.join(dir,name),'utf8')
   for(const [,expression] of code.matchAll(/\b(?:j|job)\.status\s*=(?!=)\s*([^;\n]+)/g))

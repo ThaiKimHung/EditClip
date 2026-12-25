@@ -1,6 +1,6 @@
 'use strict'
 // The process that reads text aloud for voice.cjs. It keeps the voice in memory between sentences, and stopping it is
-// how a job is cancelled. Messages: {text,voice,output} in, {status}, {done} or {error} out.
+// how a job is cancelled. Messages: {text,voice,output} in, {piece,total}, {done} or {error} out.
 const fs=require('node:fs'),p=require('node:path')
 const Text=require('./voice-text.cjs'),{model,RATE}=require('./voice-model.cjs')
 const folder=p.join(__dirname,'../../ai/voice/vieneu'),HOP=RATE/100
@@ -63,7 +63,7 @@ if(require.main===module){
  const voices=JSON.parse(fs.readFileSync(p.join(folder,'voices.json'),'utf8'))
  process.on('message',async({text,voice,output})=>{
   try{
-   const parts=await read(text,voices.find(v=>v.id===voice)||voices[0],await (loading??=load()),(i,n)=>process.send({status:i+' / '+n}))
+   const parts=await read(text,voices.find(v=>v.id===voice)||voices[0],await (loading??=load()),(i,n)=>process.send({piece:i,total:n}))
    fs.writeFileSync(output,wav(parts))
    process.send({done:true})
   }catch(e){loading=null;process.send({error:e.message})}

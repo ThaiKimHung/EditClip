@@ -41,7 +41,10 @@ async function synthesize(text,output,dir,j={},voice){
   await new Promise((ok,no)=>{
    const finish=(done,value)=>{child.off('message',hear);child.off('close',closed);child.off('error',no);done(value)}
    const hear=m=>{
-    if(m.status){if(status)j.status=status+' · Đoạn '+m.status}
+    if(m.total){
+     // A job that counts sentences itself goes on counting those.
+     if(status&&!/\d$/.test(status))j.status=status+' · '+m.piece+' / '+m.total
+    }
     else if(m.error)finish(no,Error('Không tạo được giọng đọc. '+m.error))
     else finish(ok)
    }
