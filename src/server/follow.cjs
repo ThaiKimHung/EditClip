@@ -159,6 +159,7 @@ const top=(a,b,c)=>{const d=a-2*b+c;return d<0?clamp((a-c)/(2*d),-.5,.5):0}
 // Follows the box from one frame on. next(frame) returns {x,y,s,a,v}, or null while the part is not found. The angle a
 // is only looked for with `turn`; it counts on over full turns.
 const DEGREE=Math.PI/180
+const ROUND='Vùng chọn tròn đều nên không biết góc xoay. Chọn chỗ có chi tiết lệch tâm, hoặc tắt Xoay theo vật thể.'
 function tracker(first,box,turn=false){
  const {w,h}=box,n=clamp(Math.round(w/2),8,24),m=clamp(Math.round(h/2),8,24)
  const cn=clamp(Math.round(w/4),4,16),cm=clamp(Math.round(h/4),4,16)
@@ -167,8 +168,14 @@ function tracker(first,box,turn=false){
  // Along a straight edge every place looks the same.
  const slide=[[1,0],[0,1],[.7,.7],[.7,-.7]].map(([a,b])=>patch(first,box.x+a*w*.12,box.y+b*h*.12,w,h,n,m)).map(q=>q?dot(q,original):1)
  if(Math.max(...slide)>.985)throw Error('Vùng chọn chỉ có cạnh thẳng nên không giữ được vị trí. Chọn chỗ có góc hoặc nhiều chi tiết hơn.')
- if(turn&&Math.min(...[-20,20].map(q=>patch(first,box.x,box.y,w,h,n,m,undefined,q*DEGREE)).map(q=>q?dot(q,original):1))>.985)
-  throw Error('Vùng chọn tròn đều nên không biết góc xoay. Chọn chỗ có chi tiết lệch tâm, hoặc tắt Xoay theo vật thể.')
+ // How much better the part looks at its angle than turned a little further.
+ const worth=(frame,x,y,s,a)=>{
+  const [less,same,more]=[-20,0,20].map(q=>patch(frame,x,y,w*s,h*s,n,m,undefined,a+q*DEGREE)).map(q=>q?dot(q,original):0)
+  return same-(less+more)/2
+ }
+ const clear=turn?worth(first,box.x,box.y,1,0):0
+ let gain=0,seen=0
+ if(turn&&clear<.015)throw Error(ROUND)
  let near=patch(first.small(),box.x/4,box.y/4,w/4,h/4,cn,cm),model=original.slice()
  const work=new Float32Array(n*m),coarse=new Float32Array(cn*cm)
  let {x,y}=box,s=1,a=0,vx=0,vy=0,va=0,missing=0,usual=.95
@@ -195,7 +202,7 @@ function tracker(first,box,turn=false){
   for(let i=2;i<=2*reach+1;i++)if(values[i]>values[k])k=i
   return pa+(k-reach-1+top(values[k-1],values[k],values[k+1]))*step*DEGREE
  }
- return frame=>{
+ const next=frame=>{
   const little=frame.small(),wide=missing?1:0
   const guessX=x+vx,guessY=y+vy
   // While the part is hidden it may turn on or wait, so both are tried in turns.
@@ -237,7 +244,9 @@ function tracker(first,box,turn=false){
   // Size, from slightly smaller and larger boxes.
   const step=.04,[less,same,more]=[1-step,1,1+step].map(q=>score(frame,sure?original:model,found.x,found.y,s*q,angle))
   s=clamp(s*(1+step*(same>=less&&same>=more?top(less,same,more):more>less?1:-1)),.2,5)
-  if(!missing){vx=.6*(found.x-x);vy=.6*(found.y-y);va=clamp(.6*(angle-a),-10*DEGREE,10*DEGREE)}
+  // The speed of turning is kept in full: while the part is hidden, less would fall behind with every frame.
+  if(!missing){vx=.6*(found.x-x);vy=.6*(found.y-y);va+=.5*(angle-a-va)}
+  if(turn)gain+=worth(frame,found.x,found.y,s,angle),seen++
   missing=0;x=found.x;y=found.y;a=angle
   v=score(frame,model,x,y,s,a)
   usual+=.05*(v-usual)
@@ -253,14 +262,18 @@ function tracker(first,box,turn=false){
   }
   return {x,y,s,a,v}
  }
+ // How clear the angle was, against the first frame.
+ next.angles=()=>({sum:gain/clear,seen})
+ return next
 }
 // Rows [frame, x, y, size] in order, with the angle in degrees as a fifth number when `turn` is set. Following stops
 // after a second without the part; a shorter gap is bridged.
 async function follow(read,count,start,box,job={},report=()=>{},turn=false){
  const first=read(start),rows=[[start,box.x,box.y,1,...turn?[0]:[]]]
+ const trackers=[]
  let done=0
  for(const way of [1,-1]){
-  const next=tracker(first,box,turn)
+  const next=tracker(first,box,turn);trackers.push(next)
   let missing=0
   for(let i=start+way;i>=0&&i<count;i+=way){
    if(job.cancel)throw Error('Đã hủy')
@@ -270,6 +283,10 @@ async function follow(read,count,start,box,job={},report=()=>{},turn=false){
    if(++done%10===0){report(done);await yieldNow()}
   }
  }
+ // Around a plain ball the background is in the corners of the box and looks like an angle, but it does not turn with
+ // the ball: then no angle is much better than another one.
+ const seen=trackers.reduce((n,x)=>n+x.angles().seen,0)
+ if(turn&&seen>=10&&trackers.reduce((n,x)=>n+x.angles().sum,0)<.6*seen)throw Error(ROUND)
  return rows.sort((a,b)=>a[0]-b[0])
 }
 // box has its middle and size as parts of the frame. at is the timeline time where it was drawn, from and to the time

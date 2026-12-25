@@ -36,6 +36,11 @@
   }
   return [...keep].sort((a,b)=>a-b).map(i=>rows[i])
  }
+ // An angle without its whole turns, which nobody sees once the turning is over.
+ const rest=a=>a-360*Math.round(a/360)
+ // About how wide the layer is, as a part of the frame. The size of text is the height of its letters as a
+ // part of the height of the frame.
+ const width=(l,scale,aspect)=>Motion.textLayer(l)?Math.min(.9,l.kind==='text'?scale*.5/(aspect||1)*Math.max(1,...String(l.text||'').split('\n').map(s=>s.length)):.9):scale
  // What the layer does besides moving: rows of turning, opacity and size, with eased parts as short straight steps.
  // Empty when none of them changes. The parts of size and angle that came from an object are taken out.
  function own(l){
@@ -56,23 +61,27 @@
  }
  // The keys that keep the layer where it is on the object at time `start`. size also lets it grow with the object.
  // aspect, the width of the frame by its height, lets it turn with the object and around it, as if it were glued on.
- // told.off becomes how far, in parts of the frame, the layer may be from the path when that needs too many keys.
+ // told.off becomes how far, in parts of the frame, the layer may be from the path when that needs too many keys,
+ // and told.beyond how far the path leaves the frame, where the middle of a layer cannot go.
  function keys(l,samples,start,size=false,told={},aspect=0){
   if(samples.length<2)return null
   const xs=smooth(samples,1,2),ys=smooth(samples,2,2),sizes=smooth(samples,3,6)
   const turn=aspect>0&&samples[0].length>4,angles=turn?smooth(samples,4,3):[]
   const from=samples.reduce((best,row,i)=>Math.abs(row[0]-start)<Math.abs(samples[best][0]-start)?i:best,0)
-  const base=Motion.pose(l,start),largest=Motion.textLayer(l)?.3:2,seen=base.grow??1,turned=base.spin??0
+  const base=Motion.pose(l,start),largest=Motion.textLayer(l)?.3:2,seen=base.grow??1,turned=rest(base.spin??0)
+  let beyond=0
   const rows=samples.map(([t],i)=>{
    const k=size?sizes[i]/sizes[from]:1,a=turn?angles[i]-angles[from]:0,cos=Math.cos(a*Math.PI/180),sin=Math.sin(a*Math.PI/180)
    const dx=base.x-xs[from],dy=base.y-ys[from]
-   return {t,k,a,x:clamp(xs[i]+(dx*cos-dy*sin/(aspect||1))*k,0,1),y:clamp(ys[i]+(dx*sin*(aspect||1)+dy*cos)*k,0,1)}
+   const x=xs[i]+(dx*cos-dy*sin/(aspect||1))*k,y=ys[i]+(dx*sin*(aspect||1)+dy*cos)*k
+   if(t<=l.duration+.001)beyond=Math.max(beyond,-x,x-1,-y,y-1)
+   return {t,k,a,x:clamp(x,0,1),y:clamp(y,0,1)}
   }).filter(row=>row.t<=l.duration+.001)
   // An angle counts by how far it moves the edge of the layer; a degree is always as much as may be off, or more.
-  const scales={x:1,y:1,k:base.scale,a:Math.max(.0015,base.scale*Math.PI/360)}
+  const scales={x:1,y:1,k:base.scale,a:Math.max(.0015,width(l,base.scale,aspect)*Math.PI/360)}
   let limit=.0015,out=reduce(rows,limit,scales)
   while(out.length>most(l))out=reduce(rows,limit*=1.15,scales)
-  told.off=limit
+  told.off=limit;told.beyond=beyond
   const at=t=>{
    const b=out.find(r=>r.t>=t)||out.at(-1),a=out.findLast(r=>r.t<=t)||out[0],u=a===b?0:(t-a.t)/(b.t-a.t),mix=p=>a[p]+(b[p]-a[p])*u
    // The layer's own size goes on from what is seen at the start; a size from an earlier object ends here.
@@ -87,8 +96,9 @@
  // Back to one place, the one at time t, with the size seen there. Turning, opacity and the layer's own changes of
  // size go on.
  function stop(l,t=l.duration/2){
-  const {grow=1,spin=0,...place}=Motion.pose(l,clamp(t,0,l.duration)),{x,y}=place
-  const keys=own(l).map(row=>({...row,x,y,rotation:row.rotation+spin,scale:clamp(row.scale*grow,.01,Motion.textLayer(l)?.3:2)}))
+  const {grow=1,spin=0,...place}=Motion.pose(l,clamp(t,0,l.duration)),{x,y}=place,turned=rest(spin)
+  place.rotation+=turned-spin
+  const keys=own(l).map(row=>({...row,x,y,rotation:row.rotation+turned,scale:clamp(row.scale*grow,.01,Motion.textLayer(l)?.3:2)}))
   Object.assign(l,keys.length?{x,y}:place);l.keys=keys;delete l.follow
  }
  const api={keys,stop,most}

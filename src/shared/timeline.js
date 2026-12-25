@@ -44,7 +44,8 @@ function compatible(a,b){
  if(!!a.keys?.length!==!!b.keys?.length)return false
  if(a.keys?.length){
   const left=interpolate(a,a.duration),right=interpolate(b,0)
-  if(fields.some(f=>Math.abs(left[f]-right[f])>1e-6))return false
+  // The part that a followed object has in size and angle must go on as well, or it would become the layer's own.
+  if(fields.some(f=>Math.abs(left[f]-right[f])>1e-6)||Math.abs((left.spin??0)-(right.spin??0))>1e-6||Math.abs((left.grow??1)-(right.grow??1))>1e-6)return false
  }
  return true
 }

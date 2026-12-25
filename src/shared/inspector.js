@@ -307,7 +307,7 @@
     back.title='Mốc trước';next.title='Mốc sau'
     const grid=el(body,'div','','li-grid')
     const fields={}
-    for(const [prop,label,min,max,mult] of adjust?[['opacity','Cường độ (%)',0,100,100]]:[['x','X (%)',0,100,100],['y','Y (%)',0,100,100],['scale',textLayer(l)?'Cỡ chữ (%)':'Chiều rộng (%)',1,textLayer(l)?30:200,100],['rotation','Xoay (°)',...keys.some(k=>'spin' in k)?[-motion.furthest,motion.furthest]:[-360,360],1],['opacity',blend?'Cường độ (%)':'Độ mờ (%)',0,100,100]]){
+    for(const [prop,label,min,max,mult] of adjust?[['opacity','Cường độ (%)',0,100,100]]:[['x','X (%)',0,100,100],['y','Y (%)',0,100,100],['scale',textLayer(l)?'Cỡ chữ (%)':'Chiều rộng (%)',1,textLayer(l)?30:200,100],['rotation','Xoay (°)',...keys.some(k=>'spin' in k||Math.abs(k.rotation)>360)?[-motion.furthest,motion.furthest]:[-360,360],1],['opacity',blend?'Cường độ (%)':'Độ mờ (%)',0,100,100]]){
      const input=numeric(grid,label,0,min,max,.1,(row,value)=>{
       if(keys.length)putKey(row,local(l,ctx.get().time),{[prop]:value/mult})
       else row[prop]=value/mult

@@ -119,6 +119,7 @@
     if(!keys)throw Error('Không bám được vật thể. Chọn vùng khác rõ hơn.')
     const first=samples[0][0],last=samples.at(-1)[0],clock=t=>(l.at+t).toFixed(1).replace('.',',')
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
+    if(told.beyond>.005)note+=' Có lúc lớp phải ra ngoài khung hình nên nó dừng ở mép. Đặt lớp gần vật hơn nếu cần.'
     if(told.off>.006)note+=' Vật di chuyển phức tạp nên lớp có thể lệch một chút. Tách lớp thành phần ngắn hơn để bám sát hơn.'
     change(rows=>{const row=rows.find(x=>x.uid===uid);if(row&&!row.locked)Object.assign(row,{keys,follow:[size&&'size',turn&&'turn'].filter(Boolean).join('+')||true})})
    }catch(e){message(Track.friendly(e))}

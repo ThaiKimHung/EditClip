@@ -7,7 +7,7 @@ const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'l
 const {media,ff,task,out}=require('../src/server/engine.cjs')
 const {follow,parts,Frame}=require('../src/server/follow.cjs')
 const Follow=require('../src/shared/follow.js'),Motion=require('../src/shared/motion.js'),Auto=require('../src/shared/auto.js')
-const Edits=require('../src/shared/edits.js'),{retime}=require('../src/shared/inspector.js')
+const Edits=require('../src/shared/edits.js'),{retime}=require('../src/shared/inspector.js'),{cutAt,compatible}=require('../src/shared/timeline.js')
 test.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
 const W=384,H=216
 let seed=7
@@ -125,6 +125,43 @@ test('the angle of the object is found in both directions and over full turns, o
  assert.equal((await follow(()=>rings,5,0,box)).length,5)
 })
 
+test('a plain ball has no angle, whatever is behind it, and an outline has one',async()=>{
+ const run=(shape,spin,size,wall,turn=true)=>{
+  const X=i=>90+1.8*i,Y=i=>100+20*Math.sin(i/15)
+  const read=i=>{
+   const data=new Uint8Array(W*H),c=Math.cos(spin*i*Math.PI/180),s=Math.sin(spin*i*Math.PI/180)
+   for(let b=0,k=0;b<H;b++)for(let a=0;a<W;a++,k++){const p=a-X(i),q=b-Y(i);data[k]=Math.max(0,Math.min(255,(shape(p*c+q*s,q*c-p*s)?235:wall(a,b))+(random()-.5)*8))}
+   return new Frame(data,W,H)
+  }
+  return follow(read,70,0,{x:X(0),y:Y(0),w:size,h:size},{},()=>{},turn)
+ }
+ const ball=(u,v)=>u*u+v*v<484,square=(u,v)=>Math.abs(u)<17&&Math.abs(v)<17
+ let refused=0
+ seed=7
+ for(const [cell,amount] of [[14,1],[10,1],[7,.8],[14,.5],[10,.3]]){
+  const some=texture(W,H,cell),wall=(a,b)=>128+(some(a,b)-128)*amount
+  // Either it is refused, or the ball is lost at once and the user is told how far it went.
+  for(const size of [50,56]){
+   const rows=await run(ball,0,size,wall).catch(e=>{assert.match(e.message,/tròn đều/);refused++;return []})
+   assert.ok(rows.length<=10,cell+' '+size+': '+rows.length)
+  }
+  assert.ok((await run(ball,0,50,wall,false)).length>50)
+ }
+ assert.ok(refused>=7,'refused '+refused)
+ const some=texture(W,H,14),rows=await run(square,3,50,(a,b)=>128+(some(a,b)-128)*.4)
+ assert.equal(rows.length,70);for(const [i,,,,a] of rows)assert.ok(Math.abs(a-3*i)<4,'square '+a+' at '+i)
+})
+
+test('a fast turning object is found again after it was hidden for a moment',async()=>{
+ for(const speed of [4,6,8])for(const length of [8,12,20]){
+  const at=i=>({x:120+i,y:100,a:speed*i,hidden:i>=30&&i<30+length}),rows=await follow(scene(at),80,0,{x:120,y:100,w:40,h:40},{},()=>{},true)
+  assert.ok(rows.at(-1)[0]===79&&rows.length>=80-length-3,speed+' '+length+': '+rows.length+' to '+rows.at(-1)[0])
+  for(const [i,,,,a] of rows)if(!at(i).hidden)assert.ok(Math.abs(a-speed*i)<2,'angle '+a+' at '+i)
+ }
+ // It does not come back: nothing else is taken for it.
+ for(const speed of [2,5,8])assert.ok((await follow(scene(i=>({x:120+i,y:100,a:speed*i,hidden:i>=30})),110,0,{x:120,y:100,w:40,h:40},{},()=>{},true)).at(-1)[0]<=31)
+})
+
 const layer=extra=>({uid:'a',kind:'text',text:'Chữ',at:3,duration:4,x:.5,y:.3,scale:.1,rotation:10,opacity:.8,keys:[],...extra})
 const samples=Array.from({length:120},(_,i)=>[i/30,.4+.2*Math.sin(i/20),.5+.1*Math.cos(i/25),1+i/240])
 
@@ -177,7 +214,7 @@ test('a layer turns with the object and around it, and its own angle comes back'
   assert.ok(![...stopped.keys,...again.keys].some(k=>'spin' in k))
   // Without keys of its own it is left as it is seen.
   const plain=layer();plain.keys=Follow.keys(plain,path,0,size,{},wide);const at2=Motion.pose(plain,2).rotation;Follow.stop(plain,2)
-  assert.deepEqual([plain.keys.length,Math.abs(plain.rotation-at2)<1e-6,'spin' in plain],[0,true,false])
+  assert.deepEqual([plain.keys.length,Math.abs(plain.rotation-at2+360*Math.round((at2-plain.rotation)/360))<1e-6&&Math.abs(plain.rotation)<=180,'spin' in plain],[0,true,false])
  }
  assert.equal('spin' in Edits.tidy([{...l,spin:3,keys:[]}])[0],false)
  // Paths without an angle, and layers that do not ask for it, are as before.
@@ -466,4 +503,37 @@ test('a layer on a wheel goes on turning in the export after many turns',async()
  l.keys=[{t:0,x:.5,y:.5,scale:.25,opacity:1,rotation:3590,spin:3590},{t:4,x:.5,y:.5,scale:.25,opacity:1,rotation:3750,spin:3750}]
  const [f]=await task({mode:'merge',clips:[{id,start:0,end:4,volume:1,title:'',lines:[]}],opt:{ratio:'16:9',resolution:480,layers:[l],multitrack:true}},{})
  for(const t of [1,2,3]){const got=await bar(f,t+.001);assert.ok(bent(got.angle,Motion.pose(l,t).rotation)<3,t+' '+got.angle+' want '+Motion.pose(l,t).rotation%180)}
+})
+
+const turning=(speed,x=.5,y=.5,length=4)=>Array.from({length:length*30+1},(_,i)=>[i/30,x,y,1,speed*i/30])
+const follows=(l,rows,start=0,told={},turn=true)=>({...l,keys:Follow.keys(l,rows,start,false,told,turn?16/9:0),follow:turn?'turn':true})
+test('whole turns do not stay in the keys when the turning is over, and the layer looks the same',()=>{
+ const same=(a,b)=>Math.abs(((a-b)%360+540)%360-180)<.05
+ for(const keys of [[],[{t:0,rotation:0},{t:4,rotation:30}]])for(const speed of [120,-200,30]){
+  const l=follows({...layer({rotation:0}),keys},turning(speed)),at=2.5,seen=Motion.pose(l,at).rotation
+  const stopped=structuredClone(l);Follow.stop(stopped,at)
+  const again=follows(l,turning(0),at,{},false)
+  for(const x of [stopped,again]){
+   assert.ok(same(Motion.pose(x,at).rotation,seen),speed+' '+Motion.pose(x,at).rotation+' '+seen)
+   for(let t=0;t<=4;t+=.5)assert.ok(Math.abs(Motion.pose(x,t).rotation)<=215,speed+' at '+t+': '+Motion.pose(x,t).rotation)
+   assert.ok(Math.abs(Motion.pose(x,4).rotation-Motion.pose(x,0).rotation-(keys.length?30:0))<.1)
+  }
+ }
+})
+test('parts are joined only when the turn and the size from the object go on',()=>{
+ const l=follows(layer({rotation:0}),turning(60)),[a,b]=cutAt(l,2)
+ assert.ok(compatible(a,b))
+ const again=follows(b,turning(60,.5,.5,2),0)
+ assert.ok(!compatible(a,again))
+ const big={...b,keys:b.keys.map(k=>({...k,grow:1.5}))};assert.ok(!compatible(a,big))
+})
+test('long text turns as exactly as a picture of its width, and a path out of the frame is told',()=>{
+ const sway=turning(0).map(([t,x,y,s])=>[t,x,y,s,.7*Math.sin(t*5)])
+ const worst=l=>{const k=follows(l,sway);return Math.max(...sway.map(r=>Math.abs(Motion.pose(k,r[0]).rotation-l.rotation-r[4])))}
+ const text=worst(layer({text:'Đây là một dòng chữ dài gần hết khung hình nhé',scale:.07}))
+ assert.ok(text<.35,'text '+text);assert.ok(worst(layer({text:'A',scale:.03}))<1.01)
+ const told={},inside={}
+ follows(layer({x:.95,y:.5}),turning(90,.8),0,told);follows(layer({x:.6,y:.5}),turning(90),0,inside)
+ assert.ok(told.beyond<=0||told.beyond<.01,'inside '+told.beyond);assert.ok(inside.beyond<=0)
+ follows(layer({x:.5,y:.5}),turning(90,.8),1,told);assert.ok(told.beyond>.1,'beyond '+told.beyond)
 })
