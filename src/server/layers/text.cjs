@@ -1,6 +1,17 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path')
 const Motion=require('../../shared/motion.js'),TextStyle=require('../../shared/textstyle.js'),{font}=require('../platform.cjs')
+// A font that shows nothing for a character it does not have, instead of a box. For drawtext of FFmpeg 8.0 the end of a
+// line is one; in every version emoji are, which styled text leaves out as well.
+function boxless(data){
+ const table=name=>{for(let i=12;i<12+16*data.readUInt16BE(4);i+=16)if(data.toString('latin1',i,i+4)===name)return data.readUInt32BE(i+8)}
+ const loca=data.readUInt32BE(0)===0x10000&&table('loca')
+ if(!loca)return data
+ // Glyph 0 is the box: its outline now ends where it starts, and it takes no room.
+ const size=data.readUInt16BE(table('head')+50)?4:2
+ data.copy(data,loca,loca+size,loca+2*size);data.writeUInt16BE(0,table('hmtx'))
+ return data
+}
 // Layers with style fields are drawn by libass from a script that textstyle.js lays out.
 // The alpha option of the ass filter squares see-through colours in some FFmpeg versions, so the script
 // is drawn on black and on white instead: the difference is the transparency, the black copy the colour.
@@ -30,12 +41,16 @@ module.exports=async function text(layer){
  if(TextStyle.styled(layer.l))return styled(layer)
  // No style fields: exactly the look that projects made before styles existed.
  const {l,i,d,w,h,fps,dir}=layer
- const content=String(l.text??''),file='font'+i+'.ttf'
- fs.writeFileSync(path.join(dir,'label'+i+'.txt'),content)
- fs.copyFileSync(font('arial'),path.join(dir,file))
- const lines=content.split(/\r?\n/).length
- const largest=Math.min(.3,Math.max(l.scale||.07,...(l.keys||[]).map(k=>Number(k.scale)||0)))
- const height=Math.min(h*2,Math.ceil(h*largest*lines*1.8/2)*2+24)
+ const lines=String(l.text??'').replace(/\r?\n$/,'').split(/\r?\n/),file='font'+i+'.ttf'
+ // drawtext cannot measure a line with nothing in it; as the first one it made the whole text disappear.
+ fs.writeFileSync(path.join(dir,'label'+i+'.txt'),lines.map(x=>x||' ').join('\n'))
+ fs.writeFileSync(path.join(dir,file),boxless(fs.readFileSync(font('arial'))))
+ // drawtext of FFmpeg 8.0 crashes when it gets another size between two frames. Text that changes its size is drawn at
+ // the largest, on a strip with room for whole lines, which place() then shrinks.
+ const size=Motion.expression(l,'scale',.01,.3,.07),largest=TextStyle.largest(l),moving=!Number.isFinite(+size)
+ const width=moving?Math.max(w,Math.min(w*4,Math.ceil(h*largest*Math.max(...lines.map(x=>x.length))/2)*2+24)):w
+ const height=Math.min(h*(moving?3:2),Math.ceil(h*largest*lines.length*1.8/2)*2+24)
  const box=l.kind==='subtitle'?':box=1:boxcolor=black@0.72:boxborderw=6':''
- return {src:'color=black@0:s='+w+'x'+height+':r='+fps+':d='+d+',format=rgba,drawtext=fontfile='+file+':textfile=label'+i+'.txt:expansion=none:fontcolor=white:shadowcolor=black:shadowx=2:shadowy=2:fontsize=\'('+Motion.expression(l,'scale',.01,.3,.07)+')*'+h+'\':x=(w-text_w)/2:y=(h-text_h)/2'+box}
+ return {src:'color=black@0:s='+width+'x'+height+':r='+fps+':d='+d+',format=rgba,drawtext=fontfile='+file+':textfile=label'+i+'.txt:expansion=none:fontcolor=white:shadowcolor=black:shadowx=2:shadowy=2:fontsize=\'('+(moving?largest:size)+')*'+h+'\':x=(w-text_w)/2:y=(h-text_h)/2'+box,
+  scale:moving?{value:largest,moving,size}:undefined}
 }

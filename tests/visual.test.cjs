@@ -89,6 +89,22 @@ test('entry and exit animations render in the export, for pictures and text',asy
  assert.ok(big>100&&small<big*.3,small+' '+big)
 })
 
+// FFmpeg 8.0, the one in the Windows release, crashes when drawtext gets another size between two frames.
+test('plain text that changes its size is drawn at one size, and all of it shows while it is small',async()=>{
+ const text=require('../src/server/layers/text.cjs'),dir=fs.mkdtempSync(path.join(home,'text-'))
+ const words={kind:'text',text:'XIN CHÀO',at:0,duration:2,scale:.15,x:.5,y:.5},grow=[{t:0,scale:.05},{t:1,scale:.05},{t:2,scale:.3}]
+ for(const extra of [{animIn:{type:'zoom',duration:1}},{animOut:{type:'pop',duration:1}},{keys:grow},{kind:'subtitle',animIn:{type:'spin',duration:1}}]){
+  const {src,scale}=await text({l:{...words,...extra},i:0,d:2,w:W,h:H,fps:FPS,dir}),size=/fontsize='([^']*)'/.exec(src)[1]
+  assert.match(size,/^\([\d.]+\)\*180$/,JSON.stringify(extra));assert.ok(scale.moving&&/\bt\b/.test(scale.size))
+ }
+ // Lines that are far wider and blocks that are far taller than the frame once they are large.
+ const box=at=>{let l=W,r=0,t=H,b=0;for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(at(x,y)[0]>120){l=Math.min(l,x);r=Math.max(r,x);t=Math.min(t,y);b=Math.max(b,y)}return [l,r,t,b]}
+ for(const lines of ['H'.repeat(32),Array(8).fill('HH').join('\n')]){
+  const [moving,rest]=await Promise.all([{keys:grow},{scale:.05}].map(async x=>box(await (await render([{...words,text:lines,...x}]))(.5))))
+  assert.ok(moving.every((v,i)=>Math.abs(v-rest[i])<=3),moving+' '+rest)
+ }
+})
+
 test('a keyframed or animated size changes in the export, also with rotation and opacity',async()=>{
  const at=await render([still({keys:[{t:0,scale:.1,x:.5,y:.5,opacity:1,rotation:0},{t:2,scale:.5,x:.5,y:.5,opacity:1,rotation:0}]})])
  const first=(await at(0)).count(red),last=(await at(1.9)).count(red)

@@ -9,7 +9,7 @@ function processVideo(args,job){
  child.stdin.on('error',()=>{})
  const done=new Promise((ok,no)=>{
   child.on('error',no)
-  child.on('close',code=>code||job?.cancel?no(Error(job?.cancel?'Đã hủy':message||'Không đọc được tệp')):ok())
+  child.on('close',code=>code!==0||job?.cancel?no(Error(job?.cancel?'Đã hủy':message||'Không đọc được tệp')):ok())
  })
  done.catch(()=>{})
  return {child,done}

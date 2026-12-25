@@ -483,6 +483,12 @@ test('an area stays on the photo or video that goes below an effect with it, whe
   const rows=Moves.mark([{...zoom,uid:'late',at:3,duration:3},{...zoom,uid:'early',duration:2},{...photo,duration:4},{...area,at:4,duration:1,over:true}]),after=settled(Moves.joining(rows,2,1,W/H))
   assert.equal(order(after),'photo area late early');assert.equal(after[1].x,.72);assert.notEqual(after[0].x,.75)
  }
+ // An area below the photo hides nothing of it, so the photo stays where it is seen although the area gets no change.
+ for(const more of [{at:3.5,duration:2.5},{hidden:true},{at:3.5,duration:2.5,hidden:true}])for(const go of ['joining','lower']){
+  const rows=[{...zoom,duration:3},{...area,...more},go==='lower'?{...photo,follow:true}:photo],after=Moves[go](rows,2,2.5,W/H),name=go+' '+JSON.stringify(more)
+  assert.equal(order(after),'photo zoom area',name);assert.equal(after[2].x,area.x)
+  for(const key of ['x','y','scale','rotation'])assert.ok(Math.abs(shown(rows,'photo',2.5)[key]-shown(after,'photo',2.5)[key])<1e-6,name+' '+key)
+ }
  // With the playhead somewhere else nothing changes, and one that follows the same object keeps to its path.
  assert.ok(Moves.lower(Moves.mark([{...zoom,duration:9},{...photo,follow:true}]),1,7,W/H).every(l=>!l.keys.length||l.keys[0].x===.75))
  const path=[{t:0,x:.72,y:.31,scale:.1,rotation:5},{t:6,x:.52,y:.41,scale:.1,rotation:5}],both=settled(Moves.joining(Moves.mark([zoom,photo,{...area,follow:true,keys:path}]),1,3,W/H)).find(l=>l.uid==='area')
@@ -503,7 +509,7 @@ test('whatever lies above a photo or a video when it goes below an effect, no ar
  const above=(list,l,time)=>list.filter((x,n)=>n>list.indexOf(l)&&steers(x)&&time>=x.at&&time<x.at+x.duration).map(x=>x.uid).join(' ')
  const shared=(a,b)=>{const from=Math.max(a.at,b.at),to=Math.min(a.at+a.duration,b.at+b.duration);return [.02,.3,.5,.8,.98].map(u=>from+(to-from)*u)}
  let kept=0,plain=0,strays=0,sunk=0
- for(let run=0;run<6000;run++){
+ for(let run=0;run<10000;run++){
   const time=()=>({at:random()*4|0,duration:1+(random()*4|0)}),place=()=>({x:.2+random()*.6,y:.2+random()*.6,scale:.05+random()*.3,rotation:random()*60-30}),path=()=>random()<.3?[0,1,3].map(t=>({t,...place(),opacity:1})):[]
   const list=Moves.mark(settled(Array.from({length:3+random()*6|0},(_,n)=>{const uid='n'+n,k=random();return k<.35?{...act(pick(['zoom','shake','swing','rgb'])),uid,...time(),hidden:random()<.1}:k<.65?{uid,kind:pick(['image','video']),...time(),...place(),keys:path(),hidden:random()<.1,...random()<.3&&{follow:true,keys:[{t:0,...place(),opacity:1}]}}:{...adjust({area:tall,...time(),...place(),keys:path(),hidden:random()<.15,...random()<.2&&{over:true}}),uid}})))
   const stray=Moves.strays(list),free=list.filter(l=>still(l)&&!l.follow&&!l.keys.length),l=random()<.5&&stray.length?pick(stray):free.length&&pick(free);if(!l)continue

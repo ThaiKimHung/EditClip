@@ -27,7 +27,7 @@ function pass(args,dir,job,seconds,report){
    if(at&&at[1]>0)report(Math.min(100,Math.ceil(at[1]/1e4/seconds)))
   })
   child.stderr.setEncoding('utf8').on('data',text=>error=(error+text).slice(-800))
-  child.on('error',no).on('close',code=>{job.child=null;code||job.cancel?no(Error(job.cancel?'Đã hủy':error||'ffmpeg lỗi '+code)):ok()})
+  child.on('error',no).on('close',(code,signal)=>{job.child=null;code!==0||job.cancel?no(Error(job.cancel?'Đã hủy':error||'ffmpeg lỗi '+(code??signal))):ok()})
  })
 }
 async function stabilize({id,strength},dir,job,{probe,media,run,ff}){

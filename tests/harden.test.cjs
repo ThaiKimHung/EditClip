@@ -1,7 +1,7 @@
 'use strict'
 // Stabilising, smooth slow motion, bounded layer size, lower music under voice-overs and plain error messages.
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
-const {randomUUID}=require('node:crypto')
+const {randomUUID}=require('node:crypto'),{execFileSync}=require('node:child_process')
 const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(path.join(os.tmpdir(),'luma-harden-'))
 const {media,ff,task,probe,run}=require('../src/server/engine.cjs')
 const composite=require('../src/server/composite.cjs'),visual=require('../src/server/layers/visual.cjs')
@@ -179,6 +179,33 @@ test('only layers near the playhead get an element',()=>{
  assert.equal(uids([layer('h',0,{hidden:true})],0).length,0)
 })
 
+// Windows reports a crash as a number. Elsewhere there is no number, only the name of a signal.
+test('a program that crashes fails its task instead of passing for done',{skip:process.platform==='win32'},()=>{
+ const bin=fs.mkdtempSync(path.join(home,'crash-')),id=randomUUID()+'.mp4',from=x=>JSON.stringify(path.join(__dirname,'../src/server',x))
+ // It says that it has the filters for stabilising and what a file holds, and then crashes at every real task.
+ fs.writeFileSync(path.join(bin,'ffmpeg'),'#!/bin/sh\necho "$*" >> "$(dirname "$0")/calls"\ncase "$*" in *-filters*) echo vidstabtransform;; *) kill -SEGV $$;; esac\n',{mode:0o755})
+ fs.writeFileSync(path.join(bin,'ffprobe'),'#!/bin/sh\necho \'{"streams":[{"codec_type":"video","width":16,"height":16}],"format":{"duration":"2"}}\'\n',{mode:0o755})
+ const script=`const {ff,task}=require(${from('engine.cjs')}),{sample}=require(${from('layer-media.cjs')})
+ const tell=(name,work)=>work.then(()=>console.log(name+' done'),e=>console.log(name+' failed: '+e.message))
+ ;(async()=>{await tell('run',ff(['-version']));await tell('picture',sample('${id}',0));await tell('stabilise',task({mode:'stabilize',id:'${id}',strength:'medium'},{}))})()`
+ const out=execFileSync(process.execPath,['-e',script],{encoding:'utf8',env:{...process.env,LUMACUT_TEST_HOME:bin,PATH:bin+path.delimiter+process.env.PATH}})
+ assert.deepEqual(out.trim().split('\n'),['run failed: ffmpeg lỗi SIGSEGV','picture failed: Không đọc được tệp','stabilise failed: ffmpeg lỗi SIGSEGV'])
+ // Nothing goes on after the first step of a task has crashed.
+ const calls=fs.readFileSync(path.join(bin,'calls'),'utf8');assert.ok(calls.includes('vidstabdetect=')&&!calls.includes('vidstabtransform='))
+})
+
+// The Windows release has FFmpeg 8.0.1. There aselect lets every frame pass, and ass takes the colours of a script for
+// those of television unless it says otherwise. Both work in other versions, so other tests may not notice.
+test('nothing relies on what FFmpeg 8.0 broke',()=>{
+ const files=fs.readdirSync(path.join(__dirname,'../src'),{recursive:true}).filter(f=>/\.c?js$/.test(f)).map(f=>[f,fs.readFileSync(path.join(__dirname,'../src',f),'utf8')])
+ let scripts=0
+ for(const [name,text] of files){
+  assert.doesNotMatch(text,/\baselect=/,name)
+  for(const part of text.split('[Script Info]').slice(1)){scripts++;assert.match(part.slice(0,80),/\\nYCbCr Matrix: None\\n/,name)}
+ }
+ assert.equal(scripts,2)
+})
+
 test('technical errors become plain Vietnamese and Vietnamese messages stay',()=>{
  const say=x=>Track.friendly(x,true)
  for(const text of ['Đã hủy','Cần LUT 3D .cube có kích thước 2–128.','Không đọc hoặc ghi được lịch sử xử lý (EACCES)','Đã có “failed take.mp4” trong dự án'])assert.equal(say(text),text)
@@ -193,6 +220,7 @@ test('technical errors become plain Vietnamese and Vietnamese messages stay',()=
   ["Không đọc được tệp: EIO: i/o error, read",/Ổ đĩa/],
   ["Không đọc được tệp: UNKNOWN: unknown error, open '[đường dẫn]'",/Ổ đĩa/],
   ['ffmpeg lỗi 1',/Không xử lý được video/],
+  ['ffmpeg lỗi SIGSEGV',/Không xử lý được video/],
   ['Unexpected token < in JSON at position 0',/không đúng định dạng/]
  ])assert.match(say(text),expected)
 })

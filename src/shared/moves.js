@@ -288,7 +288,8 @@
   return {...l,...move(own),...l.keys?.length&&{keys:l.keys.map(key=>move({...own,...key}))}}
  }
  // Settles `rows`, the layers after l was changed so that it goes below effects, and others with it. They are to be seen
- // where they were at this time. An area has to stay where it is on a photo or a video, so both must get the same change.
+ // where they were at this time. An area that lies on a photo or a video has to stay where it is on that, so both must get
+ // the same change.
  // Where they would not, as for one that is hidden or there at a time without the effect, nothing is changed: from their
  // old places all of them move with the picture alike. One that is hidden goes below when it is shown.
  function carry(layers,l,rows,time,aspect){
@@ -301,7 +302,7 @@
   const alike=(a,b)=>String(passed.get(a).map(e=>e.uid))===String(passed.get(b).map(e=>e.uid))
   // Whether an effect moves only one of the two while both are there.
   const apart=(place,a,b)=>effects.some(e=>above(place,a,e)!==above(place,b,e)&&Math.min(till(e),till(a),till(b))-Math.max(from(e),from(a),from(b))>1e-6)
-  const off=(p,c)=>c.kind==='adjust'&&c.area&&above(now,c,p)&&meet(c,p)&&!alike(c,p)&&(c.hidden||!apart(was,c,p)&&!apart(now,c,p))
+  const off=(p,c)=>c.kind==='adjust'&&c.area&&above(was,c,p)&&above(now,c,p)&&meet(c,p)&&!alike(c,p)&&(c.hidden||!apart(was,c,p)&&!apart(now,c,p))
   if(next.some(p=>picture(p)&&next.some(c=>off(p,c))))return next
   return next.map(x=>sunk(x,cameras(passed.get(x),-1,time,aspect),time-from(x),aspect))
  }
@@ -329,7 +330,7 @@
   const l={...layers[i],follow:true}
   return carry(layers,l,layers.map((x,n)=>n===i?l:x),time,aspect)
  }
- // The areas on a photo or a video that do not follow anything. They stay behind when it does.
+ // The areas above a photo or a video, wherever they are, that do not follow anything. They stay behind when it does.
  const loose=(layers,i)=>picture(layers[i])?layers.filter((c,n)=>n>i&&c.kind==='adjust'&&c.area&&!c.follow&&!c.hidden&&meet(c,layers[i])):[]
  const api={types,clean,cut,stretch,lights,unseen,zoom,under,mark,strays,settle,raise,parted,lower,joining,loose,nearest,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
  if(typeof module!=='undefined'){module.exports=api;return}

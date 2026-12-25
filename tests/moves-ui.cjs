@@ -216,7 +216,7 @@ async function test(){
   const spot=async uid=>{await page.locator('.lt-row[data-uid="'+uid+'"] .lt-kind').click();await page.waitForTimeout(100);const b=await page.locator('.st-box').first().boundingBox();return [(b.x+b.width/2-fr.x)/fr.width,(b.y+b.height/2-fr.y)/fr.height,b.width/fr.width]}
   const resting=async()=>{const [c,p]=[await spot('cover'),await spot('pip')];return [(c[0]-p[0])/p[2],(c[1]-p[1])/p[2],c[2]/p[2]]}
   await given([zoom,pip,{...cover,x:.78,y:.25,scale:.1}],'pip',4.5);const [held,seen]=[await resting(),await spot('pip')];await chase('pip')
-  const said=await page.textContent('#mlStatus');assert.match(said,/Vùng che đặt trên lớp này không bám theo.*Đã đặt lớp dưới hiệu ứng động/);assert.equal(await order(),'pip cover zoom')
+  const said=await page.textContent('#mlStatus');assert.match(said,/Có vùng che xếp trên lớp này mà không bám theo.*Đã đặt lớp dưới hiệu ứng động/);assert.equal(await order(),'pip cover zoom')
   const now4=await spot('pip');assert.ok(now4.every((v,i)=>Math.abs(v-seen[i])<.012),'the video jumps from '+seen+' to '+now4)
   for(const t of [.5,4.5,5.8]){await seek(t);const on=await resting();assert.ok(on.every((v,i)=>Math.abs(v-held[i])<.03),'at '+t+' the cover is at '+on+', not at '+held)}
   await shot('moves-followed-cover')

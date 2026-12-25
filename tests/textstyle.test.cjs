@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os')
 const {execFileSync}=require('node:child_process'),{randomUUID}=require('node:crypto')
 const TextStyle=require('../src/shared/textstyle.js'),text=require('../src/server/layers/text.cjs'),visual=require('../src/server/layers/visual.cjs')
-const {tool}=require('../src/server/platform.cjs')
+const platform=require('../src/server/platform.cjs'),{tool}=platform
 const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'luma-text-'))
 test.after(()=>fs.rmSync(tmp,{recursive:true,force:true,maxRetries:3}))
 const layer=extra=>({kind:'text',text:'Chữ',at:0,duration:2,x:.5,y:.5,scale:.2,...extra})
@@ -38,6 +38,24 @@ test('a layer without style fields keeps the drawtext chain of earlier versions'
  assert.equal(chain,"color=black@0:s=1280x90:r=30:d=2,format=rgba,drawtext=fontfile=font3.ttf:textfile=label3.txt:expansion=none:fontcolor=white:shadowcolor=black:shadowx=2:shadowy=2:fontsize='(0.05)*720':x=(w-text_w)/2:y=(h-text_h)/2:box=1:boxcolor=black@0.72:boxborderw=6")
  assert.equal(scale,undefined)
  assert.equal(TextStyle.styled({kind:'text',text:'a',x:.2,scale:.1,keys:[]}),false)
+})
+
+// drawtext draws the box of a missing letter for emoji and, in FFmpeg 8.0, for the end of every line.
+test('plain text shows no boxes, and empty lines do not make it disappear',async()=>{
+ const dir=fs.mkdtempSync(path.join(tmp,'lines-')),label=async words=>{await text({l:{kind:'text',text:words,scale:.05},i:0,d:1,w:W,h:H,fps,dir});return fs.readFileSync(path.join(dir,'label0.txt'),'utf8')}
+ assert.deepEqual([await label('a\r\nb'),await label('\na\n\nb\n'),await label(''),await label(undefined)],['a\nb',' \na\n \nb',' ',' '])
+ // The first glyph of the copied font, the box, has no outline and no width. The others are as they were.
+ const [own,copy]=[platform.font('arial'),path.join(dir,'font0.ttf')].map(f=>fs.readFileSync(f)),row=(f,name)=>f.readUInt32BE(f.indexOf(name,12,'latin1')+8)
+ const long=own.readUInt16BE(row(own,'head')+50),outline=(f,n)=>long?f.readUInt32BE(row(f,'loca')+4*n):2*f.readUInt16BE(row(f,'loca')+2*n)
+ assert.ok(outline(own,1)>outline(own,0)&&own.readUInt16BE(row(own,'hmtx'))>0)
+ assert.equal(outline(copy,0),outline(copy,1));assert.equal(copy.readUInt16BE(row(copy,'hmtx')),0)
+ assert.equal(own.length,copy.length);assert.ok(own.reduce((n,x,i)=>n+(x!==copy[i]),0)<=6)
+ // As much text as there is, in the middle: a box would add to the width of its line and push the others aside.
+ const seen=async words=>find((await render({kind:'text',text:words,at:0,duration:1,x:.5,y:.5,scale:.15},[0],1))[0],white),one=await seen('HIH')
+ assert.ok(one.n>100)
+ for(const [words,lines] of [['\nHIH',1],['HIH\n',1],['HIH\n\n',1],['HIH🎉',1],['🎉HIH\r\n',1],['HIH\nHIH',2],['HIH\r\n\r\nHIH',2]]){
+  const {n,x0,x1}=await seen(words);assert.deepEqual([x0,x1],[one.x0,one.x1],JSON.stringify(words));assert.ok(Math.abs(n/one.n-lines)<.2*lines,JSON.stringify(words)+' '+n+' '+one.n)
+ }
 })
 
 test('project values are clamped and nothing unsafe reaches the script',()=>{

@@ -96,11 +96,14 @@ function warp(curve,time){
  }
  return "setpts='st(0,"+time+");("+tree(curve.pieces)+")/TB'"
 }
+// Lets only the frames of sound pass for which `when` is true. That is what aselect is for, but the one of FFmpeg 8.0 and
+// 8.0.1, which the Windows release has, lets every frame pass, so that the sound of all cuts stayed in.
+const keep=when=>",ametadata=add:key=keep:value=1:enable='"+when+"',ametadata=select:key=keep"
 // The sound of a clip up to its cuts, in source time.
 function cutSound(plan){
  const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
  const skip=plan.manual?sum(terms):terms.join('+')
- return ",apad"+(skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+",aselect='not("+skip+")',asetpts=N/SR/TB":'')
+ return ",apad"+(skip?",asetnsamples=n=1600:p=1"+(plan.manual?joints(plan):'')+keep('not('+skip+')')+',asetpts=N/SR/TB':'')
 }
 // The sound of a clip at a constant speed other than 1.
 const tempo=(plan,skip)=>(skip?'':',asetpts=N/SR/TB')+',rubberband=tempo='+plan.speed+':transients=smooth:window=short'
@@ -109,7 +112,7 @@ const tempo=(plan,skip)=>(skip?'':',asetpts=N/SR/TB')+',rubberband=tempo='+plan.
 // quarter that loses most and the one that loses least, so that a clap or a short piece of music does not change the
 // speech around it. Twelve parts of a long clip tell enough.
 async function gain(plan,volume,input,dir,j,ff){
- const whole=plan.length*plan.speed,parts=whole>240?",aselect='lt(mod(t,"+whole/12+"),15)',asetpts=N/SR/TB":''
+ const whole=plan.length*plan.speed,parts=whole>240?keep('lt(mod(t,'+whole/12+'),15)')+',asetpts=N/SR/TB':''
  const measure=(n,name)=>',asetnsamples=n='+Math.round(n)+':p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=RMS_level,ametadata=print:file='+name
  fs.writeFileSync(p.join(dir,'level.txt'),'[0:a:0]'+clock(48000)+',aformat=sample_fmts=fltp:channel_layouts=stereo,volume='+volume+cutSound(plan)+',atrim=duration='+whole+parts+',asplit[a][b];[a]anull'+measure(24000,'before.txt')+'[x];[b]anull'+tempo(plan,plan.gaps.length)+measure(24000/plan.speed,'after.txt')+'[y]')
  await ff([...input,'-/filter_complex','level.txt','-map','[x]','-f','null','-','-map','[y]','-f','null','-'],dir,j)

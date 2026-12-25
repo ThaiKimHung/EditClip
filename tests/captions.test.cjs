@@ -19,7 +19,8 @@ test('a project without its own style writes the same script as before',()=>{
  ]
  for(const [i,karaoke] of [undefined,'gold'].entries())for(const opt of [undefined,{},{subs:true,captionStyle:''},{captions:null,titles:null}]){
   const fonts=[]
-  assert.equal(captions({...clip,karaoke},720,1280,opt,fonts),before[i])
+  // The matrix keeps the colours of the script as they are in FFmpeg 8.0; others take no notice of it.
+  assert.equal(captions({...clip,karaoke},720,1280,opt,fonts).replace('YCbCr Matrix: None\n',''),before[i])
   assert.deepEqual(fonts,[])
  }
 })

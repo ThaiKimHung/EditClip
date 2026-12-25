@@ -31,7 +31,7 @@
   const above=new Set(Moves.strays(d.layers??=[]).map(l=>l.uid)),add=s=>note+=(note?' ':'')+s
   fn(d.layers)
   const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy),strays=Moves.strays(settled)
-  if(strays.length>above.size)add('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động. Hãy chọn lớp đó để xem cách xử lý.')
+  if(strays.some(l=>!above.has(l.uid)))add('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động. Hãy chọn lớp đó để xem cách xử lý.')
   // One that was above until now had its place on the screen, not on the picture.
   else if(Moves.strays(tidy).some(l=>above.has(l.uid)&&!strays.includes(l)))add('⚠ Vùng che hoặc lớp bám vừa xuống dưới hiệu ứng động và có thể đã lệch. Hãy xem lại vị trí của nó.')
   else if(settled!==tidy)add('Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.')
@@ -130,7 +130,7 @@
     note=first>.2||last<length-.2?'Chỉ bám được từ '+clock(first)+' đến '+clock(last)+' giây. Ngoài khoảng này lớp đứng yên.':'Đã bám theo vật thể.'
     if(told.beyond>.005)note+=' Có lúc lớp phải ra ngoài khung hình nên nó dừng ở mép. Đặt lớp gần vật hơn nếu cần.'
     if(told.off>.006)note+=' Vật di chuyển phức tạp nên lớp có thể lệch một chút. Tách lớp thành phần ngắn hơn để bám sát hơn.'
-    if(Moves.loose(before,i).length)note+=' Vùng che đặt trên lớp này không bám theo. Nếu nó đang che lớp này, hãy cho nó bám cùng vật.'
+    if(Moves.loose(before,i).length)note+=' Có vùng che xếp trên lớp này mà không bám theo. Nếu nó đang che lớp này, hãy cho nó bám cùng vật.'
     if(after.some((x,n)=>x.uid!==before[n].uid))note+=' Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.'
     change(rows=>{put(rows,after);Object.assign(row,{keys,follow:[size&&'size',turn&&'turn'].filter(Boolean).join('+')||true})})
    }catch(e){message(Track.friendly(e))}

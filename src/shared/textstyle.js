@@ -321,7 +321,8 @@
    show(i,events(look,frame(look,i/fps,duration),big,W,H,cache))
   }
   show(cycle+1,[])
-  const script='[Script Info]\nScriptType: v4.00+\nPlayResX: '+W+'\nPlayResY: '+H+'\nWrapStyle: 2\nScaledBorderAndShadow: yes\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: S,'+look.family+',40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,'+(look.bold?-1:0)+',0,0,0,100,100,0,0,1,0,0,4,0,0,0,1\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
+  // Without the matrix FFmpeg 8.0 takes the colours for those of television: white came out grey, black as dark grey.
+  const script='[Script Info]\nScriptType: v4.00+\nYCbCr Matrix: None\nPlayResX: '+W+'\nPlayResY: '+H+'\nWrapStyle: 2\nScaledBorderAndShadow: yes\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: S,'+look.family+',40,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,'+(look.bold?-1:0)+',0,0,0,100,100,0,0,1,0,0,4,0,0,0,1\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n'
   // still: every frame is the same picture, so one rendered frame is enough.
   return {script:script+lines.map(x=>'Dialogue: '+x.layer+','+x.from+','+x.to+',S,,0,0,0,,'+x.body).join('\n')+'\n',W,H,font:look.font,bold:look.bold,still:!changes,frames,cycle,big:big/h,resized:big-small>.01}
  }

@@ -17,7 +17,8 @@ function run(tool,args,cwd=root,job={}){
  lower(child,job)
  child.stdout.setEncoding('utf8').on('data',d=>a+=d)
  child.stderr.setEncoding('utf8').on('data',d=>b=(b+d).slice(-8000))
- child.on('error',no).on('close',code=>{job.child=null;code||job.cancel?no(Error(job.cancel?'Đã hủy':b.slice(-650)||tool+' lỗi '+code)):ok(a)})
+ // Except on Windows, a program that crashes has no code, only a signal.
+ child.on('error',no).on('close',(code,signal)=>{job.child=null;code!==0||job.cancel?no(Error(job.cancel?'Đã hủy':b.slice(-650)||tool+' lỗi '+(code??signal))):ok(a)})
  })
 }
 async function probe(file,job){
@@ -59,7 +60,7 @@ function stamp(x){let n=Math.round(x*100);return Math.floor(n/360000)+':'+String
 function captions(c,w,h,opt={},fonts=[]){
  const look=CaptionStyle.from(opt),title=CaptionStyle.titles(opt.titles)
  let size=Math.round(Math.min(w,h)*.052)
- let ass='[Script Info]\nScriptType: v4.00+\nPlayResX: '+w+'\nPlayResY: '+h+'\nWrapStyle: 0\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
+ let ass='[Script Info]\nScriptType: v4.00+\nYCbCr Matrix: None\nPlayResX: '+w+'\nPlayResY: '+h+'\nWrapStyle: 0\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
  for(let [name,align] of [['Sub',2],['Title',8]])ass+='Style: '+name+',Arial,'+(align===8?Math.round(size*1.3):size)+',&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,2,1,'+align+',28,28,'+Math.round(.08*h)+',1\n'
  const own=look||title?CaptionStyle.ass(c,w,h,look,title):null
  if(own){
@@ -252,7 +253,7 @@ async function task(req,j){
  fs.writeFileSync(p.join(out,index),JSON.stringify(names.map((file,i)=>({file,source:clips[i].source,score:clips[i].score,title:clips[i].caption,description:clips[i].description,hashtags:clips[i].hashtags,story:clips[i].story,points:clips[i].points,topic:clips[i].topic,topicStart:clips[i].topicStart,topicEnd:clips[i].topicEnd,signals:clips[i].signals,standalone:clips[i].standalone,splitScreen:!!clips[i].splitScreen&&opt.ratio==="9:16",alternatives:clips[i].choices,writer:clips[i].writer,start:clips[i].start,end:clips[i].end,why:clips[i].why,edits:clips[i].edits,transcript:clips[i].clean,originalTranscript:clips[i].transcript||clips[i].lines})),null,2))
  try{
  j.status='Đóng gói ZIP'
- await new Promise((ok,no)=>{const child=j.child=spawn(platform.tar(),['-a','-cf',archive,index,posts,...names],{cwd:out,windowsHide:true});lower(child,j);child.on('error',no).on('close',code=>code?no(Error('zip')):ok())})
+ await new Promise((ok,no)=>{const child=j.child=spawn(platform.tar(),['-a','-cf',archive,index,posts,...names],{cwd:out,windowsHide:true});lower(child,j);child.on('error',no).on('close',code=>code===0?ok():no(Error('zip')))})
  return {names,archive,posts,gpu:j.gpu}
  }catch(e){if(j.cancel)throw Error('Đã hủy');return {names,posts,gpu:j.gpu}}
  }
