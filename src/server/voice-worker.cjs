@@ -1,6 +1,7 @@
 'use strict'
 // The process that reads text aloud for voice.cjs. It keeps the voice in memory between sentences, and stopping it is
-// how a job is cancelled. Messages: {text,voice,output} in, {piece,total}, {done} or {error} out.
+// how a job is cancelled. Messages: {text,voice,output} in, {piece,total}, {done} or {error} out; with
+// `last` this process ends.
 const fs=require('node:fs'),p=require('node:path')
 const Text=require('./voice-text.cjs'),{model,RATE}=require('./voice-model.cjs')
 const folder=p.join(__dirname,'../../ai/voice/vieneu'),HOP=RATE/100
@@ -45,7 +46,6 @@ async function read(text,voice,{reader,m},status=()=>{},options={}){
   if(parts.length)parts.push(new Float32Array(Math.max(0,Math.round(pause*RATE)-tail-before)))
   parts.push(wave);tail=after;pause=x.pause
  }
- if(!parts.length)throw Error('Không có chữ nào đọc được trong nội dung này.')
  return parts
 }
 function wav(parts){
@@ -64,9 +64,11 @@ if(require.main===module){
  process.on('message',async({text,voice,output})=>{
   try{
    const parts=await read(text,voices.find(v=>v.id===voice)||voices[0],await (loading??=load()),(i,n)=>process.send({piece:i,total:n}))
+   if(!parts.length)return process.send({error:'Không có chữ nào đọc được trong nội dung này.'})
    fs.writeFileSync(output,wav(parts))
    process.send({done:true})
-  }catch(e){loading=null;process.send({error:e.message})}
+  // Whatever went wrong may have left the voice in a bad state, so the next text gets a new process.
+  }catch(e){process.send({error:e.message,last:true},()=>process.kill(process.pid,'SIGKILL'))}
  })
  // Not without the server.
  process.on('disconnect',()=>process.kill(process.pid,'SIGKILL'))

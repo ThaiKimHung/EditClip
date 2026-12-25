@@ -42,6 +42,17 @@ test('text is cut at sentences, not inside quotes or numbers, with a longer paus
  for(const s of ['','\n \n','...'])assert.ok(pieces(s).every(x=>typeof x.text==='string'))
  assert.deepEqual([Text.longest('ɗˌyə6c.'),Text.syllables('ɹˈeɪdɪˌoʊ'),Text.syllables('kwˈaːɜ')],[13,3,1])
 })
+test('letters without a space and pages without a full stop are cut before they cost the voice memory',async()=>{
+ const r=await reader,end=' và đây là câu cuối cùng.',last=r.phonemes('câu cuối cùng.')
+ for(const x of ['a','a-','a.','ha-',"a'",'a’','nghngh','1.','a@','http://a.b/','ạ','😀','中'])for(const text of [x.repeat(3000)+end,(x+' ').repeat(1500)+end]){
+  const began=Date.now(),list=Text.pieces(text,r),spoken=list.map(p=>r.phonemes(p.text))
+  assert.ok(Date.now()-began<40000,x+' took '+(Date.now()-began));assert.ok(list.every(p=>[...p.text].length<=271),x)
+  assert.ok(spoken.at(-1).endsWith(last),x+' ends with '+spoken.at(-1).slice(-60))
+ }
+ // Ordinary long words stay whole, and nothing is left out where a page is cut.
+ for(const s of ['xem tại https://github.com/pnnbao97/VieNeu-TTS/blob/main/README.md?tab=readme-ov-file nhé.','#'+'videohay'.repeat(12)+' nhé.'])assert.equal(Text.pieces(s,r).map(p=>p.text).join(' '),r.close(r.normalize(s)))
+ const words=Array.from({length:3000},(_,i)=>['mưa','nắng','gió','đường','biển'][i*7%5]);assert.equal(Text.pieces(words.join(' '),r).map(p=>p.text).join(' ').replace(/[.,]/g,''),words.join(' '))
+})
 test('codes are drawn from the likely ones, and what was just heard is less likely',()=>{
  const logits=()=>Float32Array.from([1,5,4.9,-3])
  assert.equal(pick(logits(),[],{temperature:0}),1);assert.equal(pick(logits(),[1],{temperature:0}),2)

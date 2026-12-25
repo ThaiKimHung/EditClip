@@ -45,3 +45,14 @@ test('Vietnamese speech, local summary, selective regeneration, timed audio and 
  }
  if(process.env.LUMA_LISTEN)await ff(['-i',file,'-vn','-ar','24000','-ac','1',process.env.LUMA_LISTEN])
 })
+
+test('a line that cannot be read is named, and cancelling is not an error of a line',async t=>{
+ const Voice=require('../src/server/voice.cjs'),{processStudio}=require('../src/server/dubbing.cjs'),real=Voice.synthesize
+ t.after(()=>Voice.synthesize=real)
+ const rows=[{s:0,e:1,t:'a',vi:'Một.',audio:{id:'x',voice:Voice.known(),text:'Một.',duration:1}},{s:1,e:2,t:'b',vi:'你好'}]
+ const tools={probe:async()=>({len:3,video:true,a:true}),media:()=>__filename,ff:async()=>{},out:''},dub=j=>processStudio({action:'dub',id:'v',rows:structuredClone(rows)},__dirname,j,tools)
+ Voice.synthesize=async()=>{throw Error('Không có chữ nào đọc được trong nội dung này.')}
+ await assert.rejects(dub({}),/^Error: Câu 2: Không có chữ/)
+ const j={};Voice.synthesize=async()=>{j.cancel=true;throw Error('Đã hủy')}
+ await assert.rejects(dub(j),/^Error: Đã hủy$/)
+})

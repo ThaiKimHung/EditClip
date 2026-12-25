@@ -93,7 +93,12 @@ async function processStudio(req,dir,j,{speech,probe,media,ff,out}){
     check(j);j.status='Lồng tiếng · '+(i+1)+' / '+rows.length
     const duration=r.e-r.s
     // An export keeps lines that were read with another voice; reading all again makes them alike.
-    if(!r.audio||action==='dub'&&r.audio.voice!==voice||r.audio.text!==r.vi.trim()||r.audio.duration!==duration||!fs.existsSync(media(r.audio.id)))r.audio=await speak(r.vi,duration)
+    if(!r.audio||action==='dub'&&r.audio.voice!==voice||r.audio.text!==r.vi.trim()||r.audio.duration!==duration||!fs.existsSync(media(r.audio.id))){
+     try{r.audio=await speak(r.vi,duration)}catch(e){
+      if(j.cancel)throw e
+      throw Error('Câu '+(i+1)+': '+e.message)
+     }
+    }
    }
   }
   if(action==='dub')return rows

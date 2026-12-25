@@ -45,7 +45,10 @@ async function synthesize(text,output,dir,j={},voice){
      // A job that counts sentences itself goes on counting those.
      if(status&&!/\d$/.test(status))j.status=status+' · '+m.piece+' / '+m.total
     }
-    else if(m.error)finish(no,Error('Không tạo được giọng đọc. '+m.error))
+    else if(m.error){
+     if(m.last&&worker===child)worker=null
+     finish(no,Error('Không tạo được giọng đọc. '+m.error))
+    }
     else finish(ok)
    }
    const closed=()=>finish(no,Error(j.cancel?'Đã hủy':'Không tạo được giọng đọc. '+child.log))

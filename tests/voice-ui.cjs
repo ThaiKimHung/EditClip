@@ -40,6 +40,10 @@ async function test(){
   await page.click('#duSample')
   await page.waitForFunction(()=>{const a=document.querySelector('#duAudio');return a.src.endsWith('/voices/minh-triet')&&a.duration>2&&a.currentTime>.2})
   assert.equal(await page.textContent('#duMessage').then(s=>/lỗi/i.test(s)),false)
+  // Pressed again and again, or while something else begins to play, it is no error.
+  await page.evaluate(id=>{project.dubbing.voice={id,name:'x'};document.querySelector('#duReplay').disabled=false;for(const b of ['duReplay','duSample','duSample','duReplay','duSample'])document.querySelector('#'+b).click();delete project.dubbing.voice},video.id)
+  await page.waitForFunction(()=>{const a=document.querySelector('#duAudio');return a.src.endsWith('/voices/minh-triet')&&a.currentTime>.1})
+  assert.doesNotMatch(await page.textContent('#duMessage'),/chưa cho phát|lỗi/i)
   await shot('voice-lines')
   await page.click('#duTabScript');assert.equal(await page.locator('#duVoices').isVisible(),false)
   await page.click('#duTabVoice');assert.ok(await page.locator('#duVoices').isVisible());await shot('voice-text')

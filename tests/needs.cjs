@@ -13,6 +13,6 @@ const needs=(...names)=>{
  const gone=names.filter(x=>!there(x)).map(x=>path.basename(x))
  return gone.length?'thiếu '+gone.join(', '):false
 }
-needs.voice=['onnxruntime-node','@huggingface/tokenizers','ai/voice/vieneu/vieneu_backbone_shared.data']
-needs.meaning=['onnxruntime-node','ai/model.onnx','ai/tokenizer.json']
+needs.voice=['onnxruntime-node','@huggingface/tokenizers',...require('../src/server/voice.cjs').files]
+needs.meaning=['onnxruntime-node','@huggingface/tokenizers','ai/model.onnx','ai/tokenizer.json']
 module.exports=needs

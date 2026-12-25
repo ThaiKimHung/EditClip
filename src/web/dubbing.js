@@ -130,8 +130,7 @@
  on('duSample',()=>{
   video.pause();$('duListen').hidden=true
   audio.src='voices/'+$('duSpeaker').value
-  // A second press starts it again and ends the first start, which is no error.
-  audio.play().catch(e=>{if(e.name!=='AbortError')message(Track.friendly(e))})
+  play()
  })
  const entry=el('button','AI Studio')
  entry.id='openStudio';$('aiJump').after(entry)
@@ -171,12 +170,14 @@
   a.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/plain;charset=utf-8'}))
   a.download=filename(name())+'.'+ext;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  }
+ // Another press that starts something else ends this start, which is no error.
+ const play=()=>audio.play().catch(e=>{if(e.name!=='AbortError')message(Track.friendly(e))})
  function listen(track){
   if(!track)return
   video.pause();$('duListen').hidden=false
   audio.src='file/'+track.id
   $('duWav').href=audio.src;$('duWav').download=filename(track.name)
-  audio.play().catch(e=>message(Track.friendly(e)))
+  play()
  }
  function jump(r){
   if(!Number.isFinite(r.s)||!Number.isFinite(r.e))return

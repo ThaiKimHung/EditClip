@@ -6,7 +6,7 @@ Bộ giọng nằm sẵn trong mã nguồn, không cần cài hay tải thêm. M
 |---|---|---|
 | Mô hình giọng, bản int8, 48 kHz | [VieNeu-TTS v3 Turbo](https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo/tree/b5daee790bf7f94da74232259b4d8388dd2b80a7/onnx_int8) | Apache-2.0, xem `vieneu/LICENSE` và `vieneu/NOTICE` |
 | Bộ tạo âm thanh | [MOSS-Audio-Tokenizer-Nano-ONNX](https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/tree/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae) | Apache-2.0 |
-| Chuyển chữ thành âm | [sea-g2p 0.13.0](https://pypi.org/project/sea-g2p/0.13.0/) | Apache-2.0 |
+| Chuyển chữ thành âm | [sea-g2p 0.13.0](https://pypi.org/project/sea-g2p/0.13.0/) | Apache-2.0, các thư viện Rust bên trong dùng giấy phép MIT, xem `vieneu/sea-g2p-libraries.txt` |
 | Tám giọng trong `voices.json` | `voices_v3_turbo.json` của [vieneu 3.9.1](https://pypi.org/project/vieneu/3.9.1/) | Apache-2.0 |
 
 Tác giả VieNeu-TTS cho phép dùng thương mại nhưng không công bố dữ liệu huấn luyện.

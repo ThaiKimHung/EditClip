@@ -122,13 +122,17 @@ function pack(list,most=LONGEST){
  if(now)out.push(now)
  return out.map(s=>s.trim()).filter(Boolean)
 }
+// Hundreds of letters without a space, or pages without a full stop, would take the voice gigabytes of memory, and the
+// module gives up on them. Nobody reads such a thing aloud, so it is cut: after a sign if there is one, else anywhere.
+const shortWords=text=>text.replace(/\S{201,}/gu,m=>m.match(/.{100,200}(?<=[^\p{L}\p{M}\p{N}])|.{1,200}/gsu).join(' '))
+const shortParts=s=>s.length<=2000?[s]:s.match(/\S[^]{0,1999}(?!\S)/gu)
 // [{text, pause}]: the pause in seconds after each piece. One or two words alone make the voice invent more, so they
 // are read together with a neighbour.
 const pauses={para:.7,sentence:.5,minor:.3}
 function pieces(text,{normalize,close},most=LONGEST){
  const chunks=[],gaps=[]
- for(const paragraph of text.split(/[\r\n]+/).filter(s=>s.trim())){
-  const list=pack(sentences(paragraph).map(normalize),most)
+ for(const paragraph of shortWords(text).split(/[\r\n]+/).filter(s=>s.trim())){
+  const list=pack(sentences(paragraph).flatMap(shortParts).map(normalize),most)
   list.forEach((s,i)=>{if(chunks.length)gaps.push(i?'':'para');chunks.push(close(s))})
  }
  gaps.forEach((g,i)=>{if(!g)gaps[i]=/[.!?]$/.test(chunks[i].trimEnd())?'sentence':'minor'})
