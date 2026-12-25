@@ -23,13 +23,16 @@
   return {...m,name:f.name,enabled:false}
  }
  function change(fn,tag){
+  // Before the edit too: a project of an older version does not know yet what its covers lie on.
+  Moves.mark(d.layers||[])
   // An imported LUT and its first use are one step, see importLut.
   const pushed=!joined&&remember(tag)
   joined=false
-  const strays=Moves.strays(d.layers??=[])
+  const strays=Moves.strays(d.layers??=[]).length,add=s=>note+=(note?' ':'')+s
   fn(d.layers)
-  const tidy=Edits.tidy(d.layers),settled=Moves.settle(tidy,strays)
-  if(settled!==tidy)note+=(note?' ':'')+'Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.'
+  const tidy=Moves.mark(Edits.tidy(d.layers)),settled=Moves.settle(tidy)
+  if(settled!==tidy)add('Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.')
+  if(Moves.strays(settled).length>strays)add('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động. Hãy chọn lớp đó để xem cách xử lý.')
   put(d.layers,settled)
   const told=note,saved=told||'Đã lưu'
   note=''

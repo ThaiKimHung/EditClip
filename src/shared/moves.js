@@ -73,12 +73,17 @@
   const scaled=v=>v===0?0:o.mul(strength,v)
   return {k:o.add(1,o.mul(strength,cover?cover*1.02+.002:k)),angle:scaled(angle),x:scaled(x),y:scaled(y)}
  }
- const cameraAt=(l,t,aspect)=>{const a=clean(l);return a&&camera(numbers,a,a.from+t,Motion.animated(l,t).opacity,aspect)}
- // The strength of a layer as an FFmpeg expression that can be multiplied. With keys it is a sum.
+ // The strength of a layer at a local time, and as an FFmpeg expression that can be multiplied: with keys it is a sum.
+ // Values that are no numbers count as full strength in both.
+ function strength(l,t){
+  const v=+Motion.animated(l,t).opacity
+  return Number.isFinite(v)?Math.max(0,Math.min(1,v)):1
+ }
  function level(l,clock){
   const expr=Motion.expression(l,'opacity',0,1,1,clock)
   return Number.isFinite(+expr)?expr:'('+expr+')'
  }
+ const cameraAt=(l,t,aspect)=>{const a=clean(l);return a&&camera(numbers,a,a.from+t,strength(l,t),aspect)}
  // Where the corners of the picture are read from, for the perspective filter. clock is the local time.
  function corners(l,clock,w,h){
   const a=clean(l),c=a&&camera(words,a,'('+clock+'+'+s(a.from)+')',level(l,clock),w/h)
@@ -110,16 +115,18 @@
    // It gets bright at t and then with every beat.
    const calm=t=>{
     const n=after(t),rises=[t,beat(n),beat(n+1),beat(n+2)].filter(v=>v<duration-1e-6)
-    return at+t>busy-1e-3&&[...seen,...rises.map(v=>at+v)].every((v,k,all)=>k<3||v-all[k-3]>1-1e-3)
+    // Frames round the times: the flashes of two layers may come a frame closer to each other than those of one.
+    return at+t>busy-1e-3&&[...seen,...rises.map(v=>at+v)].every((v,k,all)=>k<3||v-all[k-3]>(k-3<seen.length?1+FRAME:1)-1e-3)
    }
-   // The piece after a cut goes on with the flash it was cut in.
-   const goes=last&&Math.abs(last.at+last.duration-at)<.002&&follows(last.l,l)
-   let from=goes||first>1e-3&&calm(0)?0:Infinity
+   // The piece after a cut goes on with the flash it was cut in. When keys would make it brighter there, that rest of
+   // a flash is left out.
+   const goes=last&&Math.abs(last.at+last.duration-at)<.002&&follows(last.l,l),rises=goes&&first>1e-3&&flashAt(l,0)>flashAt(last.l,last.duration)+.04
+   let from=rises?first<duration?first:Infinity:goes||first>1e-3&&calm(0)?0:Infinity
    // Later than a second after the others every beat is free.
    for(let n=Math.max(0,Math.ceil((busy-1e-3-at-first)/step)),k=0;from===Infinity&&k<8&&beat(n)<duration-1e-6;n++,k++)if(calm(beat(n)))from=beat(n)
    out[i]=from
    if(from===Infinity)continue
-   const next=after(from),end=Math.ceil((duration-1e-6-first)/step)-1,mine=goes&&first>1e-3?[]:[at+from]
+   const next=after(from),end=Math.ceil((duration-1e-6-first)/step)-1,mine=goes&&!from&&first>1e-3?[]:[at+from]
    for(let n=Math.max(next,end-2);n<=end;n++)mine.push(at+beat(n))
    seen=[...seen,...mine].slice(-3)
    if(at+duration>=busy){busy=at+duration;last=x}
@@ -148,15 +155,27 @@
   if(q)out.push('format=yuv444p,drawgrid=w='+2*w+':h='+q.pitch+':x=-1:t='+q.pitch/2+':c=black@'+q.dark+":enable='"+during+"',format=yuv420p")
   return out
  }
- // since comes from lights(). flashExpr() has the strength of the layer in it.
- const flashAt=(l,t,since=0)=>{const a=clean(l);return a?.type==='flash'&&t>=since-1e-4?flash(numbers,a,a.from+t):0}
- const flashExpr=(l,clock,since=0)=>{const a=clean(l);return a?.type==='flash'&&since<l.duration?flash(words,a,'('+clock+'+'+s(a.from)+')')+(since>0?'*gte('+clock+','+s(since-1e-4)+')':'')+'*'+level(l,clock):''}
+ // The longest frame of an export.
+ const FRAME=1/24
+ // A flash keeps the strength that the layer has a frame after it began, because keys in between would make flashes of
+ // their own. since comes from lights().
+ function flashAt(l,t,since=0){
+  const a=clean(l)
+  if(a?.type!=='flash'||!(t>=since-1e-4))return 0
+  return flash(numbers,a,a.from+t)*strength(l,Math.max(0,Math.floor(a.rate*(a.from+t))/a.rate-a.from)+FRAME)
+ }
+ function flashExpr(l,clock,since=0){
+  const a=clean(l)
+  if(a?.type!=='flash'||since>=l.duration)return ''
+  const t='('+clock+'+'+s(a.from)+')',begun='(max(0,'+words.add('floor('+words.mul(a.rate,t)+')/'+s(a.rate),-a.from)+')+'+s(FRAME)+')'
+  return flash(words,a,t)+(since>0?'*gte('+clock+','+s(since-1e-4)+')':'')+'*'+level(l,begun)
+ }
  // The cameras of all layers above number `index` at a time of the timeline, in the order they are drawn.
  function cameras(layers,index,time,aspect){
   const out=[]
   for(let i=index+1;i<layers.length;i++){
    const l=layers[i],t=time-l.at
-   if(l.kind!=='adjust'||!l.act||l.hidden||t<0||t>=l.duration)continue
+   if(l.kind!=='adjust'||!l.act||l.hidden||!(t>=0&&t<l.duration))continue
    const c=cameraAt(l,t,aspect)
    if(c)out.push(c)
   }
@@ -179,26 +198,37 @@
   return p
  }
  const zoom=list=>list.reduce((k,c)=>k*c.k,1)
- const meet=(a,b)=>a.at<b.at+b.duration-1e-6&&b.at<a.at+a.duration-1e-6
+ const from=l=>+l.at||0,till=l=>from(l)+(+l.duration||0)
+ const meet=(a,b)=>from(a)<till(b)-1e-6&&from(b)<till(a)-1e-6
  const steers=l=>!l.hidden&&!!cameraAt(l,0,1)
  // An area that hides something and a layer that follows an object belong to the picture, so they lie below the
  // effects that move it. Above, the picture would move away under them. Gives that place, or -1 when all is well.
  const under=(layers,i,l=layers[i])=>l.kind!=='audio'&&!l.hidden&&(l.area||l.follow)?layers.findIndex((x,n)=>n<i&&steers(x)&&meet(x,l)):-1
- // It does not go there by itself when it may cover a photo or a video in between, which it would uncover. A hidden
- // one counts, because it can be shown again.
+ const picture=x=>(x.kind==='video'||x.kind==='image')&&!x.sticker
+ const covered=l=>Array.isArray(l.over)?l.over:[]
+ // Such a layer keeps the uids of the photos and videos that it has lain on, also when they are hidden or moved to
+ // another time later. It may cover them, so it never goes below them by itself. Writes into the layers.
+ function mark(layers){
+  layers.forEach((l,i)=>{
+   const on=l.kind!=='audio'&&(l.area||l.follow)?layers.filter((x,n)=>picture(x)&&(covered(l).includes(x.uid)||n<i&&meet(x,l))):[]
+   if(on.length)l.over=on.map(x=>x.uid)
+   else delete l.over
+  })
+  return layers
+ }
+ // The place below the effects to which it can go without uncovering anything, or -1.
  function free(layers,i,l=layers[i]){
   const to=under(layers,i,l)
-  return to<0||layers.slice(to,i).some(x=>(x.kind==='video'||x.kind==='image')&&!x.sticker&&meet(x,l))?-1:to
+  return to<0||layers.some((x,n)=>n>=to&&picture(x)&&(covered(l).includes(x.uid)||n<i&&meet(x,l)))?-1:to
  }
  const put=(layers,i,to,l)=>{const out=[...layers];out.splice(i,1);out.splice(to,0,l);return out}
- const strays=layers=>layers.filter((l,i)=>under(layers,i)>=0).map(({uid,kind,x,y,scale,at,duration})=>({uid,kind,x,y,scale,at,duration}))
- // Puts them there after an edit. before has the strays() from before it: those were left, and so are their pieces and
- // copies, because the user knows them where they are. The panel says what is wrong and offers lower().
- function settle(layers,before=[]){
-  const left=l=>before.some(b=>b.uid===l.uid||b.kind===l.kind&&b.x===l.x&&b.y===l.y&&b.scale===l.scale&&l.at>b.at-.002&&l.at+l.duration<b.at+b.duration+.002)
+ // Those that stay above an effect. The panel says what that means and offers lower().
+ const strays=layers=>layers.filter((l,i)=>under(layers,i)>=0)
+ // Puts the others there after an edit, see mark().
+ function settle(layers){
   for(let i=0;i<layers.length;i++){
    const to=free(layers,i)
-   if(to>=0&&!left(layers[i]))layers=put(layers,i,to,layers[i])
+   if(to>=0)layers=put(layers,i,to,layers[i])
   }
   return layers
  }
@@ -212,14 +242,16 @@
  }
  function lower(layers,i,time,aspect){
   const to=under(layers,i)
-  return to<0?layers:put(layers,i,to,sunk(layers,i,to,time,aspect))
+  if(to<0)return layers
+  const {over,...l}=sunk(layers,i,to,time,aspect)
+  return put(layers,i,to,l)
  }
  // Layer i as it is when it follows an object from now on. settle() may put it lower, where it keeps its place.
  function joining(layers,i,time,aspect){
   const to=under(layers,i)<0?free(layers,i,{...layers[i],follow:true}):-1
   return to<0?layers[i]:sunk(layers,i,to,time,aspect)
  }
- const api={types,clean,cut,stretch,lights,unseen,zoom,under,strays,settle,lower,joining,follows,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
+ const api={types,clean,cut,stretch,lights,unseen,zoom,under,mark,strays,settle,lower,joining,follows,strength,cameraAt,corners,cameras,seen,apart,grain,lines,filters,flashAt,flashExpr}
  if(typeof module!=='undefined'){module.exports=api;return}
  // The movement as CSS, with the middle of the frame as the fixed point.
  api.css=(list,w,h)=>{

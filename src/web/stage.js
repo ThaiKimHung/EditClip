@@ -136,14 +136,24 @@
     const [x,y]=own(lists[0]||[],dx,dy),step=[within(group,'x',x,time),within(group,'y',y,time)]
     return new Map(group.map(l=>[l.uid,step]))
    }
-   // Under different effects each one goes its own way, and all of them stop with the first one that is at the edge:
-   // first sideways, then up and down.
+   // Under different effects each one goes its own way. When one comes to the edge, all of them slide along it.
    if(group.some(l=>l.group)){
-    const room=(x,y,dx,dy)=>Math.max(0,Math.min(1,...group.flatMap((l,i)=>{
-     const start=own(lists[i],x,y),step=own(lists[i],dx,dy)
-     return places(l,time).flatMap(p=>[p.x??.5,p.y??.5].map((v,k)=>step[k]>1e-9?(1-v-start[k])/step[k]:step[k]<-1e-9?-(v+start[k])/step[k]:1))
-    })))
-    dx*=room(0,0,dx,0);dy*=room(dx,0,0,dy)
+    // How far each member goes to the right, left, down and up with dx and dy, and how far it can.
+    const walls=group.flatMap((l,i)=>{
+     const [a,b]=own(lists[i],1,0),[c,d]=own(lists[i],0,1),at=places(l,time)
+     return [['x',a,c],['y',b,d]].flatMap(([prop,p,q])=>{
+      const all=at.map(v=>v[prop]??.5),size=Math.hypot(p,q)
+      return [[p/size,q/size,Math.max(0,1-Math.max(...all))/size],[-p/size,-q/size,Math.max(0,Math.min(...all))/size]]
+     })
+    })
+    const beyond=([p,q,room])=>p*dx+q*dy-room
+    for(let n=0;n<200;n++){
+     const wall=walls.reduce((a,b)=>beyond(b)>beyond(a)?b:a),far=beyond(wall)
+     if(far<1e-7)break
+     dx-=far*wall[0];dy-=far*wall[1]
+    }
+    // Members at opposite edges can leave no way that keeps the shape.
+    if(walls.some(wall=>beyond(wall)>1e-4))dx=dy=0
    }
    return new Map(group.map((l,i)=>[l.uid,own(lists[i],dx,dy)]))
   }

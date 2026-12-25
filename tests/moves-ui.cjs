@@ -167,6 +167,19 @@ async function test(){
   assert.doesNotMatch(await panel.textContent(),/nằm trên một hiệu ứng động/)
   await click('#mlExport');assert.doesNotMatch(await page.textContent('#exNote'),/Có vùng che/);await click('#close')
 
+  // The same when the video is somewhere else for a while. The first of these edits is the first one after the project
+  // was opened, which knows nothing yet about what the area lies on.
+  await given([zoom,{...pip,duration:2},{...cover,duration:2}],'pip',1)
+  const block=uid=>page.locator('.lt-block[data-uid="'+uid+'"]'),pickRow=uid=>page.locator('.lt-row[data-uid="'+uid+'"] .lt-kind').click()
+  const later=async(uid,seconds)=>{const b=await block(uid).boundingBox(),l=await find(uid),px=b.width/l.duration*seconds,at=[b.x+b.width/2,b.y+b.height/2];await page.mouse.move(...at);await page.mouse.down();await page.mouse.move(at[0]+px/2,at[1],{steps:4});await page.mouse.move(at[0]+px,at[1],{steps:4});await page.mouse.up();await ready();return (await find(uid)).at}
+  assert.ok(await later('pip',3)>2.2,'the video is somewhere else')
+  await pickRow('zoom');await set('act-type','rgb');await set('act-type','zoom');assert.equal(await order(),'zoom pip cover');assert.match(await page.textContent('#mlStatus'),/nằm trên hiệu ứng động/)
+  assert.ok(await later('pip',-4)<.2);assert.equal(await order(),'zoom pip cover');await pickRow('cover');assert.match(await panel.textContent(),/giữ nguyên, vì đưa xuống sẽ làm lộ/)
+  // An area that lies on nothing but the main video still goes to it, although a photo or a video is there at another time.
+  assert.ok(await later('pip',4.5)>3.99);await seek(0);await click('#mlHide');assert.equal((await order()).split(' ').slice(1).join(' '),'zoom pip cover');assert.match(await page.textContent('#mlStatus'),/Đã đặt lớp dưới/)
+  // What it lies on is saved with the edit that puts it there, so a copy made right after that knows it too.
+  await seek(4.5);await click('#mlHide');assert.deepEqual((await rows()).at(-1).over,['pip'])
+
   // Words above the zoom that begin to follow an object go below it and stay where they are seen.
   await given([zoom,words],'words',4.5);const was=await away()
   await panel.locator('details',{hasText:'Bám theo vật thể'}).evaluate(x=>x.open=true);await panel.locator('[data-key="follow"]').click()
@@ -190,6 +203,27 @@ async function test(){
    const [a,b]=[shape(s0),shape(s)];assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])<.012,'group '+a+' became '+b)
   }
   const edges=(await rows()).filter(x=>x.group).flatMap(x=>[x.x,x.y]);assert.ok(edges.every(v=>v>=0&&v<=1)&&edges.some(v=>v<.01||v>.99),'at the edge '+edges)
+
+  // One of a group that touches the edge under a swing does not hold the others: they slide along it.
+  const swing={...base,uid:'swing',kind:'adjust',act:{type:'swing',power:1,rate:.5}}
+  for(const t of [.5,1.5])for(const y of [60,-60]){
+   await given([{...words,uid:'low',x:1,y:.5,group:'g2'},swing,{...words,uid:'high',x:.5,y:.45,group:'g2'}],'high',t)
+   const a=await spots(),at=a.find(s=>s[0]==='high'),from=[fr.x+at[1]*fr.width,fr.y+at[2]*fr.height]
+   await page.mouse.move(...from);await page.mouse.down();await page.mouse.move(from[0],from[1]+y/2,{steps:4});await page.mouse.move(from[0],from[1]+y,{steps:4});await page.mouse.up();await ready();await seek(t)
+   const b=await spots(),[p,q]=[shape(a),shape(b)],went=(b.find(s=>s[0]==='high')[2]-at[2])*fr.height
+   assert.ok(Math.abs(went-y)<8&&Math.hypot(p[0]-q[0],p[1]-q[1])<.012,'at '+t+' went '+went+' of '+y+', shape '+p+' became '+q);assert.ok((await rows()).filter(x=>x.group).every(l=>l.x>=0&&l.x<=1))
+  }
+
+  // Every flash keeps its strength while keys change that of the layer, also next to colours of the same layer.
+  await given([{...base,uid:'one',kind:'adjust',brightness:.3,act:{type:'flash',power:1,rate:1},keys:Array.from({length:60},(_,i)=>({t:i/10,opacity:i%2?.1:.9,ease:'hold'}))}],'one',1)
+  for(const t of [1,1.1,1.15,1.2,2.3]){
+   await seek(t);const [seen,want]=await page.evaluate(()=>{const n=[...document.querySelectorAll('#mlOverlay>*')].find(x=>x.style.backgroundImage.includes('255')),t=+document.querySelector('#mlSeek').value,white=/rgba\(255, 255, 255, ([\d.]+)\)/.exec(n?.style.backgroundImage||'');return [(+n?.style.opacity||0)*(white?+white[1]:/rgb\(255, 255, 255\)/.test(n?.style.backgroundImage||'')?1:0),Moves.flashAt(d.layers[0],t-d.layers[0].at)]})
+   assert.ok(want>.05&&Math.abs(seen-want)<.01,'flash at '+t+': '+seen+' want '+want)
+  }
+
+  // Numbers that are none do not stop the page.
+  await given([{...zoom,uid:'a',opacity:'x'},{...zoom,uid:'b',at:'x'},{...zoom,uid:'c',keys:[{t:0,opacity:'2'},{t:1,opacity:1e300}]},{...swing,uid:'d',at:{}},words],'words',2)
+  await page.locator('#mlView').focus();await page.keyboard.press('Space');await page.waitForFunction(()=>+document.querySelector('#mlSeek').value>2.6);await page.keyboard.press('Space')
 
   // One flash layer whose start was cut off is not told about another one.
   await given([{...base,uid:'one',kind:'adjust',act:{type:'flash',power:1,rate:3,from:.1,span:6}}],'one',1)

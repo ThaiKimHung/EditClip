@@ -276,7 +276,7 @@ function exportInfo(){
  const notes=[{mp4:'Video '+o.resolution+'p, '+(o.codec==='hevc'?'H.265':'H.264')+' và âm thanh AAC.',gif:'Ảnh động rộng 480 px, 12 khung/giây, không tiếng.',mp3:'Âm thanh MP3 192 kbps.',wav:'Âm thanh WAV không nén.'}[o.format]]
  if(o.format==='gif')notes.push(seconds>Track.gifSeconds?'Chỉ lấy '+Track.gifSeconds+' giây đầu.':'Dài tối đa '+Track.gifSeconds+' giây.')
  if(layers)notes.push('“Ghép” gồm các lớp phủ; “Xuất từng đoạn” không gồm lớp phủ.')
- if(layers&&video&&Moves.strays(d.layers).length)notes.push('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động nên có thể lệch khỏi vật. Hãy chọn lớp đó trong Dựng nhiều lớp để sửa.')
+ if(layers&&video&&Moves.strays(d.layers).length)notes.push('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động nên có thể lệch khỏi vật. Hãy xem lại lớp đó trong Dựng nhiều lớp.')
  notes.push('Tệp được lưu trong thư mục Renders.')
  $('exNote').textContent=notes.join(' ')
  $('merge').textContent=(video?'Ghép thành một video':'Ghép thành một tệp')+(layers?' (gồm các lớp)':'')
