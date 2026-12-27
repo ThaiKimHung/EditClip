@@ -122,7 +122,7 @@ async function page(browser,home,seconds=90){
   await sleep(500)
  }
 }
-const voice=require('./voice.cjs').files,title=[tool('llm/llama-cli'),'ai/title.gguf'],faces=['ai/face.onnx','ai/mesh.onnx'],split=['ai/separate/vocals.fp16.onnx','ai/separate/accompaniment.fp16.onnx']
+const voice=require('./voice.cjs').files,clone=require('./voice-clone.cjs').files,title=[tool('llm/llama-cli'),'ai/title.gguf'],faces=['ai/face.onnx','ai/mesh.onnx'],split=['ai/separate/vocals.fp16.onnx','ai/separate/accompaniment.fp16.onnx']
 const translation=['tokenizer.json','encoder_model_quantized.onnx','decoder_model_merged_quantized.onnx'].map(f=>'ai/translate/'+f)
 const there=f=>{
  if(f[0]!=='@')return fs.existsSync(p.resolve(root,f))
@@ -165,7 +165,7 @@ async function main(){
   say('');say('2. CHƯƠNG TRÌNH VÀ MÔ HÌNH')
   for(const name of ['ffmpeg','ffprobe']){const r=await run(tool(name),['-version'],{seconds:20});row(r.code===0,name,r.code===0?clean(r.out.split(/\r?\n/)[0]).slice(0,90):tail(r.out,1))}
   try{font();row(true,'Phông chữ')}catch(e){row(false,'Phông chữ',clean(e.message))}
-  const optional=[['Nhận dạng lời nói',tool('whisper-cli'),'bin/ggml-base.bin'],['Chọn cảnh theo nghĩa','ai/model.onnx','ai/tokenizer.json',words],['Tiêu đề AI',...title],['Bám mặt',...faces],['Xóa nền','ai/u2netp.onnx'],['Tìm cảnh chèn','ai/roll-mobilenet.onnx'],['Tách giọng',...split],['Dịch',...translation,words],['Giọng đọc',...voice,words]]
+  const optional=[['Nhận dạng lời nói',tool('whisper-cli'),'bin/ggml-base.bin'],['Chọn cảnh theo nghĩa','ai/model.onnx','ai/tokenizer.json',words],['Tiêu đề AI',...title],['Bám mặt',...faces],['Xóa nền','ai/u2netp.onnx'],['Tìm cảnh chèn','ai/roll-mobilenet.onnx'],['Tách giọng',...split],['Dịch',...translation,words],['Giọng đọc',...voice,words],['Nhân bản giọng',...clone]]
   for(const [name,...files] of optional){
    const gone=missing(files)
    if(gone.length)note(name,'chưa dùng được, thiếu '+gone.join(', '));else row(true,name)

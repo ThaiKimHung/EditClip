@@ -68,6 +68,29 @@ async function processStudio(req,dir,j,{speech,probe,media,ff,out}){
   }
   if(action==='summary'){Subs.validate(rows);return await summary(rows,j)}
   const source=media(id),m=await probe(source)
+  if(action==='clone'){
+   const name=Voice.title(req.name),start=Number(req.start)||0
+   if(req.consent!==true)throw Error('Hãy xác nhận bạn được phép dùng giọng này.')
+   if(!m.a)throw Error('Tệp nguồn không có âm thanh.')
+   if(start<0||start>=m.len)throw Error('Mốc bắt đầu nằm ngoài tệp mẫu.')
+   const Clone=require('./voice-clone.cjs'),load=file=>{const b=fs.readFileSync(p.join(dir,file));return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.length))}
+   j.status='Đọc giọng mẫu'
+   // Longer than what is used, for a pause at the start.
+   await ff(['-ss',String(start),'-i',source,'-t','15','-map','0:a:0','-ac','1','-ar',String(Clone.RATE),'-f','f32le','sample.raw'],dir,j)
+   check(j)
+   const data=await Clone.enroll(load('sample.raw'),async(wave,rate)=>{
+    fs.writeFileSync(p.join(dir,'wave.raw'),wave)
+    await ff(['-f','f32le','-ar',String(Clone.RATE),'-ac','1','-i','wave.raw','-ar',String(rate),'-f','f32le','rate.raw'],dir,j)
+    return load('rate.raw')
+   },j)
+   j.status='Đọc thử bằng giọng mới'
+   const made=p.join(dir,'voice.json'),wav=p.join(dir,'example.wav'),example=p.join(dir,'example.m4a')
+   fs.writeFileSync(made,JSON.stringify(data))
+   await Voice.synthesize('Xin chào, đây là giọng đọc mới. Mình sẽ đọc lời cho video của bạn.',wav,dir,j,{file:made})
+   await ff(['-i',wav,'-af','loudnorm=I=-17:TP=-2:LRA=9,aresample=44100','-c:a','aac','-b:a','88k',example],dir,j)
+   check(j)
+   return {id:Voice.add(name,data,example)}
+  }
   if(action==='recognize'){
    if(!m.a)throw Error('Tệp nguồn không có âm thanh.')
    const raw=await speech(id,lang,dir,j)

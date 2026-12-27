@@ -198,7 +198,21 @@ Lang.add({
  'Phiên bản này bị hỏng, không khôi phục được.':'This version is damaged and cannot be restored.',
  // server/voice-model.cjs
  'Tệp giọng đọc không đúng.':'Wrong voice file.',
+ // server/dubbing.cjs, voice-clone.cjs
+ 'Hãy xác nhận bạn được phép dùng giọng này.':'Confirm that you are allowed to use this voice.',
+ 'Mốc bắt đầu nằm ngoài tệp mẫu.':'The start time is outside the sample file.',
+ 'Đọc giọng mẫu':'Reading the voice sample',
+ 'Đọc thử bằng giọng mới':'Trying the new voice',
+ 'Xin chào, đây là giọng đọc mới. Mình sẽ đọc lời cho video của bạn.':'Hello, this is the new voice. I will read the words of your video.',
+ 'Thiếu tệp nhân bản giọng':'Missing voice cloning file',
+ 'Đoạn mẫu cần ít nhất':'The sample needs at least',
+ 'giây có tiếng nói rõ. Hãy chọn đoạn khác.':'seconds of clear speech. Choose another part.',
+ 'Lọc ồn giọng mẫu':'Removing noise from the sample',
+ 'Học giọng mẫu':'Learning the voice',
  // server/voice.cjs
+ 'Hãy đặt tên giọng dài từ 1 đến 60 ký tự.':'Give the voice a name of 1 to 60 characters.',
+ 'Không tìm thấy giọng này.':'This voice was not found.',
+ 'Thao tác với giọng không hợp lệ.':'Invalid voice action.',
  'Hãy nhập nội dung cần đọc.':'Enter the text to read.',
  'Đường dẫn WAV cần là đường dẫn tuyệt đối.':'The WAV path must be an absolute path.',
  'Thiếu tệp giọng đọc':'Missing voice file',

@@ -26,7 +26,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 | Bám theo vật thể | Bám vị trí, cỡ và góc xoay trong mặt phẳng hình của video gốc, chưa theo được vật quay nghiêng, tối đa 2 phút |
 | Cập nhật | Có nút kiểm tra bản mới, chưa tự tải và cài |
 | Clip ghép | Chưa chứa được chế độ hòa trộn, hiệu ứng động và lớp che mờ |
-| Giọng đọc | Tám giọng tiếng Việt ba miền chạy trên máy, chưa có nhân bản giọng |
+| Giọng đọc | 25 giọng tiếng Việt ba miền và nhân bản giọng từ đoạn mẫu 3 đến 8 giây, chạy trên máy, chỉ đọc tiếng Việt |
 | Tốc độ | Đường cong dùng cho video gốc, lớp phủ chỉ có một tốc độ |
 
 ## Chưa có

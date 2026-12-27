@@ -30,8 +30,8 @@ async function test(){
   await page.route(slow,async r=>{await new Promise(ok=>setTimeout(ok,1200));await r.continue()})
   for(let i=0;i<2;i++){await page.click('#openStudio');if(!i)await page.click('#duClose')}
   const list=page.locator('#duSpeaker')
-  await page.waitForFunction(()=>document.querySelector('#duSpeaker').options.length===8)
-  await page.waitForTimeout(400);assert.equal(await list.locator('option').count(),8)
+  await page.waitForFunction(()=>document.querySelector('#duSpeaker').options.length===25)
+  await page.waitForTimeout(400);assert.equal(await list.locator('option').count(),25)
   await page.unroute(slow)
   assert.deepEqual(await list.locator('optgroup').evaluateAll(x=>x.map(g=>g.label)),['Miền Bắc','Miền Trung','Miền Nam'])
   assert.equal(await list.inputValue(),'mai-anh')
@@ -64,6 +64,42 @@ async function test(){
    assert.deepEqual((await state()).dubbing.sources[0].rows.map(r=>r.audio.voice),['minh-triet','mai-anh'])
    d=await run('#duGenerate');assert.deepEqual(d.sources[0].rows.map(r=>r.audio.voice),['mai-anh','mai-anh'])
    await page.reload();await page.click('#openStudio');await page.waitForFunction(()=>document.querySelector('#duSpeaker').value==='mai-anh')
+   const lacks=require('./needs.cjs')(...require('./needs.cjs').clone)
+   if(lacks)console.log('No voice made: '+lacks)
+   else{
+    // A voice from a recording: what is missing is said, the voice is chosen, reads, keeps its name in English, and goes.
+    const says=text=>page.waitForFunction(t=>document.querySelector('#duMakerState').textContent.includes(t),text),kept=page.locator('#duRename')
+    assert.equal(await kept.isVisible(),false)
+    await page.click('#duTabVoice');await page.click('#duClone');assert.equal(await page.locator('#duFrom option').first().textContent(),'video.mp4')
+    await page.setInputFiles('#duFromInput',path.join(root,'ai/voice/vieneu/samples/minh-triet.m4a'))
+    await page.waitForFunction(()=>document.querySelector('#duFrom').selectedOptions[0].text==='minh-triet.m4a'&&document.querySelector('#duFromAudio').duration>2)
+    await page.click('#duMake');await says('đặt tên');await page.fill('#duNewName','Giọng đọc')
+    await page.click('#duMake');await says('xác nhận');await shot('voice-clone');await page.check('#duConsent')
+    d=await run('#duMake');const mine=d.speaker;assert.match(mine,/^[0-9a-f-]{36}$/);assert.equal(await list.inputValue(),mine)
+    assert.equal(await list.locator('option').count(),26);assert.equal(await list.locator('optgroup').first().getAttribute('label'),'Của bạn')
+    await page.click('#duSample');await page.waitForFunction(id=>{const a=document.querySelector('#duAudio');return a.src.endsWith(id)&&a.currentTime>.2},mine);await shot('voice-own')
+    d=await run('#duRead');assert.equal(d.voice.voice,mine)
+    // The tick is about one sample, and a video that was brought in is in the lists at once.
+    await page.click('#duClone');await page.check('#duConsent');await page.setInputFiles('#duFromInput',{name:'talk.mp4',mimeType:'video/mp4',buffer:fs.readFileSync(file('video.mp4'))})
+    await page.waitForFunction(()=>document.querySelector('#duFrom').selectedOptions[0].text==='talk.mp4');assert.equal(await page.isChecked('#duConsent'),false)
+    assert.deepEqual([await page.locator('#duSource option').count(),await page.locator('#sources .source').count()],[2,2]);assert.equal(await page.inputValue('#duSource'),video.id)
+    await page.click('#duMakerClose')
+    // A sample without speech makes no voice, and what was filled in is still there.
+    await page.click('#duClone');await page.selectOption('#duFrom',{label:'minh-triet.m4a'});await page.fill('#duFromStart','2.5');await page.fill('#duNewName','Ngắn');await page.check('#duConsent');await page.click('#duMake')
+    await page.waitForFunction(()=>/ít nhất 3 giây/.test(document.querySelector('#duMessage').textContent)&&!document.querySelector('#duBody').inert)
+    await page.click('#duClone');assert.equal(await page.inputValue('#duNewName'),'Ngắn');assert.equal(await page.inputValue('#duFromStart'),'2.5');await page.keyboard.press('Escape')
+    assert.ok(await page.locator('#dubDialog').isVisible())
+    await page.evaluate(()=>localStorage.setItem('lumacut.lang','en'));await page.reload();await page.click('#openStudio');await page.waitForFunction(id=>document.querySelector('#duSpeaker').value===id,mine)
+    assert.equal(await list.locator('option:checked').textContent(),'Giọng đọc');assert.equal(await list.locator('optgroup').first().getAttribute('label'),'Yours');assert.equal(await kept.textContent(),'Rename')
+    await page.click('#duClone');await shot('voice-clone-en');await page.click('#duMakerClose')
+    await page.evaluate(()=>localStorage.removeItem('lumacut.lang'));await page.reload();await page.click('#openStudio');await page.waitForFunction(id=>document.querySelector('#duSpeaker').value===id,mine)
+    page.once('dialog',x=>x.accept('Bình'));await kept.click();await page.waitForFunction(()=>document.querySelector('#duSpeaker').selectedOptions[0]?.text==='Bình'&&!document.querySelector('#duBody').inert)
+    page.once('dialog',x=>x.dismiss());await page.click('#duForget');assert.equal(await list.locator('option').count(),26)
+    page.once('dialog',x=>x.accept());await page.click('#duForget');await page.waitForFunction(()=>document.querySelector('#duSpeaker').value==='mai-anh'&&!document.querySelector('#duBody').inert)
+    assert.equal(await list.locator('option').count(),25);assert.deepEqual(fs.readdirSync(file('Voices')),[]);assert.equal(await kept.isVisible(),false)
+    assert.equal((await fetch(url+'voices/'+mine)).status,404)
+    await list.selectOption('minh-triet');await saved()
+   }
   }
   // Reading before the list is there, or without it, uses the voice of the project.
   await page.route(slow,r=>r.abort());await page.route(/\/run(\?|$)/,r=>{asked=r.request().postDataJSON();return r.fulfill({status:500,body:'{}'})})

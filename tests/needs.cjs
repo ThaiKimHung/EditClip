@@ -14,5 +14,6 @@ const needs=(...names)=>{
  return gone.length?'thiếu '+gone.join(', '):false
 }
 needs.voice=['onnxruntime-node','@huggingface/tokenizers',...require('../src/server/voice.cjs').files]
+needs.clone=[...needs.voice,...require('../src/server/voice-clone.cjs').files]
 needs.meaning=['onnxruntime-node','@huggingface/tokenizers','ai/model.onnx','ai/tokenizer.json']
 module.exports=needs

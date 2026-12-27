@@ -141,6 +141,11 @@ const server=http.createServer(async(req,res)=>{
  if(spec.action==='relink')watch.relink(spec.id,spec.source,spec.replacement)
  return json(result)
  }
+ if(path==='voices'){
+ // A job may be reading with it.
+ if(job.busy)throw Error('Chờ tác vụ hiện tại hoàn tất.')
+ return json(require('./voice.cjs').change(JSON.parse(body)))
+ }
  if(path==='versions')return json(projects.version(pid,JSON.parse(body)))
  if(path==='templates')return json(await projects.templateChange(pid,JSON.parse(body)))
  if(path==='storage')return json(resources.clean(JSON.parse(body)))

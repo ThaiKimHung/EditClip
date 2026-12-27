@@ -1,6 +1,6 @@
 'use strict'
 // The process that reads text aloud for voice.cjs. It keeps the voice in memory between sentences, and stopping it is
-// how a job is cancelled. Messages: {text,voice,output} in, {piece,total}, {done} or {error} out; with
+// how a job is cancelled. Messages: {text,voice,output} in, with the file of a voice that was made here, {piece,total}, {done} or {error} out; with
 // `last` this process ends.
 const fs=require('node:fs'),p=require('node:path')
 const Text=require('./voice-text.cjs'),{model,RATE}=require('./voice-model.cjs')
@@ -61,9 +61,9 @@ if(require.main===module){
  let loading
  const load=async()=>{const [reader,m]=await Promise.all([Text.reader(folder),model(folder)]);return {reader,m}}
  const voices=JSON.parse(fs.readFileSync(p.join(folder,'voices.json'),'utf8'))
- process.on('message',async({text,voice,output})=>{
+ process.on('message',async({text,voice,file,output})=>{
   try{
-   const parts=await read(text,voices.find(v=>v.id===voice)||voices[0],await (loading??=load()),(i,n)=>process.send({piece:i,total:n}))
+   const parts=await read(text,file?JSON.parse(fs.readFileSync(file,'utf8')):voices.find(v=>v.id===voice)||voices[0],await (loading??=load()),(i,n)=>process.send({piece:i,total:n}))
    if(!parts.length)return process.send({error:'Không có chữ nào đọc được trong nội dung này.'})
    fs.writeFileSync(output,wav(parts))
    process.send({done:true})

@@ -23,7 +23,7 @@
  </div>
  <div class="du-pane">
  <div class="du-bar du-tabs"><button id="duTabLines">Dịch và phụ đề</button><button id="duTabVoice">Giọng đọc</button><button id="duTabScript">Tóm tắt</button></div>
- <div class="du-bar" id="duVoices"><label>Giọng<select id="duSpeaker"></select></label><button id="duSample">▶ Nghe thử giọng</button></div>
+ <div class="du-bar" id="duVoices"><label>Giọng<select id="duSpeaker"></select></label><button id="duSample">▶ Nghe thử giọng</button><button id="duClone">＋ Nhân bản giọng</button><button id="duRename" hidden>Đổi tên</button><button id="duForget" hidden>Xóa giọng</button></div>
  <div id="duLines">
  <div class="du-bar">
  <select id="duLang" aria-label="Ngôn ngữ gốc"><option value="en">Tiếng Anh</option><option value="zh">Tiếng Trung</option><option value="ja">Tiếng Nhật</option><option value="ko">Tiếng Hàn</option><option value="vi">Tiếng Việt</option></select>
@@ -41,6 +41,20 @@
  const output=el('dialog','')
  output.id='duExportDialog'
  output.innerHTML='<button>Đóng</button><a>Tải MP4</a><video controls playsinline></video>'
+ const maker=el('dialog','')
+ maker.id='duMaker'
+ maker.setAttribute('aria-labelledby','duMakerTitle')
+ maker.innerHTML=`<h3 id="duMakerTitle">Nhân bản giọng</h3>
+ <p>Chọn chỗ có 3 đến 8 giây chỉ một người nói rõ, không có nhạc. Giọng mẫu và giọng mới chỉ nằm trên máy này.</p>
+ <label>Giọng mẫu<select id="duFrom"></select></label>
+ <div class="du-bar"><button id="duFromFile">＋ Chọn tệp</button><button id="duFromMic">● Thu âm</button><input id="duFromInput" type="file" accept=".wav,.mp3,.m4a,.ogg,.mp4,.webm,.mov,.mkv" hidden></div>
+ <audio controls id="duFromAudio" aria-label="Nghe giọng mẫu"></audio>
+ <label>Bắt đầu từ giây<input type="number" id="duFromStart" min="0" step="0.1" value="0"><button id="duFromHere">Lấy chỗ đang nghe</button></label>
+ <label>Tên giọng<input id="duNewName" maxlength="60"></label>
+ <label><input type="checkbox" id="duConsent"> Đây là giọng của tôi, hoặc người có giọng này đã đồng ý cho tôi dùng</label>
+ <p id="duMakerState" role="status"></p>
+ <div class="du-bar"><button class="primary" id="duMake">Tạo giọng</button><button id="duMakerClose">Đóng</button></div>`
+ modal.append(maker)
  document.body.append(modal,output)
  const video=$('duVideo'),audio=$('duAudio'),source=$('duSource'),player=output.querySelector('video')
  const db=()=>project.dubbing??={sources:[],text:''}
@@ -113,20 +127,111 @@
  // The voices that read, by region. The choice belongs to the project.
  async function speakers(){
   const list=$('duSpeaker')
-  if(!list.options.length)try{
+  // Asked for each time, since another tab may have made or deleted a voice.
+  try{
    const voices=await api('voices'),styles={tin_tuc:'tin tức',tu_nhien:'tự nhiên',doc_truyen:'kể chuyện'}
    // All at once: the window may have been opened a second time while the list was on its way.
-   list.replaceChildren(...['Bắc','Trung','Nam'].map(region=>{
-    const group=el('optgroup','');group.label='Miền '+region
-    group.append(...voices.filter(x=>x.region===region).map(x=>new Option(x.name+' · '+(x.gender==='male'?'nam':'nữ')+', '+(styles[x.style]||'tự nhiên'),x.id)))
+   list.replaceChildren(...['Của bạn','Bắc','Trung','Nam'].map((region,i)=>{
+    const group=el('optgroup','');group.label=i?'Miền '+region:region
+    group.append(...voices.filter(x=>i?x.region===region:x.own).map(x=>{
+     const row=new Option(i?x.name+' · '+(x.gender==='male'?'nam':'nữ')+', '+(styles[x.style]||'tự nhiên'):x.name,x.id)
+     // A name the person chose is not translated.
+     if(x.own)row.translate=false
+     return row
+    }))
     return group
    }).filter(group=>group.children.length))
   }catch(e){message(Track.friendly(e))}
   list.value=db().speaker||''
-  if(list.selectedIndex<0)list.selectedIndex=0
-  $('duSample').disabled=!list.value
+  // The voices of the person come first in the list, but the usual voice stays the first of the others.
+  if(list.selectedIndex<0)list.value=list.querySelector('option:not([translate=no])')?.value
+  picked()
  }
- $('duSpeaker').onchange=()=>{db().speaker=$('duSpeaker').value;persist()}
+ function picked(){
+  const row=$('duSpeaker').selectedOptions[0]
+  $('duSample').disabled=!row
+  $('duRename').hidden=$('duForget').hidden=!row||row.translate
+ }
+ $('duSpeaker').onchange=()=>{db().speaker=$('duSpeaker').value;picked();persist()}
+ // Reads the list again, with this voice chosen or the usual one.
+ async function relist(id){
+  db().speaker=id
+  await speakers();await persist()
+ }
+ async function changeVoice(action,name){
+  const id=$('duSpeaker').value
+  setBusy(true,false)
+  try{
+   await api('voices',{action,id,name})
+   await relist(action==='rename'?id:undefined)
+   message(action==='rename'?'Đã đổi tên giọng.':'Đã xóa giọng. Câu đã đọc vẫn giữ nguyên.')
+  }catch(e){await speakers();message(Track.friendly(e))}finally{setBusy(false)}
+ }
+ on('duRename',()=>{
+  const old=$('duSpeaker').selectedOptions[0].text,name=prompt('Tên giọng',old)?.trim().slice(0,60)
+  if(name&&name!==old)changeVoice('rename',name)
+ })
+ on('duForget',()=>{if(confirm('Xóa hẳn giọng này khỏi máy? Các dự án khác đang chọn giọng này sẽ chuyển về giọng mặc định.'))changeVoice('remove')})
+
+ const sample=$('duFromAudio'),say=t=>$('duMakerState').textContent=t
+ function samples(id=$('duFrom').value){
+  const list=$('duFrom')
+  list.replaceChildren(...project.assets.filter(m=>m.a&&!m.image).map(m=>new Option(m.name,m.id)))
+  if(!list.options.length)list.add(new Option('Chưa có tệp nào có tiếng',''))
+  if(id&&asset(id))list.value=id
+  if(list.selectedIndex<0)list.selectedIndex=0
+  list.onchange()
+ }
+ $('duFrom').onchange=()=>{
+  const id=$('duFrom').value
+  $('duMake').disabled=$('duFromHere').disabled=!id
+  if(id===sample.dataset.id)return
+  sample.dataset.id=id;$('duFromStart').value=0
+  // It was said about the other sample.
+  $('duConsent').checked=false
+  if(id)sample.src='file/'+id
+  else sample.removeAttribute('src')
+ }
+ // The sample joins the files of the project, where it can be found and used again.
+ async function bring(f){
+  const ext=f.name.split('.').pop().toLowerCase()
+  if(!['wav','mp3','m4a','ogg','mp4','webm','mov','mkv'].includes(ext))throw Error('Tệp mẫu không hỗ trợ.')
+  const m={...await api('import/'+ext,f),name:f.name,enabled:false}
+  project.assets.push(m)
+  if(m.video){sources();populate(source.value)}
+  await persist()
+  if(!m.a)throw Error('Tệp nguồn không có âm thanh.')
+  return m
+ }
+ on('duClone',()=>{
+  video.pause();audio.pause();say('')
+  $('duFromMic').hidden=!window.VoiceRecorder
+  samples();maker.showModal()
+ })
+ on('duMakerClose',()=>maker.close())
+ maker.onclose=()=>sample.pause()
+ maker.oncancel=e=>{if(running)e.preventDefault()}
+ on('duFromHere',()=>$('duFromStart').value=sample.currentTime.toFixed(1))
+ on('duFromFile',()=>$('duFromInput').click())
+ $('duFromInput').onchange=async e=>{
+  const f=e.target.files[0];e.target.value=''
+  if(!f)return
+  setBusy(true,false);say('Đang nhập '+f.name)
+  try{samples((await bring(f)).id);say('')}
+  catch(err){say(Track.friendly(err))}finally{setBusy(false)}
+ }
+ on('duFromMic',()=>{sample.pause();window.VoiceRecorder.open({upload:bring,done:m=>samples(m.id)})})
+ on('duMake',()=>{
+  const name=$('duNewName').value.trim()
+  if(!name){say('Hãy đặt tên cho giọng mới.');return $('duNewName').focus()}
+  if(!$('duConsent').checked){say('Hãy xác nhận bạn được phép dùng giọng này.');return $('duConsent').focus()}
+  // What was filled in stays for another try; the row at the bottom shows how the work goes.
+  maker.close()
+  work('clone',{id:$('duFrom').value,name,start:+$('duFromStart').value||0,consent:true},async made=>{
+   $('duNewName').value='';$('duConsent').checked=false
+   await relist(made.id)
+  })
+ })
  on('duSample',()=>{
   video.pause();$('duListen').hidden=true
   audio.src='voices/'+$('duSpeaker').value
@@ -156,7 +261,7 @@
  }
  function setBusy(value,cancel=true){
   running=busy=value
-  $('duBody').inert=modal.querySelector('.du-top').inert=value
+  $('duBody').inert=modal.querySelector('.du-top').inert=maker.inert=value
   $('duStop').hidden=!value||!cancel
   if(value){video.pause();audio.pause()}
  }
@@ -268,7 +373,7 @@
     if(r.error)throw Error(r.error)
     if(!r.busy){
      if(r.mode!=='studio'||r.result==null)throw Error('Tác vụ đã bị thay thế.')
-     accept(r.result)
+     await accept(r.result)
      renderRows();renderScript();controls()
      if(await persist())message(action==='export'?'Đã lưu '+d.last+' trong Renders.':action==='recognize'&&!d.rows.length?'Không có lời rõ. Hãy nhập SRT hoặc thêm câu.':'Đã xong và lưu vào dự án.')
      break

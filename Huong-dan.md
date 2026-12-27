@@ -19,7 +19,7 @@ Phần này chưa được thử với video thật trên Windows. Hãy chạy m
 - **Tác vụ bị ngắt.** Sau khi mở lại, bấm **Tiếp tục**. Ứng dụng dùng lại kết quả phân tích và các clip đã xuất xong nếu video nguồn và thiết lập không đổi.
 - **Bản nháp.** Chỉnh sửa chưa lưu được giữ trong trình duyệt. Khi mở lại dự án, chọn khôi phục hoặc mở thành dự án riêng nếu dự án đã được sửa ở nơi khác.
 - **Thống kê.** Xem số lượt, tỷ lệ lỗi, thời gian và dung lượng theo preset, theo kênh. Lượt bị ngắt do tắt dịch vụ không có trong lịch sử.
-- **Sao lưu.** Ngoài Projects, Media và Renders, hãy giữ thêm Channels.json, Watch.json và History.jsonl.
+- **Sao lưu.** Ngoài Projects, Media và Renders, hãy giữ thêm Voices, Channels.json, Watch.json và History.jsonl.
 
 ## Dựng phim nâng cao 1.0 (đang thử nghiệm)
 
@@ -96,9 +96,11 @@ Mở **AI Studio** từ thanh trái của AI Clips. Chọn video trong dự án 
 
 1. Chọn ngôn ngữ gốc rồi bấm **Nhận dạng**. Có thể nhập SRT UTF-8 có mốc tương đối theo video. Với SRT song ngữ, đánh dấu **SRT hai thứ tiếng** trước khi nhập. Dòng đầu là lời gốc, dòng sau là bản dịch.
 2. Bấm **Dịch sang tiếng Việt** cho tiếng Anh, Trung, Nhật hoặc Hàn. Đối chiếu tên người, địa danh, số liệu và nghĩa câu. Mô hình dịch từng câu riêng nên có thể nhầm đại từ hoặc ngữ cảnh. Sửa ô bên phải để hiệu đính. Nếu nhận dạng tiếng Việt, ứng dụng điền sẵn lời Việt.
-3. Chọn **Giọng**: có tám giọng nam nữ của ba miền, bấm **▶ Nghe thử giọng** để so sánh. Nhấn **Đọc toàn bộ** hoặc **Đọc lại** trên một câu. Dùng **Nghe** để kiểm tra WAV. Giọng đọc tự điều chỉnh theo thời lượng. **Đọc toàn bộ** đọc lại cả những câu đã đọc bằng giọng khác, còn **Xuất MP4** giữ nguyên chúng, nên bạn có thể dùng hai giọng cho hai người nói. Nếu lời quá nhanh, rút ngắn câu hoặc nới mốc, tránh chồng sang câu sau. Bản dịch và mốc được lưu theo từng nguồn trong dự án.
+3. Chọn **Giọng**: có 25 giọng nam nữ của ba miền, bấm **▶ Nghe thử giọng** để so sánh. Nhấn **Đọc toàn bộ** hoặc **Đọc lại** trên một câu. Dùng **Nghe** để kiểm tra WAV. Giọng đọc tự điều chỉnh theo thời lượng. **Đọc toàn bộ** đọc lại cả những câu đã đọc bằng giọng khác, còn **Xuất MP4** giữ nguyên chúng, nên bạn có thể dùng hai giọng cho hai người nói. Nếu lời quá nhanh, rút ngắn câu hoặc nới mốc, tránh chồng sang câu sau. Bản dịch và mốc được lưu theo từng nguồn trong dự án.
 4. **Tách giọng và nhạc** tạo hai tệp WAV trong kho tư liệu. Hãy nghe thử vì giọng và nhạc có thể còn lẫn nhau. Chọn nhạc đã tách, giảm âm lượng tiếng gốc hoặc tắt nền khi lồng tiếng.
 5. Chọn chế độ phụ đề rồi **Tải SRT** hoặc **Xuất MP4**. Khi bật lồng tiếng, ứng dụng dùng lại câu đã tạo và đọc lại câu thay đổi. Khi tắt, phim giữ tiếng gốc. MP4 ghi vào Renders và hiển thị để kiểm tra. Phụ đề được in trực tiếp lên hình nếu đã bật. Kiểm tra font chữ trên máy khi xuất chữ Hán, Nhật hoặc Hàn.
+
+**Nhân bản giọng** tạo giọng đọc mới từ một đoạn ghi âm. Bấm **＋ Nhân bản giọng**, chọn tệp có sẵn trong dự án, nhập tệp khác hoặc thu âm. Tìm chỗ có 3 đến 8 giây chỉ một người nói rõ rồi bấm **Lấy chỗ đang nghe**. Đoạn có nhạc nên được **Tách giọng và nhạc** trước. Chỉ dùng giọng của bạn hoặc của người đã đồng ý. Giọng mới nằm ở nhóm **Của bạn** trong mọi dự án, có thể đổi tên hoặc xóa, và chỉ lưu trên máy này. Xóa giọng không xóa tệp mẫu trong Media. Hãy nghe thử trước khi dùng, vì giọng mới có thể chưa giống hẳn.
 
 **Giọng đọc** tạo WAV từ văn bản tiếng Việt ngay cả khi chưa có video. **Tóm tắt** chọn các câu tiêu biểu theo ngữ nghĩa, giữ thứ tự và mốc nguồn, ưu tiên lời Việt đã dịch. Nhấn từng mốc để nghe lại, sửa nội dung rồi tải TXT hoặc chuyển sang giọng đọc. Khi sửa lời hoặc mốc nguồn, cần tạo lại tóm tắt.
 
