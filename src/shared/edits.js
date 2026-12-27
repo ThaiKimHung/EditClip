@@ -19,7 +19,8 @@ const Sound=()=>node?require('./sound.js'):window.Sound
  function groups(layers){
   const all=new Map()
   for(const l of layers){const id=groupOf(l);if(id)all.set(id,[...all.get(id)||[],l.uid])}
-  for(const [id,uids] of all)if(uids.length<2)all.delete(id)
+  // An opened compound (compound.js) stays a group with one layer, or its look would be forgotten.
+  for(const [id,uids] of all)if(uids.length<2&&!id.startsWith('c-'))all.delete(id)
   return all
  }
  const members=(layers,uid)=>groups(layers).get(groupOf(layers.find(l=>l.uid===uid)))||[uid]
@@ -117,6 +118,27 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   const d=clamp(delta,-Math.min(...moving.map(l=>l.at)),Math.max(0,span-Math.max(...moving.map(end))))
   return layers.map(l=>moving.includes(l)?{...l,at:Math.max(0,l.at+d)}:l)
  }
+ // Ctrl+drag: copies of the unlocked layers among `uids`, moved together by `delta`. The originals stay.
+ function copyMove(layers,uids,delta,span,newId){
+  const next=duplicate(layers,new Set(layers.filter(l=>uids.has(l.uid)&&!l.locked).map(l=>l.uid)),span,newId)
+  return {layers:move(next.layers,new Set(next.made),delta,span),made:next.made}
+ }
+ // "[" and "]": the unlocked layers with something before, or after, t.
+ const beside=(layers,t,side)=>layers.filter(l=>!l.locked&&(side==='left'?l.at<t-.001:end(l)>t+.001)).map(l=>l.uid)
+ // The in/out range of the finished timeline. Anything unusable means the whole of it.
+ function cleanRange(r,span){
+  if(!Number.isFinite(r?.from)||!Number.isFinite(r.to))return null
+  const from=clamp(r.from,0,span),to=clamp(r.to,0,span)
+  return to-from>SHORT-1e-6?{from,to}:null
+ }
+ // I and O put one end at t. The other goes back to the edge of the timeline when it is no longer beyond it.
+ function setRange(r,side,t,span){
+  const start=side==='from',next={...cleanRange(r,span)||{from:0,to:span},[side]:start?clamp(t,0,Math.max(0,span-SHORT)):clamp(t,Math.min(SHORT,span),span)}
+  if(next.to-next.from<SHORT-1e-6)next[start?'to':'from']=start?span:0
+  return cleanRange(next,span)
+ }
+ // A dragged end of a clean range stops short of the other one.
+ const dragRange=(r,side,t,span)=>cleanRange({...r,[side]:side==='from'?clamp(t,0,r.to-SHORT):clamp(t,r.from+SHORT,span)},span)
  // Layers end with the main video. Returns null for a layer that would start after it.
  const fit=(l,span)=>l.at>span-SHORT+1e-6?null:end(l)>span+1e-6?slice(l,0,span-l.at):l
  function paste(items,t,span,newId){
@@ -128,7 +150,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   return {layers:[...layers,...made],made:made.map(l=>l.uid)}
  }
  // Fields that say what a layer is and when it plays. Everything else is its look, so new fields are copied too.
- const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words','group','sticker','over']
+ const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words','group','sticker','over','inside']
  // An adjustment of everything and one that hides an area do not take each other's look: the area would be gone.
  const family=l=>l.kind==='text'||l.kind==='subtitle'?'text':l.kind==='audio'?'sound':l.kind==='adjust'?['circle','rect'].includes(l.area?.shape)?'area':'adjust':'picture'
  function pasteLook(layers,uids,source){
@@ -166,7 +188,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   const kind=m.image?'image':m.video?'video':'audio'
   let next={...l,kind,id:m.id}
   // Beats and volume points are times in the old source.
-  delete next.beats;delete next.volKeys;delete next.alpha;delete next.sticker
+  delete next.beats;delete next.volKeys;delete next.alpha;delete next.sticker;delete next.inside
   if(m.alpha)next.alpha=true
   if(kind==='image')return {...next,offset:0,speed:1,reverse:false}
   const speed=l.speed||1,duration=Math.min(l.duration,m.len/speed)
@@ -183,7 +205,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   const head=local>=SHORT,tail=l.duration-local>=SHORT,at=head?t:l.at
   // With a piece on both sides this is a cut; otherwise the video stays whole and keeps both its ends.
   const [before,after]=head&&tail?cutAt(l,local):head?[slice(l,0,local),null]:[null,{...l}]
-  const {keys,speed,reverse,offset,volume,muted,beats,volKeys,alpha,fadeIn,animIn,fadeOut,animOut,follow,...look}=l
+  const {keys,speed,reverse,offset,volume,muted,beats,volKeys,alpha,fadeIn,animIn,fadeOut,animOut,animLoop,follow,...look}=l
   const image={...look,...Motion.pose(l,local),uid:newId(),kind:'image',id:still,at,duration:Math.min(STILL,span-at),offset:0,speed:1,reverse:false,keys:[],transition:''}
   const rest=after&&fit({...after,uid:head?newId():l.uid,at:at+image.duration},span)
   return {layers:layers.flatMap(x=>x===l?[before,image,rest].filter(Boolean):[x]),made:image.uid}
@@ -235,6 +257,6 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   }
   return {layers:layers.map(l=>placed.get(l)||l),count:placed.size}
  }
- const api={groups,members,expand,tidy,group,ungroup,targets,close,remove,split,trim,move,fit,paste,duplicate,pasteLook,family,resize,replaceSource,ownSource,freeze,beatTimes,beatPoints,beatLayout,cleanMarkers,toggleMarker,nextMarker,sourceAt}
+ const api={groups,members,expand,tidy,group,ungroup,targets,close,remove,split,trim,move,fit,paste,duplicate,pasteLook,family,resize,replaceSource,ownSource,freeze,beatTimes,beatPoints,beatLayout,cleanMarkers,toggleMarker,nextMarker,sourceAt,copyMove,beside,cleanRange,setRange,dragRange}
  if(node)module.exports=api;else window.Edits=api
 })()

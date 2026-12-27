@@ -1,16 +1,18 @@
-#layersWindow[open]{display:grid;grid-template-rows:56px minmax(240px,1fr) 245px;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#10141b;overflow:auto}
+#layersWindow[open]{display:grid;grid-template-rows:56px minmax(240px,1fr) var(--pane-timeline,245px);inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#10141b;overflow:auto}
 .ml-top,.ml-controls,.ml-left>div{display:flex;align-items:center;gap:7px}
 .ml-top,.ml-controls{padding:8px 12px;background:#181d26}
 .ml-top strong{white-space:nowrap;color:var(--mint)}
 .ml-top button,.ml-left button{white-space:nowrap}
 #mlStatus{min-width:0;color:#a7dbc9;max-height:40px;overflow:auto;overflow-wrap:anywhere;font-size:12px}
-.ml-main{display:grid;grid-template-columns:215px minmax(300px,1fr) 290px;min-height:0;gap:1px;background:#303744}
+.ml-main{display:grid;grid-template-columns:var(--pane-mlleft,215px) minmax(300px,1fr) var(--pane-mlright,290px);min-height:0;gap:1px;background:#303744}
 .ml-left{overflow:auto;min-height:0;background:#151922;padding:0 12px 12px}
 .ml-left h3{margin:13px 0 8px}
 .ml-left>button,.ml-left>select,.ml-left>div{margin-bottom:6px;width:100%}
 .ml-left>div button{flex:1}
 .ml-left p{font-size:12px;color:#a5afc0}
-.ml-middle{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) 46px}
+.ml-middle{min-height:0;display:grid;grid-template:minmax(0,1fr) 46px/minmax(0,1fr)}
+.ml-controls{overflow-x:auto}
+.ml-controls>*{flex-shrink:0}.ml-controls>#mlSeek{flex:1 1 60px;min-width:60px}
 #mlView{display:grid;place-items:center;min-height:0;background:#090c12;overflow:hidden}
 #mlFrame{position:relative;overflow:hidden;container-type:size;background:#000}
 #mlTitle,#mlCaption{position:absolute;inset:8% 4% auto;overflow-wrap:anywhere;text-align:center;font:bold 6.3cqmin Arial;text-shadow:0 1px 4px #000}
@@ -69,3 +71,11 @@
 .ml-replace div{display:flex;justify-content:flex-end;gap:7px}
 #mlRecord[hidden]{display:none}
 #layersWindow .ml-left>div #mlFreeze,#layersWindow .ml-left>div #mlReplace{white-space:normal;line-height:1.25;font-size:12px;padding:6px 4px}
+/* The window where masks are drawn */
+.mk-window{width:min(1010px,96vw);max-width:none;max-height:96dvh;overflow:auto}
+.mk-bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:8px 0}
+.mk-bar [aria-pressed=true]{background:#193934;color:var(--mint)}
+.mk-area{position:relative;margin:auto}
+.mk-area canvas{display:block;width:100%;height:100%;touch-action:none;cursor:crosshair}
+.mk-dots button{position:absolute;width:16px;height:16px;padding:0;border-radius:50%;border:2px solid #07120f;background:var(--mint);transform:translate(-50%,-50%);touch-action:none;cursor:move}
+.mk-dots button:focus-visible{outline:3px solid #fff}

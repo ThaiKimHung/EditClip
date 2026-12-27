@@ -1,4 +1,4 @@
-.lt-host{min-width:0;min-height:0;height:245px;display:grid;grid-template-rows:39px minmax(0,1fr);background:#11151d;border-top:1px solid #333945;color:#e7ebf4;overflow:hidden;font:12px "Segoe UI",sans-serif;user-select:none;font-variant-numeric:tabular-nums}
+.lt-host{min-width:0;min-height:0;height:var(--pane-timeline,245px);display:grid;grid-template:39px minmax(0,1fr)/minmax(0,1fr);background:#11151d;border-top:1px solid #333945;color:#e7ebf4;overflow:hidden;font:12px "Segoe UI",sans-serif;user-select:none;font-variant-numeric:tabular-nums}
 .lt-toolbar,.lt-label{display:flex;align-items:center;gap:6px}
 .lt-toolbar{padding:5px 12px;border-bottom:1px solid #2b313e}
 .lt-stamp{color:#72f0cf;font-size:14px;font-weight:600;min-width:76px}
@@ -58,3 +58,13 @@
 .lt-markerform .lt-input{display:block;width:100%;margin-top:4px}
 .lt-markerform .lt-actions{display:flex;justify-content:flex-end;gap:6px}
 .lt-thumb:not([src]){visibility:hidden}
+.lt-range{position:absolute;top:0;height:4px;background:#69efd0;pointer-events:none}
+.lt-host .lt-ruler button.lt-handle{position:absolute;top:0;z-index:1;width:8px;height:24px;min-width:0;padding:0;border:0;border-radius:0 3px 3px 0;background:#69efd0;cursor:ew-resize;touch-action:none}
+/* Each handle lies inside the range, so neither leaves the ruler at an end of the timeline. */
+.lt-host .lt-ruler button.lt-handle[data-side=to]{transform:translateX(-100%);border-radius:3px 0 0 3px}
+.lt-host .lt-ruler button.lt-handle[hidden]{display:none}
+.lt-outside{position:absolute;top:25px;bottom:0;z-index:1;background:#05070a80;pointer-events:none}
+.lt-peek{position:absolute;top:0;bottom:0;z-index:2;width:1px;background:#ffd166;pointer-events:none}
+.lt-ghost{position:absolute;z-index:2;height:37px;margin-top:2px;border:2px dashed #69efd0;border-radius:5px;background:#69efd044;pointer-events:none}
+.lt-blade .lt-block:not([data-kind=base]),.lt-blade .lt-edge{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24'%3E%3Cpath d='M9 1h5v14l-5 8z' fill='white' stroke='black'/%3E%3C/svg%3E") 9 22,crosshair}
+.lt-range[hidden],.lt-outside[hidden],.lt-peek[hidden]{display:none}

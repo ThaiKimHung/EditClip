@@ -4,7 +4,14 @@
 ;(()=>{
  const all=()=>d.clips.flatMap(c=>c.lines)
  const note=(tag,text,cls)=>{const node=document.createElement(tag);node.textContent=text;if(cls)node.className=cls;return node}
- for(const [id,name] of Object.entries(TextStyle.families))for(const select of ['capFont','titleFont'])$(select).add(new Option(name,id))
+ for(const select of ['capFont','titleFont'])TextStyle.menu($(select),'arial')
+ addEventListener('fonts',()=>{if(loaded){sync.style();tick()}})
+ // Says why Arial is drawn instead of the chosen font.
+ function fontNote(id,font,texts,what){
+  const gone=TextStyle.missing(font)
+  $(id).hidden=!gone&&CaptionStyle.font(font,texts)===font
+  $(id).textContent=gone?'Máy này không có phông “'+font.slice(4)+'” nên '+what+' dùng Arial.':'Phông này thiếu dấu tiếng Việt nên '+what+' dùng Arial.'
+ }
  for(const [id,name] of Object.entries(CaptionStyle.effects))$('capEffect').add(new Option(name,id))
  for(const select of ['capPosition','titlePosition'])for(const [id,name] of Object.entries(CaptionStyle.positions))$(select).add(new Option(name,id))
  $('capWords').add(new Option('Cả câu','0'))
@@ -80,23 +87,25 @@
    for(const {id,card} of cards)card.setAttribute('aria-pressed',String(id?!!look&&shape(look)===shape(CaptionStyle.preset(id)):!look))
    $('capControls').hidden=!look
    if(look){
-    const values={capFont:look.font,capSize:look.size*100,capColor:look.color,capHot:look.hot,capStroke:look.stroke.w*100,capStrokeColor:look.stroke.color,
+    TextStyle.choose($('capFont'),look.font)
+    const values={capSize:look.size*100,capColor:look.color,capHot:look.hot,capStroke:look.stroke.w*100,capStrokeColor:look.stroke.color,
      capBox:look.box.opacity*100,capBoxColor:look.box.color,capShade:look.shade*100,capPosition:look.position,capOffset:look.offset*100,capWords:look.words,capEffect:look.effect}
     for(const [id,value] of Object.entries(values))$(id).value=value
     $('capBold').checked=look.bold;$('capUpper').checked=look.upper
     $('capHot').disabled=look.effect!=='highlight'
     $('capWords').disabled=look.effect==='word'
-    $('capFontNote').hidden=CaptionStyle.font(look.font,all().map(x=>x.t))===look.font
+    fontNote('capFontNote',look.font,all().map(x=>x.t),'phụ đề')
    }
    const head=CaptionStyle.titles(d.opt.titles)
    $('titleOwn').checked=!!head
    $('titleControls').hidden=!head
    if(head){
-    for(const [id,value] of Object.entries({titleFont:head.font,titleColor:head.color,titleSize:head.size*100,titlePosition:head.position,titleSeconds:head.seconds}))$(id).value=value
+    TextStyle.choose($('titleFont'),head.font)
+    for(const [id,value] of Object.entries({titleColor:head.color,titleSize:head.size*100,titlePosition:head.position,titleSeconds:head.seconds}))$(id).value=value
     $('titleBack').checked=!!head.background
     $('titleBackColor').disabled=!head.background
     if(head.background)$('titleBackColor').value=head.background
-    $('titleFontNote').hidden=CaptionStyle.font(head.font,d.clips.map(c=>c.title))===head.font
+    fontNote('titleFontNote',head.font,d.clips.map(c=>c.title),'tiêu đề')
    }
   }
  }

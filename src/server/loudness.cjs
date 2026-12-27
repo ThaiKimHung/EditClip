@@ -4,6 +4,14 @@ const targets=[-14,-16,-23]
 // Anything quieter is treated as silence; raising it would only blow up hiss.
 const silence=-60
 const clamp=(x,min,max)=>Math.min(max,Math.max(min,x)).toFixed(2)
+// ebur128 reports through metadata on stdout; the last value of each key covers the whole file.
+function read(out){
+ const last=key=>{
+  const name='lavfi.r128.'+key+'=',at=out.lastIndexOf(name)
+  return at<0?NaN:parseFloat(out.slice(at+name.length,at+name.length+24))
+ }
+ return {I:last('I'),LRA:last('LRA'),TP:20*Math.log10(last('true_peak'))}
+}
 // Two-pass EBU R128 normalisation of done.mp4 in the job folder. The picture is copied.
 module.exports=async function loudness({opt,dir,j,ff,probe}){
  const target=Number(opt.loudness)
@@ -11,13 +19,7 @@ module.exports=async function loudness({opt,dir,j,ff,probe}){
  const source=p.join(dir,'done.mp4'),meta=await probe(source,j)
  if(!meta.a)return
  async function measure(file){
-  // ebur128 reports through metadata on stdout; the last value of each key covers the whole file.
-  const out=await ff(['-i',file,'-map','0:a:0','-af','ebur128=metadata=1:peak=true,ametadata=print:file=-','-f','null','-'],dir,j)
-  const last=key=>{
-   const name='lavfi.r128.'+key+'=',at=out.lastIndexOf(name)
-   return at<0?NaN:parseFloat(out.slice(at+name.length,at+name.length+24))
-  }
-  return {I:last('I'),LRA:last('LRA'),TP:20*Math.log10(last('true_peak'))}
+  return read(await ff(['-i',file,'-map','0:a:0','-af','ebur128=metadata=1:peak=true,ametadata=print:file=-','-f','null','-'],dir,j))
  }
  j.status='Đang đo độ to âm thanh'
  const before=await measure('done.mp4')
@@ -34,3 +36,4 @@ module.exports=async function loudness({opt,dir,j,ff,probe}){
  }
  fs.renameSync(p.join(dir,'loud.mp4'),source)
 }
+module.exports.read=read

@@ -203,7 +203,7 @@ test('nothing relies on what FFmpeg 8.0 broke',()=>{
   assert.doesNotMatch(text,/\baselect=/,name)
   for(const part of text.split('[Script Info]').slice(1)){scripts++;assert.match(part.slice(0,80),/\\nYCbCr Matrix: None\\n/,name)}
  }
- assert.equal(scripts,2)
+ assert.equal(scripts,3)
 })
 
 test('technical errors become plain Vietnamese and Vietnamese messages stay',()=>{

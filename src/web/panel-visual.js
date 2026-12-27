@@ -64,6 +64,46 @@
   }
   note(colour.inside,'Màu xem nhanh là ước tính. Dựng thử MP4 để xem màu chính xác.')
   colour.done()
+  const toned=t=>row=>{if(t)row.tone=t;else delete row.tone}
+  ToneEditor(ui.body,{value:()=>l.tone,live:t=>ui.preview(toned(t)),commit:t=>edit(toned(t)),frame:()=>document.getElementById('mlFrame')})
+ }
+ // A shape drawn on the picture: the mask of a layer, or the part that the professional grading is kept to.
+ function masking(ui,l,name,title,hint){
+  const {ctx,el,edit,button,choose,toggle}=ui,{refocus,group,remove,slider,note}=tools(ui,l),s=Look.spec(l),m=s[name]
+  const box=group(name,title,remove(name))
+  const setMask=patch=>row=>row[name]={x:.5,y:.5,w:.6,h:.6,angle:0,feather:0,invert:false,...Look.spec(row)[name],...patch}
+  if(hint)note(box.inside,hint)
+  refocus(choose(box.inside,'Hình mặt nạ',m?.type||'',Look.masks,(row,value)=>{if(value)setMask({...(Drawn.is({type:value})?{x:.5,y:.5,...structuredClone(Drawn.first[value])}:{}),type:value})(row);else delete row[name]}),name+'-type')
+  if(m){
+   const grid=el(box.inside,'div','','li-grid')
+   const part=(key,label,min,max)=>slider(grid,name+'-'+key,label,m[key],min,max,(row,n)=>setMask({[key]:n})(row))
+   part('x','Tâm ngang (%)',0,100)
+   part('y','Tâm dọc (%)',0,100)
+   if(m.type==='text'){
+    const words=el(el(box.inside,'label','Chữ của mặt nạ'),'textarea')
+    words.rows=2;words.maxLength=200;words.value=m.text
+    // Without words there would be no mask, and the whole layer would show.
+    words.oninput=()=>{if(words.value.trim())ui.preview(setMask({text:words.value}))}
+    words.onchange=()=>{if(words.value.trim())edit(setMask({text:words.value}));else words.value=m.text}
+    refocus(words,name+'-text')
+    const font=el(el(box.inside,'label','Phông chữ của mặt nạ'),'select')
+    TextStyle.menu(font,m.font)
+    font.onchange=()=>edit(setMask({font:font.value}))
+    refocus(font,name+'-font')
+    part('size','Cỡ chữ (%)',5,200)
+   }else if(Drawn.is(m))refocus(button(el(box.inside,'div','','li-options'),'Vẽ mặt nạ…',()=>{
+    const asset=ctx.get().assets.find(x=>x.id===l.id)
+    MaskEditor.open({mask:m,source:ui.node(),s,ratio:asset?.w/asset?.h||16/9,done:made=>edit(made?setMask(made):remove(name))})
+   }),name+'-draw','click')
+   else if(m.type==='linear')slider(grid,name+'-angle','Góc (°)',m.angle,-180,180,(row,n)=>setMask({angle:n})(row),1)
+   else{
+    part('w','Rộng (%)',1,200)
+    part('h','Cao (%)',1,200)
+   }
+   part('feather','Làm mềm mép (%)',0,100)
+   refocus(toggle(box.inside,'Đảo ngược mặt nạ',m.invert,(row,on)=>setMask({invert:on})(row)),name+'-invert')
+  }
+  box.done()
  }
  const panels=window.LayerPanels??={}
  panels.tone=tone;panels.tools=tools
@@ -88,6 +128,8 @@
   }
 
   tone(ui,l)
+  masking(ui,l,'toneMask','Mặt nạ màu','Chỉnh màu chuyên sâu chỉ có tác dụng trong vùng này.')
+  slider(body,'skin','Làm mịn da (%)',s.skin,0,100,(row,n)=>{if(n)row.skin=n;else delete row.skin})
 
   const frame=group('frame','Cắt và lật',remove('crop','flipX','flipY'))
   const cropGrid=el(frame.inside,'div','','li-grid')
@@ -108,23 +150,7 @@
   field(edge.inside,'shadow','Đổ bóng',s.shadow,0,100)
   edge.done()
 
-  const masking=group('mask','Mặt nạ',remove('mask'))
-  const setMask=patch=>row=>row.mask={x:.5,y:.5,w:.6,h:.6,angle:0,feather:0,invert:false,...Look.spec(row).mask,...patch}
-  refocus(choose(masking.inside,'Hình mặt nạ',s.mask?.type||'',Look.masks,(row,value)=>{if(value)setMask({type:value})(row);else delete row.mask}),'mask-type')
-  if(s.mask){
-   const grid=el(masking.inside,'div','','li-grid'),m=s.mask
-   const part=(name,label,min,max)=>slider(grid,'mask-'+name,label,m[name],min,max,(row,n)=>setMask({[name]:n})(row))
-   part('x','Tâm ngang (%)',0,100)
-   part('y','Tâm dọc (%)',0,100)
-   if(m.type==='linear')slider(grid,'mask-angle','Góc (°)',m.angle,-180,180,(row,n)=>setMask({angle:n})(row),1)
-   else{
-    part('w','Rộng (%)',1,200)
-    part('h','Cao (%)',1,200)
-   }
-   part('feather','Làm mềm mép (%)',0,100)
-   refocus(toggle(masking.inside,'Đảo ngược mặt nạ',m.invert,(row,on)=>setMask({invert:on})(row)),'mask-invert')
-  }
-  masking.done()
+  masking(ui,l,'mask','Mặt nạ')
 
   const green=group('chroma','Phông xanh',remove('chroma'))
   const setKey=patch=>row=>row.chroma={color:'#00ff00',similarity:.15,smooth:.05,...Look.spec(row).chroma,...patch}

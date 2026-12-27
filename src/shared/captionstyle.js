@@ -35,7 +35,7 @@ const ids=presets.map(p=>p.id)
 function style(raw){
  const found=presets.find(p=>p.id===raw?.preset),from={...base,...found?.look}
  return {
-  preset:found?.id||'',font:key(TextStyle.families,raw?.font,from.font),bold:bool(raw?.bold,from.bold),size:num(raw?.size,.03,.14,from.size),
+  preset:found?.id||'',font:TextStyle.isFont(raw?.font)?raw.font:from.font,bold:bool(raw?.bold,from.bold),size:num(raw?.size,.03,.14,from.size),
   color:hex(raw?.color,from.color),hot:hex(raw?.hot,from.hot),
   stroke:{w:num(raw?.stroke?.w,0,1,from.stroke.w),color:hex(raw?.stroke?.color,from.stroke.color)},
   box:{color:hex(raw?.box?.color,from.box.color),opacity:num(raw?.box?.opacity,0,1,from.box.opacity),pad:num(raw?.box?.pad,0,1,from.box.pad),radius:num(raw?.box?.radius,0,1,from.box.radius)},
@@ -56,13 +56,13 @@ function handover(opt,project){
 // Headline style, or null for the original look. seconds 0 keeps the time set on each clip.
 function titles(raw){
  if(!plain(raw))return null
- return {font:key(TextStyle.families,raw.font,'arial'),color:hex(raw.color,'#ffffff'),background:hex(raw.background,''),
+ return {font:TextStyle.isFont(raw.font)?raw.font:'arial',color:hex(raw.color,'#ffffff'),background:hex(raw.background,''),
   size:num(raw.size,.03,.14,.068),position:key(positions,raw.position,'top'),seconds:num(raw.seconds,0,600,0)}
 }
 
 // The chosen font unless it lacks letters that the words need; one answer for a whole clip, so it never flips.
 function font(chosen,texts){
- return TextStyle.partial.includes(chosen)&&texts.some(t=>TextStyle.vietnamese.test(String(t).normalize('NFC')))?'arial':chosen
+ return texts.some(t=>TextStyle.lacks(chosen,String(t).normalize('NFC')))?'arial':chosen
 }
 const usable=lines=>(lines||[]).filter(x=>x.e>x.s&&typeof x.t==='string'&&x.t.trim()).sort((a,b)=>a.s-b.s)
 // The words of one line, without emoji, which the renderer cannot draw.

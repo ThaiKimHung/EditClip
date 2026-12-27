@@ -99,6 +99,8 @@
  }
  if(node){module.exports={units,bounds,struck,add,restore,fillers,pauses};return}
 
+ // Words are never translated (lang.js), so what is said about them is translated here.
+ const shown=text=>window.Lang?.t(text)??text
  const make=(tag,text='',cls='')=>{const x=document.createElement(tag);x.textContent=text;if(cls)x.className=cls;if(tag==='button')x.type='button';return x}
  const number=n=>n.toFixed(1).replace('.',',')
  const clock=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0')
@@ -156,7 +158,7 @@
    span.id='tru'+ ++serial
    span.setAttribute('role','option');span.setAttribute('aria-selected','false')
    if(u.pause)span.setAttribute('aria-label',label)
-   if(u.whole)span.title='Câu này đã sửa nên chỉ cắt được cả câu.'
+   if(u.whole)span.title=shown('Câu này đã sửa nên chỉ cắt được cả câu.')
    para.append(span,' ')
    items.push({u,el:span,label,state:''})
    // A long pause ends the paragraph.
@@ -186,7 +188,7 @@
     if(state===item.state)continue
     item.state=state
     item.el.classList.toggle('tr-cut',state==='cut');item.el.classList.toggle('tr-auto',state==='auto')
-    if(state)item.el.setAttribute('aria-label',item.label+(state==='cut'?', đã cắt':', tự cắt khi xuất'))
+    if(state)item.el.setAttribute('aria-label',(item.u.pause?shown(item.label):item.label)+shown(state==='cut'?', đã cắt':', tự cắt khi xuất'))
     else if(item.u.pause)item.el.setAttribute('aria-label',item.label)
     else item.el.removeAttribute('aria-label')
    }

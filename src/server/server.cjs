@@ -1,6 +1,7 @@
 const http=require('node:http'),fs=require('node:fs'),p=require('node:path'),{randomUUID:uid}=require('node:crypto'),{pipeline}=require('node:stream/promises'),{spawn}=require('node:child_process')
 const {task,probe,media,root,out,ff,home}=require('./engine.cjs')
 const {opener}=require('./platform.cjs')
+const {alphaDecoder}=require('./export.cjs')
 const {friendly}=require('../shared/track.js'),Lut=require('../shared/lut.js')
 let key='/',last=Date.now(),job={},origin
 let projects
@@ -24,6 +25,8 @@ function automation(){
 }
 const resources=require('./resources.cjs')({home,busy:()=>!!job.busy||projects.busy()})
 const recent=new Map()
+const proxies=require('./proxy.cjs')({home,media,probe,ff,busy:()=>closing||!!job.busy||projects.busy()||uploads>0})
+const update=require('./update.cjs')
 const {cutout,sample}=require('./layer-media.cjs')
 // Pages may load any script or style that sits directly in src/web or src/shared.
 const pages=['../shared','../web'].map(x=>p.join(__dirname,x))
@@ -44,6 +47,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='projects')return json(projects.list())
  if(path==='versions')return json(projects.versionList(pid))
  if(path==='templates')return json(projects.templateList())
+ if(path==='fonts')return json(require('./fonts.cjs').list())
  if(path==='resources')return json(await resources.stats())
  if(path==='storage')return json(resources.storage())
  if(path==='automation')return json(automation())
@@ -64,7 +68,7 @@ const server=http.createServer(async(req,res)=>{
  const {id,busy,status,batch,mode,result,error}=recent.get(pid)||{}
  return json({id,busy,status,batch,mode,result,error})
  }
- if(path==='ping')return json({service:'LumaWeb',version:'0.9-preview'})
+ if(path==='ping')return json({service:'LumaWeb',version:update.version})
  if(path.startsWith('cover/')){
  const frame=await sample(path.slice(6),new URLSearchParams(query).get('time')||'0',true)
  if(!frame.length)throw Error('Không đọc được khung hình')
@@ -86,10 +90,12 @@ const server=http.createServer(async(req,res)=>{
  const studioOutput=/^studio-output\/Studio-[0-9a-f-]{36}\.mp4$/.test(path)
  if(studioOutput||path==='preview.mp4'||path.startsWith('file/')||path.startsWith('thumb/')){
  let id=path.split('/')[1]||'preview.mp4',thumb=path.startsWith('thumb'),file=studioOutput?p.join(out,id):path==='preview.mp4'?projects.preview(pid):media(id)+(thumb?'.jpg':'');if(path==='preview.mp4')res.setHeader('Cache-Control','no-store')
+ // Without a light copy the original is sent.
+ if(path.startsWith('file/')&&new URLSearchParams(query).get('proxy')==='1')file=proxies.serve(id)||file
  let size=fs.statSync(file).size,range=req.headers.range?.match(/^bytes=(\d+)-(\d*)$/),start=range?+range[1]:0,end=range&&range[2]?Math.min(+range[2],size-1):size-1
  if(start>end)return res.writeHead(416).end()
  const type={webm:'video/webm',wav:'audio/wav',mp3:'audio/mpeg',m4a:'audio/mp4',ogg:'audio/ogg',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',cube:'text/plain'}
- res.writeHead(range?206:200,{'Accept-Ranges':'bytes','Content-Length':end-start+1,'Content-Type':thumb?'image/jpeg':type[id.split('.')[1]]||'video/mp4',...(range?{'Content-Range':'bytes '+start+'-'+end+'/'+size}:{})})
+ res.writeHead(range?206:200,{'Accept-Ranges':'bytes','Content-Length':end-start+1,'Content-Type':thumb?'image/jpeg':type[file.split('.').at(-1)]||'video/mp4',...(range?{'Content-Range':'bytes '+start+'-'+end+'/'+size}:{})})
  return await pipeline(fs.createReadStream(file,{start,end}),res)
  }
  }
@@ -115,8 +121,10 @@ const server=http.createServer(async(req,res)=>{
  if(['mp3','m4a','wav','ogg'].includes(ext))m.video=false
  if(m.video){
  if(!m.image&&(!['mp4','webm'].includes(ext)||!['h264','vp8','vp9','av1'].includes(m.codec))){
- alt=uid()+'.mp4'
- await ff(['-i',file,'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2','-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-c:a','aac',media(alt)],undefined,work)
+ // H.264 has no transparency, so such a picture becomes a VP9 WebM.
+ alt=uid()+(m.alpha?'.webm':'.mp4')
+ const codec=m.alpha?['-c:v','libvpx-vp9','-pix_fmt','yuva420p','-auto-alt-ref','0','-deadline','good','-cpu-used','4','-row-mt','1','-b:v','0','-crf','19','-c:a','libopus','-ac','2','-sn']:['-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-c:a','aac']
+ await ff([...(m.alpha&&['vp8','vp9'].includes(m.codec)?alphaDecoder(m.codec):[]),'-i',file,'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',...codec,media(alt)],undefined,work)
  fs.unlinkSync(file);id=alt;file=media(id);m=await probe(file,work)
  }
  await ff(['-i',file,'-frames:v','1','-vf','scale=300:-2',file+'.jpg'],undefined,work)
@@ -136,6 +144,9 @@ const server=http.createServer(async(req,res)=>{
  if(path==='versions')return json(projects.version(pid,JSON.parse(body)))
  if(path==='templates')return json(await projects.templateChange(pid,JSON.parse(body)))
  if(path==='storage')return json(resources.clean(JSON.parse(body)))
+ if(path==='settings')return json(resources.change(JSON.parse(body)))
+ if(path==='proxy')return json(proxies.want(JSON.parse(body).ids))
+ if(path==='update')return json(await update.check())
  if(['queue','run'].includes(path))projects.open(pid)
  if(path==='queue'){
  const spec=JSON.parse(body)
@@ -152,7 +163,7 @@ const server=http.createServer(async(req,res)=>{
  if(path==='shutdown'){
  if(job.busy||projects.busy()||uploads)throw Error(uploads?'Đang nhập video. Hãy chờ nhập xong rồi tắt.':'Còn tác vụ đang chạy')
  // Imports restart from the source next time, so stop them instead of refusing.
- closing=true;watch.stop()
+ closing=true;watch.stop();proxies.stop()
  for(let i=0;i<50&&automate.busy();i++)await new Promise(ok=>setTimeout(ok,100))
  json(true);server.close();setTimeout(()=>process.exit(),500);return
  }
@@ -185,6 +196,16 @@ const server=http.createServer(async(req,res)=>{
  res.writeHead(400);res.end(friendly(e,req.method==='GET'&&e.code==='ENOENT'))}
 })
 const testing=process.argv.includes('--test')
+// Old cache goes at start and once a day, at a moment when nothing runs.
+let cleaned=0
+function upkeep(){
+ if(Date.now()-cleaned<864e5||job.busy||projects.busy()||uploads||automate.busy()||proxies.busy())return
+ try{
+  resources.expire(new Set(projects.list().projects.flatMap(x=>projects.queue(x.id).status().items.filter(i=>i.state==='queued').map(i=>i.source))))
+  cleaned=Date.now()
+ }catch(e){console.error('Dọn cache:',friendly(e,true))}
+}
+setInterval(()=>{if(projects)upkeep()},36e5).unref()
 const launch=url=>{
  if(testing||process.argv.includes('--headless'))return
  const [app,args]=opener(url,true),proc=spawn(app,args,{detached:true,stdio:'ignore'})
@@ -206,6 +227,8 @@ server.listen(testing?0:47831,'127.0.0.1',()=>{
   }})
  watch=require('./watch.cjs')({home,ingest:automate.ingest})
  watch.start()
+ resources.sweep()
+ upkeep()
  origin='http://127.0.0.1:'+server.address().port
  let url=origin+key
  console.log(url)

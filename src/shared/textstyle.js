@@ -51,6 +51,19 @@
  const families={arial:'Arial','arial-black':'Arial Black',impact:'Impact',tahoma:'Tahoma',verdana:'Verdana',georgia:'Georgia',times:'Times New Roman',courier:'Courier New',comic:'Comic Sans MS'}
  // These three have no Vietnamese letters on every system; such text is drawn in Arial on both sides.
  const partial=['arial-black','impact','comic'],vietnamese=/[ơƠưƯ\u1ea0-\u1ef9]/
+ // Fonts installed on this computer, ids 'sys:<family>', as src/server/fonts.cjs read them from their files.
+ const installed=new Map()
+ let revision=0
+ const systemId=v=>typeof v==='string'&&v.length<=80&&/^sys:(?![.@])[^,{}\\\p{Cc}\u2028\u2029]+$/u.test(v)
+ const isFont=v=>typeof v==='string'&&Object.hasOwn(families,v)||systemId(v)
+ function install(list){
+  installed.clear();tables.clear();revision++
+  for(const f of list)if(systemId('sys:'+f.family))installed.set('sys:'+f.family,f)
+ }
+ // A font of another computer: it stays chosen, and both sides draw Arial.
+ const missing=v=>revision>0&&systemId(v)&&!installed.has(v)
+ // Whether the chosen font lacks letters of the text, so that Arial draws it.
+ const lacks=(font,text)=>installed.has(font)?!installed.get(font).vietnamese&&/[đĐăĂơƠưƯ\u1ea0-\u1ef9]/.test(text):partial.includes(font)&&vietnamese.test(text)
  const effects={'':'Không',typewriter:'Đánh máy',words:'Hiện từng chữ',karaoke:'Karaoke đổi màu',wave:'Lượn sóng',bounce:'Nảy vào'}
  const keys=['font','bold','color','stroke','box','shade','align','spacing','leading','upper','gradient','glow','wrap','effect','effectSpeed','hot']
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
@@ -63,7 +76,7 @@
  function style(l){
   const box=boxDefault(l.kind)
   return {
-   font:Object.hasOwn(families,l.font)?l.font:'arial',bold:l.bold!==false,color:hex(l.color,'#ffffff'),
+   font:isFont(l.font)?l.font:'arial',bold:l.bold!==false,color:hex(l.color,'#ffffff'),
    stroke:{w:num(l.stroke?.w,0,1,0),color:hex(l.stroke?.color,'#000000')},
    box:{color:hex(l.box?.color,box.color),opacity:num(l.box?.opacity,0,1,box.opacity),pad:num(l.box?.pad,0,1,box.pad),radius:num(l.box?.radius,0,1,box.radius)},
    shade:num(l.shade,0,1,.5),align:['left','right'].includes(l.align)?l.align:'center',
@@ -89,7 +102,7 @@
  }
  const tables=new Map()
  function face(font,bold){
-  const m=metrics[font],index=bold&&m.faces.length>1?1:0,id=font+index
+  const m=metrics[font]||installed.get(font),index=bold&&m.faces.length>1?1:0,id=font+index
   if(!tables.has(id)){
    const [ascii,extra]=m.faces[index],widths=new Map()
    for(let i=0;i<95;i++)widths.set(String.fromCharCode(32+i),parseInt(ascii.substr(i*3,3),36))
@@ -121,7 +134,7 @@
  }
  // The font that is really used: the chosen one unless the words need letters it lacks.
  function used(l,s=style(l)){
-  return partial.includes(s.font)&&vietnamese.test(content(l,s).join(' '))?'arial':s.font
+  return !metrics[s.font]&&!installed.has(s.font)||lacks(s.font,content(l,s).join(' '))?'arial':s.font
  }
  const size=v=>num(v,.01,.3,.07)
  // The layer with safe key values, so that the size over time can be sampled the same way everywhere.
@@ -146,9 +159,10 @@
   return lines
  }
  const shapes=Object.values((typeof module!=='undefined'?require('./track.js'):window.Track).ratios).map(([w,h])=>w/h)
+ const quoted=name=>"'"+name.replace(/'/g,"\\'")+"'"
  // All positions in units of the font size (em), from the centre of the text block. ratio is frame width / height.
  function layout(l,ratio){
-  const s=style(l),font=used(l,s),bold=s.bold&&metrics[font].faces.length>1,f=face(font,bold)
+  const s=style(l),font=used(l,s),own=installed.get(font),bold=s.bold&&(own||metrics[font]).faces.length>1,f=face(font,bold)
   // Every output is one of these shapes; the preview box is rounded to whole pixels, so snap it.
   ratio=shapes.reduce((a,b)=>Math.abs(b-ratio)<Math.abs(a-ratio)?b:a)
   const max=s.wrap?s.wrap*ratio/largest(l):Infinity
@@ -163,7 +177,11 @@
    })
    return {text,x,y,w,words}
   })
-  return {style:s,font,bold,family:families[font],asc:f.asc,desc:f.desc,width,height,lines}
+  const look={style:s,font,bold,family:families[font],asc:f.asc,desc:f.desc,width,height,lines}
+  if(!own)return look
+  // libass is given the name inside the chosen file, the preview the exact weight of that face.
+  const name=own.names[+bold],css=[...new Set([own.family,name])].map(quoted).join()+',Arial,sans-serif'
+  return Object.assign(look,{family:name,weight:own.weights[+bold],css})
  }
  function bounce(u){
   const n=7.5625
@@ -263,7 +281,8 @@
    out.push(cache.box)
   }
   // libass measures a font by its line box, not by its em square.
-  const base='\\fs'+fix(em*(look.asc+look.desc))+'\\fsp'+fix(s.spacing*em)
+  // libass joins letters into ligatures unless they are spaced; the preview does not.
+  const base='\\fs'+fix(em*(look.asc+look.desc))+'\\fsp'+(fix(s.spacing*em)||(look.css?.02:0))
   for(const [n,item] of items.entries()){
    const mark=item.x+' '+item.y+item.runs.map(r=>' '+r.hot+r.hidden+r.text).join('')
    if(cache[n]?.mark===mark){out.push(...cache[n].pieces);continue}
@@ -340,8 +359,8 @@
   root.replaceChildren()
   if(!look.lines.some(line=>line.text))return
   if(s.box.opacity)svg('rect',{x:-(look.width/2+m.padX)*U,y:-(look.height/2+m.padY)*U,width:(look.width+2*m.padX)*U,height:(look.height+2*m.padY)*U,rx:Math.min(m.radius,look.width/2+m.padX,look.height/2+m.padY)*U,fill:s.box.color,'fill-opacity':s.box.opacity},root)
-  const weight=look.font==='arial-black'?900:look.bold?700:400
-  const group=(extra,x=0,y=0)=>svg('g',{'font-family':"'"+look.family+"',Arial,sans-serif",'font-size':U,'font-weight':weight,'letter-spacing':s.spacing*U,'stroke-linejoin':'round','paint-order':'stroke',transform:'translate('+x*U+' '+y*U+')',...extra},root)
+  const weight=look.weight??(look.font==='arial-black'?900:look.bold?700:400)
+  const group=(extra,x=0,y=0)=>svg('g',{'font-family':look.css??"'"+look.family+"',Arial,sans-serif",'font-size':U,'font-weight':weight,'letter-spacing':s.spacing*U,'stroke-linejoin':'round','paint-order':'stroke',transform:'translate('+x*U+' '+y*U+')',...extra},root)
   const write=(parent,item,paint)=>{
    const text=svg('text',{x:item.x*U,y:item.y*U,'xml:space':'preserve',style:'white-space:pre'},parent)
    for(const r of item.runs){
@@ -369,7 +388,7 @@
  }
  // The <svg> of a layer at font size em pixels, t seconds after it starts.
  function show(node,l,t,em,ratio){
-  const id=JSON.stringify([l.kind,l.text,keys.map(k=>l[k]),ratio.toFixed(2),largest(l)])
+  const id=JSON.stringify([l.kind,l.text,keys.map(k=>l[k]),ratio.toFixed(2),largest(l),revision])
   if(node.textStyleId!==id){
    node.textStyleId=id;node.textState=null
    node.textLook=layout(l,ratio)
@@ -416,8 +435,52 @@
   preset('Chuyển màu',{color:'#fff36b',gradient:'#ff4f7b',stroke:outline(.6,'#3b0a2a'),box:none,shade:.7}),
   preset('Đánh máy',{font:'courier',box:plate('#000000',.6,.3,.1),shade:0,effect:'typewriter'}),
   preset('Điện ảnh',{font:'georgia',bold:false,color:'#f6e7c1',upper:true,spacing:.14,box:none,shade:.7}),
-  preset('Kẹo ngọt',{font:'verdana',color:'#ff4f9a',stroke:outline(.85,'#ffffff'),box:none,shade:.5,effect:'bounce'})
+  preset('Kẹo ngọt',{font:'verdana',color:'#ff4f9a',stroke:outline(.85,'#ffffff'),box:none,shade:.5,effect:'bounce'}),
+  preset('Hộp vàng',{color:'#111111',upper:true,box:plate('#ffd400',1,.3,.1),shade:0}),
+  preset('Viên thuốc',{color:'#ffffff',box:plate('#2563eb',1,.35,1),shade:0}),
+  preset('Băng xanh',{color:'#ffffff',box:plate('#0f9d58',.9,.3,0),shade:0,align:'left'}),
+  preset('Neon xanh',{color:'#eaffff',stroke:outline(.25,'#00c2ff'),glow:'#00c2ff',box:none,shade:0}),
+  preset('Lửa',{color:'#ffe14d',gradient:'#ff3d00',stroke:outline(.65,'#3a0a00'),glow:'#ff6a00',box:none,shade:0,upper:true}),
+  preset('Băng giá',{color:'#ffffff',gradient:'#7fd4ff',stroke:outline(.6,'#0b3a66'),box:none,shade:.5}),
+  preset('Hài hước',{font:'tahoma',color:'#ffffff',stroke:outline(1,'#7c3aed'),box:none,shade:.6,effect:'wave'}),
+  preset('Trích dẫn',{font:'georgia',bold:false,box:plate('#000000',.45,.5,.2),shade:0,leading:1.35}),
+  preset('Hiện từng từ',{font:'tahoma',stroke:outline(.7),box:none,shade:.5,effect:'words'}),
+  preset('Karaoke vàng',{stroke:outline(.75),box:none,shade:.6,effect:'karaoke',hot:'#ffd400'})
  ]
- const api={paint,show,ass,layout,frame,style,styled,clean,apply,used,hasEmoji,largest,presets,effects,families,keys,events,picture,content,partial,vietnamese}
- if(typeof module!=='undefined')module.exports=api;else window.TextStyle=api
+ const api={paint,show,ass,layout,frame,style,styled,clean,apply,used,hasEmoji,largest,presets,effects,families,keys,events,picture,content,partial,vietnamese,installed,install,isFont,missing,lacks}
+ if(typeof module!=='undefined'){module.exports=api;return}
+ // ---- Font menus of a page ----
+ let fetched='',first
+ // Two groups: the built-in fonts and those of this computer. A chosen font that is not among them stays listed.
+ function fill(select,value){
+  const group=(label,rows)=>{
+   const node=document.createElement('optgroup');node.label=label
+   for(const [id,name,css] of rows){const option=new Option(name,id);option.style.fontFamily=css;node.append(option)}
+   return node
+  }
+  const builtin=Object.values(families),own=[...installed].filter(([,f])=>!builtin.includes(f.family))
+  const rows=own.map(([id,f])=>[id,f.family+(f.vietnamese?'':' (thiếu dấu)'),quoted(f.family)])
+  if(systemId(value)&&!own.some(([id])=>id===value))rows.unshift([value,value.slice(4)+(missing(value)?' (không có trên máy)':''),''])
+  select.replaceChildren(group('LumaCut',Object.entries(families).map(([id,name])=>[id,name,quoted(name)])),group('Trên máy tính',rows))
+  select.value=value
+ }
+ // Read again whenever a menu is opened, so that a font installed meanwhile shows up.
+ async function load(){
+  try{
+   const text=await (await fetch('fonts')).text()
+   if(text===fetched)return
+   install(JSON.parse(text));fetched=text
+  }catch{return}
+  for(const select of document.querySelectorAll('select[data-fonts]'))fill(select,select.value)
+  window.dispatchEvent(new Event('fonts'))
+ }
+ api.menu=(select,value)=>{
+  select.dataset.fonts='';fill(select,value);select.addEventListener('focus',load)
+  first??=load()
+ }
+ api.choose=(select,value)=>{
+  select.value=value
+  if(select.value!==value)fill(select,value)
+ }
+ window.TextStyle=api
 })()

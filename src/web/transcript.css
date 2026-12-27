@@ -1,5 +1,5 @@
 /* "Lời thoại": the panel gets a wider column and its text scrolls on its own. */
-.ws-editor main.reading { grid-template-columns:clamp(190px,17vw,300px) minmax(0,1fr) clamp(320px,31vw,540px) }
+.ws-editor main.reading { grid-template-columns:var(--pane-left,clamp(190px,17vw,300px)) minmax(0,1fr) var(--pane-read,clamp(320px,31vw,540px)) }
 .right.reading { display:flex; flex-direction:column; overflow:hidden; padding:12px }
 .right.reading .tabs { flex:none; margin-bottom:8px }
 .tr { flex:1; min-height:0; display:flex; flex-direction:column; gap:6px }

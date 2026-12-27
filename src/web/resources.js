@@ -50,6 +50,22 @@
  close.onclick=()=>panel.close()
  create('h2',panel,'Tài nguyên hệ thống')
  const details=create('div',panel),stage=create('p',panel)
+ // The text before the button keeps it clear of the styles of the first and last button of the panel.
+ const about=create('p',panel),version=create('span',about,'LumaCut '),newer=create('button',about,'Kiểm tra bản mới'),found=create('span',about)
+ newer.type='button';found.setAttribute('role','status')
+ request('ping').then(r=>version.textContent='LumaCut '+r.version+' ').catch(()=>{})
+ newer.onclick=async()=>{
+  newer.disabled=true;found.textContent=' Đang kiểm tra…'
+  try{
+   const r=await request('update',{})
+   found.textContent=' '+{latest:'Đang dùng bản mới nhất.',newer:'Có bản mới '+r.latest+': ',none:'Chưa có bản phát hành nào.',offline:'Không kết nối được GitHub.'}[r.state]
+   if(r.state==='newer'){
+    const link=create('a',found,'mở trang tải')
+    link.href=r.url;link.target='_blank';link.rel='noopener noreferrer'
+   }
+  }catch(e){found.textContent=' '+Track.friendly(e)}
+  newer.disabled=false
+ }
  let task='',job='',taskStarted,jobStarted,ticker
  // Unchanged text is left alone so screen readers do not repeat it.
  const write=(node,text)=>{if(node.textContent!==text)node.textContent=text}
@@ -112,7 +128,13 @@
  update()
  create('h3',panel,'Dung lượng của tất cả dự án')
  const summary=create('div',panel),list=create('ul',panel)
- create('p',panel,'Dọn cache sẽ xóa các tệp phân tích trong danh sách. Lần xử lý sau có thể mất thêm thời gian để tạo lại.')
+ create('p',panel,'Dọn cache sẽ xóa các tệp phân tích và bản xem nhẹ trong danh sách. Lần xử lý sau có thể mất thêm thời gian để tạo lại.')
+ const auto=create('label',panel,'Tự dọn cache sau '),days=create('select',auto)
+ for(const [value,name] of [[0,'Tắt'],[7,'7 ngày'],[30,'30 ngày'],[90,'90 ngày']])create('option',days,name).value=value
+ days.onchange=async()=>{
+  try{await request('settings',{cacheDays:+days.value});message.textContent='Đã lưu.'}
+  catch(e){message.textContent=Track.friendly(e)}
+ }
  const message=create('p',panel)
  message.setAttribute('role','status')
  const refresh=create('button',panel,'Tải lại'),clear=create('button',panel,'Dọn cache')
@@ -124,6 +146,7 @@
   try{
    const d=await request('storage',remove?{token}:null)
    token=d.token
+   days.value=d.cacheDays
    summary.replaceChildren()
    for(const [key,name] of Object.entries({sources:'Nguồn và ảnh thu nhỏ',cache:'Cache',temp:'Tệp tạm',renders:'Bản xuất'})){
     const row=create('div',summary,name)

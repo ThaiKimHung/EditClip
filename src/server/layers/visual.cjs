@@ -1,6 +1,7 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path')
-const Motion=require('../../shared/motion.js'),Look=require('../../shared/look.js')
+const Motion=require('../../shared/motion.js'),Look=require('../../shared/look.js'),tones=require('../tone.cjs'),fonts=require('../fonts.cjs')
+const Drawn=require('../../shared/drawn.js'),{face}=require('./text.cjs')
 const {num,EARLY}=Motion
 const even=x=>Math.max(2,Math.round(x/2)*2)
 const sizeExpr=(l,clock)=>Motion.expression(l,'scale',.01,2,.5,clock)
@@ -23,6 +24,8 @@ function full(l,sw,sh,w){
  return {cw,ch,W,H:even(W*ch/cw)}
 }
 const huge=(l,sw,sh,w,h)=>{const {W,H}=full(l,sw,sh,w);return W*H>limits.layer*w*h}
+// Whether composite.cjs has to ask for the size of the source.
+const sized=(l,m,w,h)=>[Look.spec(l)].some(s=>Drawn.is(s.mask)||Drawn.is(s.toneMask))||huge(l,m.w,m.h,w,h)||huge(l,m.h,m.w,w,h)
 // Half the width and height, in layer pixels, of the part around the centre that can ever be inside the frame.
 function reach(l,value,d,fps,w,h){
  let U=0,V=0
@@ -41,7 +44,7 @@ function reach(l,value,d,fps,w,h){
 function bound(l,[sw,sh],w,h,d,fps){
  if(!huge(l,sw,sh,w,h))return
  const s=Look.spec(l),scale=baseScale(l),{cw,ch,W,H}=full(l,sw,sh,w),size=Look.sizes(s,W)
- const margin=4+size.pad+3*size.blur
+ const margin=4+size.pad+3*size.blur+3*Math.max(0,...[s.mask,s.toneMask].filter(Drawn.is).map(m=>Drawn.sigma(m,W,H)))
  const [U,V]=reach(l,scale.value,d,fps,w,h).map(x=>2*Math.ceil(x+margin))
  const kw=Math.min(W,U),kh=Math.min(H,V)
  if(kw*kh<=limits.window*w*h){
@@ -81,8 +84,18 @@ function chromaKey(src,i,key,graph){
 function still(label,r,g,b,a,graph){
  graph.push('['+label+'in]trim=end_frame=1,geq=r=\''+r+'\':g=\''+g+'\':b=\''+b+'\':a=\''+a+'\'['+label+']')
 }
+// Turns ['label'in], frames of the layer, into one black picture of the same size with a drawn mask in white: ['label'].
+// whole is the size of the layer, view the part of it that is drawn when it is huge.
+function stencil(label,m,{whole:[W,H],view,dir,graph}){
+ // Its words are laid out with the widths of the font, so an installed one has to be known first.
+ fonts.need(m.font)
+ const out=Drawn.ass(m,W,H,view&&{x:view.x,y:view.y,w:view.kw,h:view.kh}),sigma=Drawn.sigma(m,W,H)
+ fs.writeFileSync(path.join(dir,label+'.ass'),out.script)
+ const faces=out.font?':fontsdir='+face(out.font,out.bold,label,dir):''
+ graph.push('['+label+'in]trim=end_frame=1,format=rgb24,lutrgb=r=0:g=0:b=0,ass=filename='+label+'.ass'+faces+',format=gbrp'+(sigma>.05?',gblur=sigma='+sigma+':steps=2':'')+(m.invert?',negate':'')+'['+label+']')
+}
 // Blur, sharpen, vignette, mask, rounded corners, border and shadow, on planar RGB with alpha.
-function shape(src,i,s,width,graph,view){
+function shape(src,i,s,width,graph,view,whole,dir){
  const size=Look.sizes(s,width)
  let chain=src+',format=gbrap'
  if(size.blur>.05)chain+=',premultiply=inplace=1,gblur=sigma='+size.blur+':steps=2,unpremultiply=inplace=1'
@@ -96,6 +109,15 @@ function shape(src,i,s,width,graph,view){
   graph.push(chain+',split['+label+'main]['+label+'in]')
   still(label,level,level,level,within('255*'+cover,view),graph)
   chain='['+label+'main]['+label+']blend=all_mode=multiply'
+ }
+ if(Drawn.is(s.mask)){
+  const label='drawn'+i
+  graph.push(chain+',split['+label+'main]['+label+'in]')
+  stencil(label,s.mask,{whole,view,dir,graph})
+  // White whose transparency is the mask, so that multiplying leaves the colours alone.
+  graph.push('['+label+']format=rgba,colorchannelmixer=rr=0:ra=1:gg=0:ga=1:bb=0:ba=1:ar=1:aa=0,format=gbrap['+label+'cut]')
+  chain='['+label+'main]['+label+'cut]blend=all_mode=multiply'
+  s={...s,mask:null}
  }
  const round=s.radius?Look.rounded(s.radius,0).expr():'1'
  const light=s.vignette?Look.vignette(s.vignette).expr():'1',cut=s.mask?Look.mask(s.mask).expr():'1'
@@ -134,10 +156,12 @@ function colours({l,i,s,dir,media}){
  }
  if(s.temperature)list.push('colorchannelmixer=rr='+(1+.25*s.temperature).toFixed(4)+':bb='+(1-.25*s.temperature).toFixed(4))
  if(s.hue)list.push('hue=h='+s.hue)
+ // Professional grading is the last colour step. With a mask, picture() applies it beside the rest.
+ if(s.tone&&!s.toneMask){tones.write(dir,{tone:s.tone});list.push(tones.grade(s.tone))}
  return list
 }
 // Scales and grades an image or video input. Pushes helper lines to graph and returns the open chain.
-function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
+function picture({l,i,index,image,alpha,speed,w,h,d,fps,size,dir,media,graph}){
  const fit=size&&bound(l,size,w,h,d,fps),cut=fit?.cut,shrink=fit?.shrink
  if(shrink)shrunk.set(l,shrink)
  const s=Look.spec(l),scale=baseScale(l),keepX=+(1-s.crop.l-s.crop.r).toFixed(6),keepY=+(1-s.crop.t-s.crop.b).toFixed(6)
@@ -150,11 +174,15 @@ function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
  else src+=',scale=w=\'max(2,round(('+scale.expr+')*'+w+'/2)*2)\':h=-2:eval=frame,setsar=1'
  if(s.chroma)src=chromaKey(src,i,s.chroma,graph)
  const width=shrink?shrink.w:even(scale.value*w)
+ // Drawn masks need the height too, so composite.cjs always gives the size of the source with them.
+ const whole=shrink?[shrink.w,shrink.h]:size&&(({W,H})=>[W,H])(full(l,...size,w))
  if(s.flipX)src+=',hflip'
  if(s.flipY)src+=',vflip'
+ // Before the colours, so that skin is still found under any look.
+ if(s.skin){tones.write(dir,{skin:s.skin});src+=tones.smooth(s.skin,width,i,image||alpha||l.alpha||s.chroma?'gbrap':'gbrp')}
  const grading=colours({l,i,s,dir,media})
  if(grading.length){
-  if(!image&&!l.alpha&&!s.chroma)src+=','+grading.join(',')
+  if(!image&&!alpha&&!l.alpha&&!s.chroma)src+=','+grading.join(',')
   else{
    // Some color filters negotiate a pixel format without an alpha channel.
    graph.push(src+',format=rgba,split[color'+i+'][mask'+i+']')
@@ -163,7 +191,17 @@ function picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph}){
    src='[graded'+i+'][alpha'+i+']alphamerge'
   }
  }
- return Look.shaped(s)?shape(src,i,s,width,graph,cut):src
+ if(s.tone&&s.toneMask){
+  // An ungraded and a graded copy, joined where a still picture of the mask says.
+  tones.write(dir,{tone:s.tone})
+  const drawn=Drawn.is(s.toneMask),level=drawn?'':within('255*'+Look.mask(s.toneMask).expr(),cut)
+  graph.push(src+',format=gbrap,split=3[unmasked'+i+'][masked'+i+'][tone'+i+'in]')
+  graph.push('[masked'+i+']'+tones.grade(s.tone)+'[toned'+i+']')
+  if(drawn){stencil('tone'+i,s.toneMask,{whole,view:cut,dir,graph});graph.push('[tone'+i+']format=gbrap[tonal'+i+']')}
+  else still('tone'+i,level,level,level,'255',graph)
+  src='[unmasked'+i+'][toned'+i+'][ton'+(drawn?'al':'e')+i+']maskedmerge=planes=7'
+ }
+ return Look.shaped(s)?shape(src,i,s,width,graph,cut,whole,dir):src
 }
 // The shape of an area as a white still picture, no larger than what can show of it.
 function cover({l,area,w,h,d,fps}){
@@ -189,7 +227,7 @@ const during=(at,d,more=0)=>'gte(t,'+(at-EARLY-more)+')*lt(t,'+(at+d-EARLY+more)
 // Applies opacity, rotation and position to any visible layer, text included, and draws it on `video`.
 // Pushes graph lines and returns the label of the new picture. first is the number of the first frame of the video that
 // shows the layer, for one that must be right on every frame: its clock then starts as late as that frame does.
-function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d)}){
+function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d),alpha}){
  const exact=first!==undefined,late=exact?Math.max(0,first/fps-at).toFixed(9):0,since=t=>exact?'('+t+'+'+late+')':t
  const opacity=Motion.expression(l,'opacity',0,1,1,since('T')),rotation=Motion.expression(l,'rotation',-Motion.furthest,Motion.furthest,0,since('t'))
  const pictured=l.kind==='image'||l.kind==='video',blend=pictured?Look.blends[Look.spec(l).blend][1]:''
@@ -225,11 +263,14 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d)})
  // picture: with eof_action=repeat the last frame of an export got lost.
  const lead=exact?first:Math.floor((at+EARLY)*fps),delay=format=>',format='+format+',tpad=stop_mode=clone:stop='+(Math.ceil(d*fps)+2)+",setpts='round(PTS-STARTPTS+"+lead/fps+"/TB)'"
  const local='(t-'+at+')',x=Motion.expression(l,'x',0,1,.5,local),y=Motion.expression(l,'y',0,1,.5,local),output='[mix'+i+']'
- const position='x=\'('+x+')*W-w/2\':y=\'('+y+')*H-h/2\':enable=\''+when+'\':eof_action=pass:repeatlast=1'
+ // overlay of YUV starts on even pixels. A compound is drawn in RGB and has to put its layers on the same ones.
+ const even2=expr=>alpha?'floor(trunc('+expr+')/2)*2':expr
+ const position='x=\''+even2('('+x+')*W-w/2')+'\':y=\''+even2('('+y+')*H-h/2')+'\':enable=\''+when+'\':eof_action=pass:repeatlast=1'
  if(!blend){
   // Padding by odd amounts must stay exact before magnifying, so that path keeps full colour resolution.
-  graph.push(src+(resize?',format='+(shrink?'yuva444p':'yuva420p')+resize:'')+delay('yuva420p')+'[overlay'+i+']')
-  graph.push(video+'[overlay'+i+']overlay='+position+output)
+  // A see-through canvas is planar RGB: with alpha below, overlay gets the colours of YUV wrong on some frames.
+  graph.push(src+(resize?',format='+(shrink?'yuva444p':'yuva420p')+resize:'')+delay(alpha?'gbrap':'yuva420p')+'[overlay'+i+']')
+  graph.push(video+'[overlay'+i+']overlay='+position+(alpha?':format=gbrp':'')+output)
   return output
  }
  // Blending needs the layer on a canvas of the frame size: its colour and, separately, its alpha.
@@ -245,4 +286,4 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d)})
  graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output
 }
-module.exports={during,cover,picture,place,huge,limits,colours,shape}
+module.exports={during,cover,picture,place,sized,limits,colours,shape}

@@ -57,6 +57,7 @@
   up:['Từ trên xuống','Ra phía trên'],down:['Từ dưới lên','Ra phía dưới'],
   zoom:['Phóng to','Thu nhỏ'],pop:['Nảy lên','Nảy đi'],spin:['Xoay vào','Xoay ra']
  }
+ const loops={'':'Không',pulse:'Nhịp đập',sway:'Lắc lư',float:'Bồng bềnh lên xuống',drift:'Đung đưa ngang',shake:'Rung nhẹ',blink:'Nhấp nháy',turn:'Xoay tròn'}
  // Panels in panel-*.js add their own controls here. Each one receives (ui, layer).
  const panels=window.LayerPanels??={}
  window.LayerInspector=(host,overlay,ctx)=>{
@@ -89,20 +90,23 @@
    node.fx?.canvas.remove()
    node.remove()
   }
+  // The preview may play a light copy of a video.
+  const address=l=>window.LightCopy?LightCopy.src(l.id):'file/'+encodeURIComponent(l.id)
+  const origin=l=>l.kind==='video'?address(l):l.id||''
   function create(l){
    const tag=textLayer(l)||l.kind==='adjust'?'div':l.kind==='image'?'img':l.kind
    if(!['div','img','audio','video'].includes(tag))return
    const node=el(overlay,tag,'','li-'+l.kind)
    node.hidden=true
    node.dataset.kind=l.kind
-   node.dataset.source=l.id||''
+   node.dataset.source=origin(l)
    if(tag!=='div'){
     if(node.pause){
      node.preload='auto'
      node.playsInline=true
      node.onloadedmetadata=()=>{tick();ctx.loaded?.()}
     }
-    node.src='file/'+encodeURIComponent(l.id)
+    node.src=address(l)
     node.decode?.().catch(()=>{})
    }
    nodes.set(l.uid,node)
@@ -121,7 +125,7 @@
    const wanted=near(layers,time,selected)
    for(const [uid,node] of nodes){
     const l=wanted.get(uid)
-    if(l&&node.dataset.source===(l.id||'')&&node.dataset.kind===l.kind)continue
+    if(l&&node.dataset.source===origin(l)&&node.dataset.kind===l.kind)continue
     release(node);nodes.delete(uid)
    }
    for(const canvas of overlay.querySelectorAll('canvas.li-fx'))if(!canvas.source.isConnected)canvas.remove()
@@ -289,7 +293,7 @@
     input.onchange=()=>edit(row=>apply(row,input.checked))
     return input
    }
-   const ui={body,ctx,el,edit,preview,section,button,numeric,options,choose,color,toggle,draw}
+   const ui={node:()=>nodes.get(l.uid),body,ctx,el,edit,preview,section,button,numeric,options,choose,color,toggle,draw}
    if(textLayer(l)){
     const box=el(body,'label','Nội dung')
     const input=el(box,'textarea')
@@ -369,6 +373,12 @@
      const time=keep(numeric(motionGrid,'Thời gian '+word+' (giây)',shown[side].duration||.5,.1,3,.1,(row,n)=>setSide(side,{duration:n})(row)),'anim-time-'+side)
      time.disabled=!shown[side].type
     })
+    if(!adjust){
+     const now=motion.loop(l)
+     keep(choose(motionGrid,'Lặp lại',now?.type||'',loops,(row,type)=>{if(type)row.animLoop={period:2,...row.animLoop,type};else delete row.animLoop}),'anim-loop')
+     const time=keep(numeric(motionGrid,'Thời gian một vòng (giây)',now?.period||2,.4,10,.1,(row,n)=>{if(row.animLoop)row.animLoop.period=n}),'anim-loop-time')
+     time.disabled=!now
+    }
    }
    if(l.kind==='video'||l.kind==='audio'){
     section('Phát lại')

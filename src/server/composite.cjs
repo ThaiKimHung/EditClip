@@ -12,17 +12,31 @@ async function decoded(file,{ff,dir,j}){
  fs.rmSync(path.join(dir,'size.y4m'))
  return [+/ W(\d+)/.exec(head)[1],+/ H(\d+)/.exec(head)[1]]
 }
+// What is see-through takes the colour next to it. A compound stores colour at half size and may be scaled when it is
+// used, and either would draw the black under it into its edges.
+function bleed(video,graph){
+ graph.push(video+'format=gbrap,split=3[solid][spread][cover]','[spread]premultiply=inplace=1,gblur=sigma=2:planes=15,unpremultiply=inplace=1,format=gbrp[around]',
+  '[cover]alphaextract,split[whole][shown]',"[shown]lut=c0='if(val,255,0)',format=gbrp[where]",'[solid]format=gbrp[own]','[around][own][where]maskedmerge[colour]','[colour][whole]alphamerge[bled]')
+ return '[bled]'
+}
 // Draws the layers over base.mp4. Each kind of layer is built by its own module in layers/.
 // With audio layers only, base.mp4 already has the final picture and it is copied.
-module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,probe,choice=exporter.profile()}){
- const args=['-i','base.mp4'],graph=[],tracks=[],picture=layers.some(l=>l.kind!=='audio')
+// A compound clip is drawn on a see-through `base` instead, and `alpha` says how to write it.
+module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,probe,choice=exporter.profile(),base=['-i','base.mp4'],alpha}){
+ const args=[...base],graph=[],tracks=[],picture=!!alpha||layers.some(l=>l.kind!=='audio')
  let input=1,video='[0:v]'
  const light=lights(layers)
  j.status='Ghép các lớp hình, chữ và âm thanh'
  for(const [i,l] of layers.entries()){
   const at=num(l.at,0,total),d=num(l.duration,.001,total-at),speed=num(l.speed,.25,4,1)
   // No media of its own: it filters what has been drawn up to here.
-  if(l.kind==='adjust'){video=adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,light:light[i]});continue}
+  if(l.kind==='adjust'){
+   // On a see-through canvas it gets the colours alone, and what is see-through stays so.
+   if(alpha){graph.push(video+'split[group'+i+'a][group'+i+'b]','[group'+i+'b]alphaextract[stencil'+i+']','[group'+i+'a]format=yuv420p[flat'+i+']');video='[flat'+i+']'}
+   video=adjust({l,i,video,at,d,total,w,h,fps,dir,media,graph,light:light[i]})
+   if(alpha){graph.push(video+'[stencil'+i+']alphamerge[whole'+i+']');video='[whole'+i+']'}
+   continue
+  }
   const image=l.kind==='image'
   let src,scale
   if(['text','subtitle'].includes(l.kind))({src,scale}=await text({l,i,d,w,h,fps,dir,j,ff}))
@@ -30,24 +44,29 @@ module.exports=async function composite({layers,w,h,fps,total,dir,j,ff,media,pro
    if(!['video','image','audio'].includes(l.kind))throw Error('Loại lớp không hợp lệ')
    const file=media(l.id),meta=await probe(file)
    if(image!==!!meta.image)throw Error('Loại tệp của lớp không phù hợp')
-   const decoder=l.alpha&&file.endsWith('.webm')?['-c:v','libvpx-vp9']:[]
-   args.push(...(image?['-loop','1','-framerate',String(fps)]:['-ss',String(num(l.offset,0,meta.len))]),'-t',String(image?d:d*speed),...decoder,'-protocol_whitelist','file,pipe','-i',file)
+   // The file itself says whether it is transparent: an imported one has no mark in older projects.
+   const decoder=(meta.alpha||l.alpha)&&file.endsWith('.webm')?exporter.alphaDecoder(meta.codec):[]
+   const opened=[...(image?['-loop','1','-framerate',String(fps)]:['-ss',String(num(l.offset,0,meta.len))]),'-t',String(image?d:d*speed),...decoder,'-protocol_whitelist','file,pipe','-i',file]
+   args.push(...opened)
    const index=input++
    if(meta.a&&!l.muted){
     const label='[sound'+i+']'
-    graph.push('['+index+':a]'+sound.layer({l,at,d,speed})+label)
+    const boost=l.level===true?await sound.level({l,d,speed,input:opened,ff,dir,j}):[]
+    graph.push('['+index+':a]'+sound.layer({l,at,d,speed,boost})+label)
     tracks.push({l,label,at,d})
    }
    if(l.kind==='audio')continue
-   // Only a layer that would be far larger than the frame needs to know which way the source is turned.
-   const size=visual.huge(l,meta.w,meta.h,w,h)||visual.huge(l,meta.h,meta.w,w,h)?await decoded(file,{ff,dir,j}):undefined
-   src=visual.picture({l,i,index,image,speed,w,h,d,fps,size,dir,media,graph})
+   // Only a layer that would be far larger than the frame, or has a drawn mask, needs to know which way the source is turned.
+   const size=visual.sized(l,meta,w,h)?await decoded(file,{ff,dir,j}):undefined
+   src=visual.picture({l,i,index,image,alpha:meta.alpha,speed,w,h,d,fps,size,dir,media,graph})
   }
-  video=visual.place({l,i,src,scale,video,at,d,w,h,fps,graph})
+  video=visual.place({l,i,src,scale,video,at,d,w,h,fps,graph,alpha:!!alpha})
  }
+ if(alpha)video=bleed(video,graph)
  if(picture)graph.push(video+'fps='+fps+'[outv]')
  graph.push(...sound.mix(tracks))
  fs.writeFileSync(path.join(dir,'layers.txt'),graph.join(';\n'))
+ if(alpha)return ff([...args,'-/filter_complex','layers.txt','-map','[outv]','-map','[outa]','-t',String(total),...alpha],dir,j)
  const encode=codec=>ff([...args,'-/filter_complex','layers.txt','-map',picture?'[outv]':'0:v','-map','[outa]','-t',String(total),...codec,...(picture?['-pix_fmt','yuv420p']:[]),'-c:a','aac','-b:a','160k','-movflags','+faststart','done.mp4'],dir,j)
  if(!picture)return encode(['-c:v','copy',...choice.tag])
  await exporter.encode({ff,dir,j,w,h},choice,encode)

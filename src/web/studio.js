@@ -8,7 +8,9 @@ const selected=()=>state.items.filter(x=>x.selected),asset=id=>project.assets.fi
 const stamp=t=>new Date(Math.max(0,t)*1000).toISOString().slice(t>=3600?11:14,19)
 const el=(tag,text,cls='')=>{let x=document.createElement(tag);x.textContent=text;x.className=cls;return x}
 const num=(id,min,max)=>Math.min(max,Math.max(min,Math.round(Number($(id).value)||0)))
+window.Lang?.own(()=>Lang.names(project))
 async function api(route,data){
+ if(data instanceof File)window.Lang?.own(()=>[data.name])
  const r=await fetch(route==='projects'?route:Projects.route(route),data===undefined?{}:{method:'POST',body:data instanceof File?data:JSON.stringify(data)})
  if(!r.ok)throw Error(await r.text())
  return r.json()
@@ -209,7 +211,7 @@ function cuts(){
 function results(){
  const r=state.last;$('done').hidden=!r
  if(!r)return
- $('doneTitle').textContent='Đã xuất '+r.names.length+' video · '+(r.gpu?'NVIDIA NVENC':'CPU')
+ $('doneTitle').textContent='Đã xuất '+r.names.length+' video · '+(r.gpu?r.encoder||'NVIDIA NVENC':'CPU')
  $('posts').hidden=!r.posts;if(r.posts)$('posts').href='get/'+r.posts
  $('zip').hidden=!r.archive;if(r.archive)$('zip').href='get/'+r.archive
  $('downloads').replaceChildren()

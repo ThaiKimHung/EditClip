@@ -50,6 +50,7 @@
    const near=ui.el(ui.body,'p','Màu LUT khi xem nhanh là gần đúng. Dựng thử MP4 để xem màu chính xác.')
    near.dataset.lut='shown';near.hidden=Look.lutFailed(l)
   }
+  if(s.tone)ui.el(ui.body,'p','Chỉnh màu chuyên sâu khi xem nhanh chỉ gần đúng, nhất là HSL. Dựng thử MP4 để xem màu chính xác.')
   if(s.sharpen||s.blur||s.mosaic)ui.el(ui.body,'p','Ô vuông, làm mờ và làm nét khi xem nhanh là gần đúng.')
  }
 })()

@@ -1,7 +1,7 @@
 'use strict'
 const {test}=require('node:test'),assert=require('node:assert/strict')
 const Edits=require('../src/shared/edits.js')
-const {compatible,join,sourceAt}=require('../src/shared/timeline.js')
+const {compatible,cutAt,join,sourceAt}=require('../src/shared/timeline.js')
 const EditHistory=require('../src/web/history.js')
 const Motion=require('../src/shared/motion.js'),Sound=require('../src/shared/sound.js')
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' is not '+b)
@@ -51,6 +51,11 @@ test('splitting keeps each end effect on its own side, and joining restores both
  for(const key of ['fadeIn','fadeOut','animIn','animOut','transition','duration'])assert.deepEqual(whole[key],l[key],key)
  assert.ok(!compatible({...a,fadeOut:1},b),'an effect at the seam would be lost')
  assert.ok(!compatible(a,{...b,animIn:'pop'}))
+ // A repeating animation goes on over a cut, and only pieces where it does can be joined again.
+ const swinging={...layer('w','image',0,8),animLoop:{type:'sway',period:3}},[c,e]=cutAt(swinging,4)
+ for(const t of [0,1,2.5])assert.ok(Math.abs(Motion.animated(e,t).rotation-Motion.animated(swinging,t+4).rotation)<1e-4)
+ assert.ok(compatible(c,e)&&!compatible(c,{...e,animLoop:{type:'sway',period:3}})&&!compatible(c,{...e,animLoop:undefined}))
+ assert.deepEqual(join(c,e).animLoop,{type:'sway',period:3,start:0})
  // Trimming keeps the effects of both ends.
  for(const cut of [Edits.trim([l],uids(),3,'left',false)[0],Edits.trim([l],uids(),3,'right',false)[0]])assert.deepEqual([cut.fadeIn,cut.fadeOut,cut.animIn,cut.transition],[1,2,'pop','slide'])
 })
@@ -216,4 +221,54 @@ test('the look of an adjustment of everything does not take the area away from o
  assert.deepEqual(Edits.pasteLook([all,area],new Set(['b']),all)[1],area)
  assert.deepEqual(Edits.pasteLook([{...all,area:{shape:'zzz'}},area],new Set(['b']),{...all,area:{shape:'zzz'}})[1],area)
  const other={...area,uid:'c',mosaic:.9,x:.7};assert.equal(Edits.pasteLook([area,other],new Set(['c']),area)[1].mosaic,.5)
+})
+
+test('the in/out range is cleaned against the length of today',()=>{
+ assert.deepEqual(Edits.cleanRange({from:1,to:4},10),{from:1,to:4})
+ assert.deepEqual(Edits.cleanRange({from:-3,to:99},10),{from:0,to:10})
+ assert.deepEqual(Edits.cleanRange({from:2,to:2.1},10),{from:2,to:2.1},'0.1 s is long enough')
+ for(const bad of [undefined,null,{},{from:1},{from:'1',to:4},{from:NaN,to:4},{from:1,to:Infinity},{from:4,to:1},{from:2,to:2.05},{from:12,to:20}])assert.equal(Edits.cleanRange(bad,10),null,JSON.stringify(bad))
+ assert.equal(Edits.cleanRange({from:0,to:1},.05),null)
+})
+
+test('I and O set one end, and a handle stops short of the other',()=>{
+ assert.deepEqual(Edits.setRange(undefined,'from',3,10),{from:3,to:10})
+ assert.deepEqual(Edits.setRange(undefined,'to',3,10),{from:0,to:3})
+ assert.deepEqual(Edits.setRange({from:1,to:8},'from',3,10),{from:3,to:8})
+ assert.deepEqual(Edits.setRange({from:1,to:4},'from',6,10),{from:6,to:10},'past the end')
+ assert.deepEqual(Edits.setRange({from:5,to:8},'to',2,10),{from:0,to:2},'before the start')
+ const last=Edits.setRange(undefined,'from',10,10),first=Edits.setRange(undefined,'to',0,10)
+ near(last.from,9.9);near(last.to,10);near(first.from,0);near(first.to,.1)
+ assert.equal(Edits.setRange(undefined,'from',0,.05),null)
+ const r={from:2,to:5}
+ near(Edits.dragRange(r,'from',9,10).from,4.9);near(Edits.dragRange(r,'to',0,10).to,2.1)
+ assert.deepEqual(Edits.dragRange(r,'to',99,10),{from:2,to:10})
+})
+
+test('[ and ] take the unlocked layers on their side of the playhead, with their groups',()=>{
+ const rows=[layer('a','text',0,2),layer('b','text',3,2),layer('c','text',6,2),layer('k','text',0,9,{locked:true}),
+  layer('g','text',1,1,{group:'t'}),layer('h','text',7,1,{group:'t'}),layer('m','text',4,1,{group:'t',locked:true})]
+ assert.deepEqual(Edits.beside(rows,3,'left'),['a','g'],'starting exactly at the playhead is not left of it')
+ assert.deepEqual(Edits.beside(rows,2,'right'),['b','c','h'],'ending exactly at the playhead is not right of it')
+ assert.deepEqual([...Edits.expand(rows,Edits.beside(rows,.5,'left'))],['a'])
+ assert.deepEqual([...Edits.expand(rows,Edits.beside(rows,1.5,'left'))].sort(),['a','g','h','m'])
+})
+
+test('Ctrl+drag leaves the originals and moves copies as new groups inside the timeline',()=>{
+ const rows=[layer('a','text',1,2,{group:'t'}),layer('b','text',4,2,{group:'t'}),layer('k','text',0,1,{group:'t',locked:true}),layer('s','text',2,1)]
+ const before=structuredClone(rows)
+ const {layers,made}=Edits.copyMove(rows,uids('a','b','k'),3,10,newId)
+ assert.deepEqual(rows,before,'the input is left alone')
+ assert.deepEqual(layers.slice(0,4),before,'originals stay')
+ const copies=layers.slice(4)
+ assert.deepEqual(copies.map(l=>l.uid),made)
+ assert.deepEqual(copies.map(l=>[l.at,l.duration,l.locked]),[[4,2,false],[7,2,false]],'the locked member is not copied')
+ assert.ok(copies[0].group&&copies[0].group!=='t'&&copies[0].group===copies[1].group)
+ // The group keeps its shape at both ends of the timeline.
+ assert.deepEqual(Edits.copyMove(rows,uids('a','b'),99,10,newId).layers.slice(4).map(l=>l.at),[5,8])
+ assert.deepEqual(Edits.copyMove(rows,uids('a','b'),-99,10,newId).layers.slice(4).map(l=>l.at),[0,3])
+ const lone=Edits.copyMove(rows,uids('a'),1,10,newId).layers.at(-1)
+ assert.equal('group' in lone,false,'a lone copy belongs to no group')
+ const none=Edits.copyMove(rows,uids('k'),1,10,newId)
+ assert.deepEqual([none.layers.length,none.made],[4,[]])
 })

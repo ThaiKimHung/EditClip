@@ -22,7 +22,7 @@ body { --ws-side:166px; padding-left:var(--ws-side) }
 #projectName { font-weight:650; max-width:30vw; text-overflow:ellipsis; white-space:nowrap; overflow:hidden }
 #projectSaved { color:#9eaec3; font-size:12px }
 .ws-studio #resources { margin-left:auto }
-.ws-editor { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(320px,1fr) 228px }
+.ws-editor { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(320px,1fr) var(--pane-foot,228px) }
 .ws-editor header { min-height:60px; flex-wrap:wrap; padding:7px 14px }
 .ws-editor header #project { width:155px }
 .ws-editor header #saved:has(+ #projectName + #projectSaved:not(:empty)) { display:none }
@@ -51,7 +51,7 @@ body { --ws-side:166px; padding-left:var(--ws-side) }
   body { --ws-side:144px }
   .ws-side { padding-inline:8px }
   .ws-side :is(button,a) { padding-inline:8px; font-size:13px }
-  .ws-editor main { grid-template-columns:220px minmax(0,1fr) 250px }
+  .ws-editor main { grid-template-columns:var(--pane-left,220px) minmax(0,1fr) var(--pane-right,250px) }
   .ws-editor .bar { gap:5px; padding-inline:8px }
   .ws-editor .bar :is(button,select) { padding-inline:6px }
   .ws-studio .panel { padding:16px }
@@ -65,8 +65,17 @@ body { --ws-side:166px; padding-left:var(--ws-side) }
   }
   .ws-side::before { margin:0 12px 0 0 }
   .ws-side .local { display:none }
-  .ws-editor { grid-template-rows:auto auto minmax(320px,1fr) 228px }
+  .ws-editor { grid-template-rows:auto auto minmax(320px,1fr) var(--pane-foot,228px) }
 }
 
 .ws-editor main { grid-template-rows:minmax(0,1fr) }
 .ws-editor .viewer { min-height:0 }
+
+/* Dividers of panes.js. */
+.ws-editor main,.ws-editor footer,#layersWindow .ml-main { position:relative }
+.pane-split { position:absolute; z-index:5; border-radius:3px; touch-action:none }
+.pane-split[aria-orientation=vertical] { top:0; bottom:0; width:7px; transform:translateX(-50%); cursor:col-resize }
+.pane-split[aria-orientation=horizontal] { left:0; right:0; height:7px; cursor:row-resize }
+.pane-split:hover,.pane-split:focus-visible { background:var(--mint); opacity:.55; outline:0 }
+footer>.pane-split { top:-6px }
+.ml-main>.pane-split[aria-orientation=horizontal] { bottom:0 }

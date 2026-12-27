@@ -1,5 +1,5 @@
 const effects=require('./effects.cjs'),{clock,cacheName}=require('./clock.cjs')
-const platform=require('./platform.cjs')
+const platform=require('./platform.cjs'),fontFiles=require('./fonts.cjs')
 const Words=require('../shared/words.js'),Track=require('../shared/track.js'),CaptionStyle=require('../shared/captionstyle.js')
 const exporter=require('./export.cjs')
 const fs=require('node:fs'),os=require('node:os'),p=require('node:path'),{spawn}=require('node:child_process'),{randomUUID:uid}=require('node:crypto')
@@ -22,13 +22,15 @@ function run(tool,args,cwd=root,job={}){
  })
 }
 async function probe(file,job){
- const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,disposition,start_time','-of','json',file],undefined,job))
+ const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,pix_fmt,disposition,start_time:stream_tags=alpha_mode','-of','json',file],undefined,job))
  const v=info.streams.find(x=>x.codec_type==='video'),sound=info.streams.find(x=>x.codec_type==='audio'),a=!!sound,len=Number(info.format.duration)
  // FFmpeg reads no picture from an animated WebP and would wait for one for ever.
  if(/\.webp$/i.test(file)&&!v?.width)throw Error('Ảnh WebP động chưa dùng được. Hãy đổi sang MP4 hoặc lưu thành ảnh tĩnh.')
  if(v&&/\.(png|jpe?g|webp)$/i.test(file))return {len:5,a:false,video:true,image:true,w:v.width,h:v.height,codec:v.codec_name}
  if(!(len>0&&Number.isFinite(len)))throw Error('Không đọc được thời lượng')
- return {len,a,...(a&&v&&Math.abs(sound.start_time-v.start_time)>.03?{apart:true}:{}),video:!!v,w:v?.width,h:v?.height,codec:v?.codec_name}
+ // A WebM with transparency reports an opaque pixel format and says it in a tag.
+ const alpha=!!v&&!v.disposition?.attached_pic&&(/^(yuva|ayuv|vuya|rgba|bgra|argb|abgr|gbrap|ya\d)/.test(v?.pix_fmt)||Object.entries(v?.tags||{}).some(([k,x])=>k.toLowerCase()==='alpha_mode'&&x==='1'))
+ return {len,a,...(alpha?{alpha}:{}),...(a&&v&&Math.abs(sound.start_time-v.start_time)>.03?{apart:true}:{}),video:!!v,w:v?.width,h:v?.height,codec:v?.codec_name}
 }
 const ff=(args,dir,j)=>run('ffmpeg',['-hide_banner','-nostdin','-loglevel','error','-y','-protocol_whitelist','file,pipe',...args],dir,j)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0))
@@ -62,6 +64,7 @@ function captions(c,w,h,opt={},fonts=[]){
  let size=Math.round(Math.min(w,h)*.052)
  let ass='[Script Info]\nScriptType: v4.00+\nYCbCr Matrix: None\nPlayResX: '+w+'\nPlayResY: '+h+'\nWrapStyle: 0\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n'
  for(let [name,align] of [['Sub',2],['Title',8]])ass+='Style: '+name+',Arial,'+(align===8?Math.round(size*1.3):size)+',&H00FFFFFF,&H00FFFFFF,&H00141414,&H80000000,-1,0,0,0,100,100,0,0,1,2,1,'+align+',28,28,'+Math.round(.08*h)+',1\n'
+ fontFiles.need(look?.font,title?.font)
  const own=look||title?CaptionStyle.ass(c,w,h,look,title):null
  if(own){
  ass=ass.replace('WrapStyle: 0\n','WrapStyle: 0\nScaledBorderAndShadow: yes\n')+own.styles
@@ -81,7 +84,8 @@ function captions(c,w,h,opt={},fonts=[]){
 // Copies the faces next to the script, so that libass draws with exactly the files the preview measured.
 function useFonts(dir,fonts){
  fs.mkdirSync(p.join(dir,'capfonts'),{recursive:true})
- for(const {font,bold} of fonts)fs.copyFileSync(platform.font(font,bold),p.join(dir,'capfonts',font+(bold?'-bold':'')+'.ttf'))
+ // The id of an installed font is a name from a file, so it is never part of a path.
+ for(const [i,{font,bold}] of fonts.entries())fs.copyFileSync(fontFiles.file(font,bold)||platform.font(font,bold),p.join(dir,'capfonts',(font.startsWith('sys:')?'sys'+i:font+(bold?'-bold':''))+'.ttf'))
  const graph=p.join(dir,'graph.txt')
  fs.writeFileSync(graph,fs.readFileSync(graph,'utf8').replace('ass=sub.ass','ass=sub.ass:fontsdir=capfonts'))
 }
@@ -103,13 +107,13 @@ async function tail({c,file,m,end,plan,seconds,out},clip,{opt,dir,j,w,h,fps,foll
  }
  await ff(['-sseof','-0.5','-i',clip,'-vf','reverse,trim=end_frame=1,setpts=PTS-STARTPTS,fps='+fps+','+hold,...save],dir,j)
 }
-async function render(clips,opt,dir,j,reserve){
+async function render(clips,opt,dir,j,reserve,range){
  const set=Track.output(opt),format=opt.preview||opt.viral?'mp4':set.format,fps=opt.preview||format==='gif'?30:set.fps
  const given=Array.isArray(opt.layers)?opt.layers:[]
  let resolution=Track.resolutions.includes(+opt.resolution)?+opt.resolution:opt.hd?1080:720
  // A draft only has to be watchable; sound and pictures of other formats are cut down anyway.
  if(opt.preview)resolution=Math.min(resolution,opt.draft?480:720)
- else if(format!=='mp4')resolution=480
+ else if(['gif','mp3','wav'].includes(format))resolution=480
  let [w,h]=Track.size(opt.ratio,resolution)
  // Tall drafts are also held to 720 lines.
  if(opt.preview&&opt.draft&&h>720)[w,h]=[w,h].map(x=>2*Math.round(x*360/h))
@@ -131,6 +135,7 @@ async function render(clips,opt,dir,j,reserve){
  planned+=plan.length
  items.push({c,file,m,start,end,d,prepared,plan,seconds:(Math.round(planned*fps)-from)/fps})
  }
+ const part=range&&require('./range.cjs').frames(range,Math.round(planned*fps)/fps,fps)
  // The caller records the output name before any rendering starts.
  if(reserve){reserved=title();reserve(reserved,clips[0])}
  for(const [i,x] of items.entries()){
@@ -139,7 +144,9 @@ async function render(clips,opt,dir,j,reserve){
  }
  const layers=given.filter(x=>!x.hidden&&x.at<planned&&x.duration>0)
  const redrawn=layers.some(x=>x.kind!=='audio')
- const stage=opt.preview?'preview':redrawn||format!=='mp4'?'intermediate':'final'
+ // direct: the last render is already the delivered file, not one that is encoded again.
+ const mp4=format==='mp4'||format==='mov',direct=mp4&&!part
+ const stage=opt.preview?'preview':redrawn||!direct?'intermediate':'final'
  const choice=exporter.profile(opt,stage),where={ff,dir,j,w,h}
  // Each AAC file carries padding that stream copy would add up, clip after clip. Joined clips therefore keep
  // PCM sound, which is encoded once when they are joined; the picture is still copied.
@@ -151,6 +158,7 @@ async function render(clips,opt,dir,j,reserve){
  j.status='Dựng đoạn '+(i+1)+' / '+clips.length
  const fonts=[]
  fs.writeFileSync(p.join(dir,'sub.ass'),captions(opt.plain?{...prepared.captionClip,title:'',lines:[]}:prepared.captionClip,w,h,opt,fonts))
+ require('./tone.cjs').write(dir,c)
  let follow='',track,faces
  if(Track.follows(c,opt)&&m.w/m.h>9/16){
  faces=require('./face.cjs')
@@ -199,19 +207,23 @@ async function render(clips,opt,dir,j,reserve){
  j.status='Ghép âm thanh và đóng gói MP4'
  let music=opt.music?require('./layers/sound.cjs').music(media(opt.music),{...opt,layers},total):['-c:a','copy']
  await ff(['-f','concat','-safe','1','-i','join.txt',...music,'-c:v','copy',...(joined?aac:[]),...choice.tag,'-movflags','+faststart',layers.length?'base.mp4':'done.mp4'],dir,j)
- if(layers.length)await require('./composite.cjs')({layers,w,h,fps,total,dir,j,ff,media,probe,choice:exporter.profile(opt,opt.preview?'preview':format==='mp4'?'final':'intermediate')})
+ if(layers.length)await require('./composite.cjs')({layers,w,h,fps,total,dir,j,ff,media,probe,choice:exporter.profile(opt,opt.preview?'preview':direct?'final':'intermediate')})
+ if(part)await require('./range.cjs').cut({dir,j,ff,run,w,h,fps,frames:part,choice:exporter.profile(opt,opt.preview?'preview':mp4?'final':'intermediate')})
  await require('./loudness.cjs')({opt,dir,j,ff,probe})
  if(opt.preview){fs.renameSync(p.join(dir,'done.mp4'),p.join(home,'Preview.mp4'));return 'Preview.mp4'}
  let name=reserved||title()
- const made=format==='mp4'?'done.mp4':await exporter.convert(ff,dir,j,format)
+ const made=format==='mp4'?'done.mp4':await exporter.convert(ff,dir,j,format,opt)
  fs.renameSync(p.join(dir,made),p.join(out,name));return name
 }
 async function task(req,j){
+ require('./resources.cjs').used(home,req)
  const dir=fs.mkdtempSync(p.join(home,'tmp-'))
  try{
  const {clips,opt,mode}=req
  if(mode==='studio')return await require('./dubbing.cjs').processStudio(req,dir,j,{speech,probe,media,ff,out})
  if(mode==='stabilize')return await require('./stabilize.cjs').stabilize(req,dir,j,{probe,media,run,ff})
+ if(mode==='stems')return await require('./stems.cjs')(req,dir,j,{probe,media})
+ if(mode==='compound')return await require('./compound.cjs')(req,dir,j,{probe,media,ff})
  if(!clips.length)throw Error('Timeline trống')
  if(mode==='follow')return await require('./follow.cjs').track(req,dir,j,{render,ff,home})
  if(mode==='viral'){
@@ -230,7 +242,7 @@ async function task(req,j){
  const file=await render(part.clips,{...rest,music:'',fade:false,preview:true,draft:true,multitrack:true,previewIndex:part.index},dir,j)
  return {file,at:part.at}
  }
- if(mode==='preview')return await render(opt.multitrack?clips:[clips[0]],{...opt,preview:true},dir,j)
+ if(mode==='preview')return await render(opt.multitrack?clips:[clips[0]],{...opt,preview:true},dir,j,null,opt.multitrack?opt.range:undefined)
  opt.preview=false
  if(!['batch','merge'].includes(mode))throw Error('Chế độ sai')
  let groups=mode==='batch'?clips.map(c=>[c]):[clips],names=[]
@@ -243,7 +255,7 @@ async function task(req,j){
  const done=resume.rows[i]
  if(done&&fs.existsSync(p.join(out,done.name))){Object.assign(groups[i][0],{edits:done.edits,clean:done.clean});names.push(done.name);continue}
  }
- names.push(await render(groups[i],opt,dir,j,resume&&((name,c)=>resume.reserve(i,{name,edits:c.edits,clean:c.clean}))))
+ names.push(await render(groups[i],opt,dir,j,resume&&((name,c)=>resume.reserve(i,{name,edits:c.edits,clean:c.clean})),mode==='merge'&&!opt.viral?opt.range:undefined))
  }
  if(opt.viral){
  const archive='LumaCut-'+uid().replaceAll('-','').slice(0,12)+'.zip'
@@ -254,8 +266,8 @@ async function task(req,j){
  try{
  j.status='Đóng gói ZIP'
  await new Promise((ok,no)=>{const child=j.child=spawn(platform.tar(),['-a','-cf',archive,index,posts,...names],{cwd:out,windowsHide:true});lower(child,j);child.on('error',no).on('close',code=>code===0?ok():no(Error('zip')))})
- return {names,archive,posts,gpu:j.gpu}
- }catch(e){if(j.cancel)throw Error('Đã hủy');return {names,posts,gpu:j.gpu}}
+ return {names,archive,posts,gpu:j.gpu,encoder:j.encoder}
+ }catch(e){if(j.cancel)throw Error('Đã hủy');return {names,posts,gpu:j.gpu,encoder:j.encoder}}
  }
  return names
  }finally{fs.rmSync(dir,{recursive:true,force:true,maxRetries:3})}

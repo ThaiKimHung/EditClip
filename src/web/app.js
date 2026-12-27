@@ -6,8 +6,10 @@ const cur=()=>d.clips[idx],asset=id=>d.assets.find(x=>x.id===id),len=c=>c.end-c.
 // len is the length in the source; planOf gives the output timing, after speed and removed gaps.
 const planOf=c=>Auto.plan(c,c.auto||d.opt,d.clips.indexOf(c)),outlen=c=>planOf(c).length
 const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+(s%60).toFixed(1).padStart(4,'0')
+window.Lang?.own(()=>Lang.names(d))
 function status(t){$('status').textContent=t;$('status').title=t}
 async function api(path,data){
+ if(data instanceof File)window.Lang?.own(()=>[data.name])
  let r=await fetch(path==='projects'||path.includes('?pid=')?path:Projects.route(path),data===undefined?{}:{method:'POST',body:data instanceof File?data:JSON.stringify(data)})
  if(!r.ok)throw Error(await r.text())
  return r.json()
@@ -69,7 +71,7 @@ function draw(){
  $('library').replaceChildren();$('music').replaceChildren(new Option('Không dùng nhạc',''))
  $('count').textContent=d.assets.length
  for(let m of d.assets){
- if(m.lut||m.image||m.alpha)continue
+ if(m.lut||m.image||m.alpha&&m.enabled===false)continue
  let b=btn(m.name,'asset',()=>{remember();if(m.video)addClip(m);else d.opt.music=m.id;refresh()})
  if(m.video){let img=new Image();img.src='thumb/'+m.id;b.prepend(img)}
  else{$('music').add(new Option(m.name,m.id));b.prepend('♫ ')}
@@ -92,6 +94,7 @@ function draw(){
  historyButtons()
  select(idx);resize()
  window.Transcript?.draw()
+ window.TimelineTabs?.draw()
 }
 function select(i,play=false){
  v.pause();idx=i;const c=cur()
@@ -105,7 +108,7 @@ function select(i,play=false){
  let bar=document.createElement('span');bar.className='needle';$('track').children[i].append(bar)
  $('track').children[i].scrollIntoView({block:'nearest',inline:'nearest'})
  for(let k of ['start','end','title','volume','fx'])$(k).value=typeof c[k]==='number'?+c[k].toFixed(3):c[k]
- if(v.getAttribute('src')!=='file/'+c.id)v.src='file/'+c.id
+ if(v.getAttribute('src')!==LightCopy.src(c.id))v.src=LightCopy.src(c.id)
  v.currentTime=c.start;timing();clipControls()
  if(c.removed)v.currentTime=Track.sourceAt(c,plan,0)
  stylePreview();tick();if(play)v.play().catch(e=>status(Track.friendly(e)))
@@ -115,7 +118,28 @@ function timing(){
  $('seek').max=plan.length;$('duration').textContent=fmt(plan.length)
  $('outlen').textContent='Đoạn này dài '+fmt(plan.length)+' khi xuất'
 }
+// The light copy of the clip came or went: the same frame, from the other file.
+LightCopy.listen(()=>{
+ const c=cur();if(!c||v.getAttribute('src')===LightCopy.src(c.id))return
+ const t=v.currentTime,playing=!v.paused
+ v.src=LightCopy.src(c.id);v.currentTime=t
+ if(playing)v.play().catch(()=>{})
+})
 const framing=()=>Track.show(v,cur(),d.opt,asset(cur().id),v.currentTime,'trackTone')
+// Professional grading of the selected clip. Everything moved in one drag is one undo step.
+let toning=false
+function setTone(t,done){
+ const c=cur()
+ if(!toning&&JSON.stringify(t)===JSON.stringify(Tone.clean(c.tone)))return
+ if(!toning)remember()
+ toning=!done
+ if(t)c.tone=t;else delete c.tone
+ stylePreview()
+ if(done)save()
+}
+const clipTone=ToneEditor($('clipTone'),{value:()=>cur()?.tone,live:t=>setTone(t),commit:t=>setTone(t,true),frame:()=>$('frame')})
+// A slider dragged back to where it started ends without a change event.
+$('clipTone').addEventListener('pointerdown',()=>toning=false,true)
 // The sliders and switches of the selected clip.
 function clipControls(){
  const c=cur(),a=c.adj||{},m=asset(c.id)
@@ -127,6 +151,7 @@ function clipControls(){
  $('zoom').value=Track.zoom(c);$('zoomText').textContent=Track.zoom(c).toFixed(2)+'×';$('cx').value=Track.cx(c);$('cy').value=Track.cy(c)
  $('rotate').value=Track.rotate(c);$('flip').setAttribute('aria-pressed',String(!!c.flip))
  for(const [k,def] of [['brightness',0],['contrast',1],['saturation',1],['temperature',0]])$(k).value=a[k]??def
+ $('skin').value=c.skin??0;clipTone.draw()
  $('steadyOff').hidden=!steadyFrom(c.id)
  if(m.stable)$('steadyLevel').value=m.stable.strength
  const last=idx===d.clips.length-1,t=Track.trans(c)
@@ -190,6 +215,7 @@ function slider(id,set){
 }
 for(const k of ['zoom','cx','cy'])slider(k,(c,n)=>c[k]=n)
 for(const k of ['brightness','contrast','saturation','temperature'])slider(k,(c,n)=>c.adj={...c.adj,[k]:n})
+slider('skin',(c,n)=>{if(n)c.skin=n;else delete c.skin})
 function edit(fn){remember();fn(cur());refresh()}
 $('speed').onchange=()=>edit(c=>c.speed=Track.speed({speed:+$('speed').value}))
 // A new curve starts flat at the clip's speed.
@@ -199,7 +225,7 @@ $('smooth').onchange=()=>edit(c=>c.smooth=$('smooth').checked)
 $('rotate').onchange=()=>edit(c=>c.rotate=+$('rotate').value)
 on('flip',()=>edit(c=>c.flip=!c.flip))
 on('frameReset',()=>edit(c=>{for(const k of ['zoom','cx','cy','rotate','flip'])delete c[k]}))
-on('colorReset',()=>edit(c=>delete c.adj))
+on('colorReset',()=>edit(c=>{for(const k of ['adj','tone','skin'])delete c[k]}))
 on('faceOff',()=>edit(()=>d.opt.face=false))
 for(const id of ['trans','transTime'])$(id).onchange=()=>edit(c=>{
  const type=$('trans').value
@@ -215,10 +241,13 @@ on('transAll',()=>{
 })
 on('transTry',()=>run('preview'))
 function saveFile(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
-on('still',()=>{
- const c=cur()
+on('still',async()=>{
+ const c=cur(),t=v.currentTime
  if(v.readyState<2)return status('Chờ video tải xong rồi lưu ảnh.')
- Track.still(v,c,d.opt,asset(c.id),v.currentTime,Track.output(d.output).resolution,'trackTone').toBlob(blob=>{
+ let shot=v
+ // The saved picture is never taken from a light copy.
+ if(v.getAttribute('src').includes('?proxy=1'))try{shot=await LightCopy.original(c.id,t)}catch(e){return status(Track.friendly(e))}
+ Track.still(shot,c,d.opt,asset(c.id),t,Track.output(d.output).resolution,'trackTone').toBlob(blob=>{
   if(!blob)return status('Không lưu được ảnh khung hình.')
   saveFile(blob,d.name+'-khung.jpg');status('Đã lưu ảnh khung hình. Chữ và lớp phủ không nằm trong ảnh.')
  },'image/jpeg',.92)
@@ -267,16 +296,23 @@ for(let k of ['aiTab','editTab'])on(k,()=>{let ai=k==='aiTab';$('edit').hidden=a
 // One dialog for the editor and the layer window; exportRun belongs to whichever opened it.
 let exportRun
 const exportFields={resolution:'hd',fps:'fps',codec:'codec',quality:'quality',format:'format'}
+// The in/out range set in the layer window, checked against today's length.
+const exportRange=()=>Edits.cleanRange(d.range,d.clips.reduce((s,c)=>s+outlen(c),0))
 function exportInfo(){
- const o=Track.output(d.output),video=o.format==='mp4',layers=!!d.layers?.length
- const seconds=d.clips.reduce((s,c)=>s+outlen(c),0),size=Track.estimate(o,d.opt.ratio,seconds)/1048576
- for(const id of ['codec','quality','hd','fps'])$(id).disabled=!video
+ const o=Track.output(d.output),video=['mp4','mov','webm'].includes(o.format),layers=!!d.layers?.length
+ const range=exportRange(),only=range&&$('rangeOnly').checked
+ $('rangeRow').hidden=!range
+ if(range)$('rangeText').textContent='Chỉ xuất vùng đã chọn ('+fmt(range.from)+' – '+fmt(range.to)+')'
+ const seconds=only?range.to-range.from:d.clips.reduce((s,c)=>s+outlen(c),0),size=Track.estimate(o,d.opt.ratio,seconds)/1048576
+ for(const id of ['codec','quality','hd','fps'])$(id).disabled=!video||id==='codec'&&o.format==='webm'
  $('fade').disabled=o.format==='mp3'||o.format==='wav'
  $('exInfo').textContent='Dài '+fmt(seconds)+' • khoảng '+(size<10?size.toFixed(1):Math.round(size))+' MB (ước tính, tùy nội dung)'
- const notes=[{mp4:'Video '+o.resolution+'p, '+(o.codec==='hevc'?'H.265':'H.264')+' và âm thanh AAC.',gif:'Ảnh động rộng 480 px, 12 khung/giây, không tiếng.',mp3:'Âm thanh MP3 192 kbps.',wav:'Âm thanh WAV không nén.'}[o.format]]
+ const packed='Video '+o.resolution+'p, '+(o.codec==='hevc'?'H.265':'H.264')+' và âm thanh AAC'
+ const notes=[{mp4:packed+'.',mov:packed+', đóng gói MOV.',webm:'Video '+o.resolution+'p, VP9 và âm thanh Opus. Nén lâu hơn MP4.',gif:'Ảnh động rộng 480 px, 12 khung/giây, không tiếng.',mp3:'Âm thanh MP3 192 kbps.',wav:'Âm thanh WAV không nén.'}[o.format]]
  if(o.format==='gif')notes.push(seconds>Track.gifSeconds?'Chỉ lấy '+Track.gifSeconds+' giây đầu.':'Dài tối đa '+Track.gifSeconds+' giây.')
  if(layers)notes.push('“Ghép” gồm các lớp phủ; “Xuất từng đoạn” không gồm lớp phủ.')
  if(layers&&video&&Moves.strays(d.layers).length)notes.push('⚠ Có vùng che hoặc lớp bám nằm trên hiệu ứng động nên có thể lệch khỏi vật. Hãy xem lại lớp đó trong Dựng nhiều lớp.')
+ if(only)notes.push('“Xuất từng đoạn” không dùng vùng đã chọn.')
  notes.push('Tệp được lưu trong thư mục Renders.')
  $('exNote').textContent=notes.join(' ')
  $('merge').textContent=(video?'Ghép thành một video':'Ghép thành một tệp')+(layers?' (gồm các lớp)':'')
@@ -288,6 +324,7 @@ function showOutput(){
 }
 function openExport(by){
  exportRun=by
+ $('rangeOnly').checked=true
  showOutput();exportInfo();$('modal').showModal()
 }
 function setOutput(patch){
@@ -298,6 +335,7 @@ function setOutput(patch){
 }
 for(const [k,id] of Object.entries(exportFields))$(id).onchange=()=>setOutput({[k]:['resolution','fps'].includes(k)?+$(id).value:$(id).value})
 $('fade').onchange=()=>setOutput({fade:$('fade').checked})
+$('rangeOnly').onchange=exportInfo
 for(const b of document.querySelectorAll('[data-preset]'))b.onclick=()=>{
  setOutput(Track.presets[b.dataset.preset])
  if(b.dataset.preset==='social'&&d.opt.ratio!=='9:16')$('exNote').textContent+=' Khung hình đang là '+d.opt.ratio+'; chọn 9:16 ở phần xem trước nếu đăng dọc.'
@@ -403,6 +441,25 @@ on('steady',async()=>{
  }catch(e){status(Track.friendly(e))}
  finally{window.resourceProgress?.();working(false);$('steady').focus({preventScroll:true})}
 })
+// Separating voice and music of the selected clip: it is muted and the kept part plays as a sound layer over its time.
+async function stemClip(part){
+ if(busy)return status('Đang xử lý tác vụ trước')
+ const c=cur(),m=asset(c.id),plan=planOf(c),why=Stems.refuse(c,m,plan)
+ if(why)return status(why)
+ working(true)
+ try{
+  const made=await Stems.run(c.id,c.start,c.end-c.start,status),i=d.clips.indexOf(c)
+  remember()
+  d.assets.push(...Stems.assets(made,m.name))
+  if(i<0||c.id!==m.id||planOf(c).length!==plan.length){refresh();return status('Đoạn đã thay đổi trong lúc tách. Hai phần tiếng nằm trong kho tư liệu.')}
+  const at=d.clips.slice(0,i).reduce((sum,x)=>sum+outlen(x),0)
+  ;(d.layers??=[]).push(...Stems.clipSounds(c,made,at,plan.length,part,$('stemRest').checked,()=>crypto.randomUUID()))
+  c.volume=0;refresh()
+  status('Đã tách tiếng. Nghe trong Dựng nhiều lớp; “Xuất từng đoạn” không gồm tiếng này.')
+ }catch(e){status(Track.friendly(e))}
+ finally{window.resourceProgress?.();working(false)}
+}
+on('stemVoice',()=>stemClip('voice'));on('stemBed',()=>stemClip('bed'))
 on('steadyOff',()=>{edit(c=>c.id=steadyFrom(c.id).id);$('steady').focus({preventScroll:true})})
 async function run(mode){
  if(busy)return status('Đang xử lý tác vụ trước')
@@ -410,7 +467,9 @@ async function run(mode){
  for(let el of document.querySelectorAll('header,main,footer>.bar:first-child,#tracks'))el.inert=true
  try{
  if(!await Projects.flush())return
- const layers=mode==='merge'&&d.layers?.length?{layers:d.layers,multitrack:true}:{}
+ // A range is rendered by the layer renderer, also for a project without layers.
+ const range=mode==='merge'&&$('rangeOnly').checked&&exportRange()
+ const layers=mode==='merge'&&(d.layers?.length||range)?{layers:d.layers||[],multitrack:true,...(range&&{range})}:{}
  await api('run',{mode,clips:d.clips,opt:{...d.opt,...Track.output(d.output),...layers,...(mode==='preview'?{joint:idx}:{})}})
  for(;;){
  let r=await api('status')
@@ -442,7 +501,7 @@ setInterval(()=>api('ping').catch(()=>status('Mất kết nối. Mở lại Mo-W
 // Nothing can be edited until the project has arrived, or what was typed would be lost.
 const editor=document.querySelectorAll('header,main,footer')
 for(const el of editor)el.inert=true
-Projects.load().then(x=>{if(x)d=x;draw();loaded=true;for(const el of editor)el.inert=false;return resumeSteady()}).catch(e=>status(Track.friendly(e)))
+Projects.load().then(x=>{if(x)d=x;draw();loaded=true;for(const el of editor)el.inert=false;window.Panes?.restore();return resumeSteady()}).catch(e=>status(Track.friendly(e)))
 
 
 const bg=new Audio()

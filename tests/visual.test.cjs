@@ -63,6 +63,33 @@ test('animation preview and FFmpeg expression give the same numbers',async()=>{
  }
 })
 
+test('a repeating animation gives the same numbers in both, also with entry, exit and keys',()=>{
+ const evaluate=(expr,t)=>Function('t','clip','pow','min','max','gte','cos','sin','PI','return '+expr)(t,(x,a,b)=>Math.min(b,Math.max(a,x)),Math.pow,Math.min,Math.max,(a,b)=>+(a>=b),Math.cos,Math.sin,Math.PI)
+ const base={duration:3,x:.4,y:.6,scale:.5,rotation:10,opacity:.8}
+ for(const type of ['pulse','sway','float','drift','shake','blink','turn'])for(const extra of [{},{animIn:{type:'pop',duration:1},animOut:{type:'spin',duration:.5}},{keys:[{t:0,...base},{t:2,...base,x:.7,scale:.3}]}]){
+  const l={...base,...extra,animLoop:{type,period:1.3,start:.4}}
+  for(const t of [0,.2,.7,1,2,2.6,2.99])for(const prop of Motion.props){
+   const value=evaluate(Motion.expression(l,prop,-999,999,0),t),want=Motion.animated(l,t)[prop]
+   assert.ok(Math.abs(value-want)<1e-5,[type,prop,t,value,want].join(' '))
+  }
+  assert.ok(Motion.animated(l,1.2).scale<=Motion.animated({...l,animLoop:undefined},1.2).scale)
+  assert.notDeepEqual(Motion.animated(l,1.2),Motion.animated({...l,animLoop:undefined},1.2))
+ }
+ assert.equal(Motion.loop({animLoop:{type:'toString'}}),null)
+ assert.deepEqual(Motion.loop({animLoop:{type:'blink',period:.01,start:'x'}}),{type:'blink',period:.4,start:0})
+})
+
+test('a repeating animation is exported',async()=>{
+ const at=await render([still({animLoop:{type:'pulse',period:2}}),still({x:.2,scale:.1,animLoop:{type:'blink',period:2}})])
+ const big=(await at(0)).count(red),small=(await at(1)).count(red)
+ assert.ok(small<big*.9&&small>big*.6,big+' '+small)
+ const dim=(await at(1))(64,90)
+ assert.ok(red((await at(0))(64,90))&&dim[0]<90&&dim[2]>160,String(dim))
+ const text=await render([{kind:'text',text:'XIN',at:0,duration:2,scale:.2,x:.5,y:.5,animLoop:{type:'pulse',period:2}}])
+ const white=p=>p.every(v=>v>190),counts=[(await text(0)).count(white),(await text(1)).count(white)]
+ assert.ok(counts[1]<counts[0]&&counts[1]>counts[0]*.5,String(counts))
+})
+
 test('animation durations are clamped and old transitions keep their meaning',()=>{
  const [a,b]=Motion.anims({duration:1,animIn:{type:'fade',duration:3},animOut:{type:'left',duration:1}})
  assert.ok(a.duration+b.duration<=1.000001)
@@ -138,7 +165,7 @@ test('spec clamps every number and rejects unknown names and colours',()=>{
  assert.ok(s.crop.l+s.crop.r<=.95&&s.crop.t===0&&s.crop.b===.9)
  assert.deepEqual([s.radius,s.border,s.shadow,s.temperature,s.hue,s.blur,s.blend,s.mask,s.chroma],[.5,{w:.2,color:'#ffffff'},0,0,180,1,'',null,null])
  assert.ok(!Look.needsCanvas(Look.spec({}),{}))
- assert.equal(Object.keys(Look.presets).length,22)
+ assert.equal(Object.keys(Look.presets).length,34)
 })
 
 test('crop, flip, rounded corners, border and shadow',async()=>{

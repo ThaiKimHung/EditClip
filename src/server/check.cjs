@@ -160,7 +160,7 @@ async function main(){
   row(disk.bavail*disk.bsize>10*2**30,'Dung lượng đĩa trống',gb(disk.bavail*disk.bsize))
   const smi=win?p.join(process.env.SystemRoot||'C:/Windows','System32','nvidia-smi.exe'):'nvidia-smi'
   const gpu=await run(smi,['--query-gpu=name,driver_version,memory.total','--format=csv,noheader'],{seconds:15})
-  note('Card NVIDIA',gpu.code===0&&gpu.out.trim()?tail(gpu.out,2):'không thấy, ứng dụng dùng CPU để xuất')
+  note('Card NVIDIA',gpu.code===0&&gpu.out.trim()?tail(gpu.out,2):'không thấy, ứng dụng thử card Intel, AMD rồi đến CPU')
 
   say('');say('2. CHƯƠNG TRÌNH VÀ MÔ HÌNH')
   for(const name of ['ffmpeg','ffprobe']){const r=await run(tool(name),['-version'],{seconds:20});row(r.code===0,name,r.code===0?clean(r.out.split(/\r?\n/)[0]).slice(0,90):tail(r.out,1))}
@@ -173,9 +173,9 @@ async function main(){
   try{require('onnxruntime-node');row(true,'onnxruntime-node')}catch(e){row(false,'onnxruntime-node',clean(String(e.message).split('\n')[0]))}
 
   say('');say('3. BỘ MÃ HÓA (3 giây 1080p)')
-  for(const [codec,needed] of [['libx264',true],['libx265',true],['h264_nvenc',false],['hevc_nvenc',false]]){
+  for(const [codec,needed] of [['libx264',true],['libx265',true],['h264_nvenc',false],['hevc_nvenc',false],['h264_qsv',false],['hevc_qsv',false],['h264_amf',false],['hevc_amf',false]]){
    const start=Date.now(),r=await run(tool('ffmpeg'),['-v','error','-y','-f','lavfi','-i','testsrc2=s=1920x1080:r=30:d=3','-c:v',codec,'-pix_fmt','yuv420p',p.join(home,codec+'.mp4')],{seconds:90})
-   if(r.code===0)row(true,codec,((Date.now()-start)/1000).toFixed(1)+' giây');else if(needed)row(false,codec,tail(r.out,2));else note(codec,'không dùng được trên máy này, ứng dụng tự chuyển sang CPU · '+tail(r.out,1))
+   if(r.code===0)row(true,codec,((Date.now()-start)/1000).toFixed(1)+' giây');else if(needed)row(false,codec,tail(r.out,2));else note(codec,'không dùng được trên máy này, ứng dụng tự dùng bộ mã hóa khác hoặc CPU · '+tail(r.out,1))
   }
 
   say('');say('4. GIAO DIỆN TRONG TRÌNH DUYỆT')

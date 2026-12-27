@@ -1,6 +1,7 @@
 'use strict'
 const fs=require('node:fs'),path=require('node:path')
 const Motion=require('../../shared/motion.js'),TextStyle=require('../../shared/textstyle.js'),{font}=require('../platform.cjs')
+const fonts=require('../fonts.cjs')
 // A font that shows nothing for a character it does not have, instead of a box. For drawtext of FFmpeg 8.0 the end of a
 // line is one; in every version emoji are, which styled text leaves out as well.
 function boxless(data){
@@ -15,12 +16,18 @@ function boxless(data){
 // Layers with style fields are drawn by libass from a script that textstyle.js lays out.
 // The alpha option of the ass filter squares see-through colours in some FFmpeg versions, so the script
 // is drawn on black and on white instead: the difference is the transparency, the black copy the colour.
-async function styled({l,i,d,w,h,fps,dir,j,ff}){
- const out=TextStyle.ass(l,{w,h,fps,d})
- // One folder per face, so that libass can only pick the intended file whatever is installed.
- const faces='face-'+out.font+(out.bold?'-bold':'')
+// One folder per face, so that libass can only pick the intended file whatever is installed.
+function face(name,bold,i,dir){
+ fonts.need(name)
+ const faces='face-'+(name.startsWith('sys:')?'sys'+i:name+(bold?'-bold':''))
  fs.mkdirSync(path.join(dir,faces),{recursive:true})
- fs.copyFileSync(font(out.font,out.bold),path.join(dir,faces,'face.ttf'))
+ fs.copyFileSync(fonts.file(name,bold)||font(name,bold),path.join(dir,faces,'face.ttf'))
+ return faces
+}
+async function styled({l,i,d,w,h,fps,dir,j,ff}){
+ fonts.need(l.font)
+ const out=TextStyle.ass(l,{w,h,fps,d})
+ const faces=face(out.font,out.bold,i,dir)
  fs.writeFileSync(path.join(dir,'label'+i+'.ass'),out.script)
  const draw=colour=>'color='+colour+':s='+out.W+'x'+out.H+':r='+fps+':d='+(out.still?1/fps:out.cycle<out.frames?out.cycle/fps:d)+',format=gbrp,ass=filename=label'+i+'.ass:fontsdir='+faces
  const black='[black'+i+']',white='[white'+i+']',paint='[paint'+i+']',mask='[mask'+i+']',alpha='[alpha'+i+']'
@@ -54,3 +61,4 @@ module.exports=async function text(layer){
  return {src:'color=black@0:s='+width+'x'+height+':r='+fps+':d='+d+',format=rgba,drawtext=fontfile='+file+':textfile=label'+i+'.txt:expansion=none:fontcolor=white:shadowcolor=black:shadowx=2:shadowy=2:fontsize=\'('+(moving?largest:size)+')*'+h+'\':x=(w-text_w)/2:y=(h-text_h)/2'+box,
   scale:moving?{value:largest,moving,size}:undefined}
 }
+module.exports.face=face

@@ -94,6 +94,38 @@
   if(old(l)==='slide')return [{type:'left',duration:Math.min(.35,l.duration)},{type:'',duration:.5}]
   return anims(l)
  }
+ // Animations that repeat for as long as the layer is shown. Each entry is what a property gains, or for size and
+ // opacity is multiplied by, at the angle w: text for FFmpeg and a function for the preview. The size never grows,
+ // because a layer is drawn at its largest key.
+ const loops={
+  pulse:{scale:['(0.94+0.06*cos(W))',w=>.94+.06*Math.cos(w)]},
+  sway:{rotation:['6*sin(W)',w=>6*Math.sin(w)]},
+  float:{y:['0.02*sin(W)',w=>.02*Math.sin(w)]},
+  drift:{x:['0.02*sin(W)',w=>.02*Math.sin(w)]},
+  shake:{x:['0.006*sin(3*(W))',w=>.006*Math.sin(3*w)],y:['0.006*sin(2*(W))',w=>.006*Math.sin(2*w)]},
+  blink:{opacity:['(0.6+0.4*cos(W))',w=>.6+.4*Math.cos(w)]},
+  turn:{rotation:['(W)*180/PI',w=>w*180/Math.PI]}
+ }
+ // {type,period,start} or null. `start` is the time already gone through when the layer begins, so a cut goes on
+ // where it was. Shorter than 0.4 s, a blink would flash more than three times a second.
+ function loop(l){
+  const a=l.animLoop
+  if(!Object.hasOwn(loops,a?.type||''))return null
+  const period=num(a.period??2,.4,10,2),start=Number.isFinite(+a.start)?+a.start%period:0
+  return {type:a.type,period,start:num(start<0?start+period:start,0,period,0)}
+ }
+ function repeat(p,l,t){
+  const a=loop(l)
+  if(a)for(const [prop,[,at]] of Object.entries(loops[a.type])){
+   const v=at(2*Math.PI*(t+a.start)/a.period)
+   if(prop==='scale'||prop==='opacity')p[prop]*=v;else p[prop]+=v
+  }
+  return p
+ }
+ function repeatExpression(expr,l,prop,clock){
+  const a=loop(l),text=a&&loops[a.type][prop]?.[0].replaceAll('W','2*PI*('+clock+'+'+a.start+')/'+a.period)
+  return !text?expr:prop==='scale'||prop==='opacity'?'('+expr+')*'+text:expr+'+'+text
+ }
  // `u` runs from 0 (away) to 1 (at rest) and `q` is the eased distance that is left.
  function animate(p,l,t){
   anims(l).forEach((a,out)=>{
@@ -131,7 +163,7 @@
   const p=pose(l,t)
   if(old(l)==='fade')p.opacity*=clamp(Math.min(t,l.duration-t)/Math.min(.35,l.duration/2),0,1)
   if(old(l)==='slide')p.x-=clamp(1-t/Math.min(.35,l.duration),0,1)
-  return animate(p,l,t)
+  return animate(repeat(p,l,t),l,t)
  }
  // The value of one property as an FFmpeg expression of `clock`, which starts at zero with the layer.
  function expression(l,prop,min,max,base,clock='t'){
@@ -144,8 +176,8 @@
    if(to.value!==from.value)expr+='+'+(to.value-from.value)+'*'+from.ease.expr('clip(('+clock+'-'+a+')/('+b+'-'+a+'),0,1)')
   }
   if(prop==='x'&&old(l)==='slide')expr+='-max(0,1-'+clock+'/'+Math.min(.35,l.duration)+')'
-  return animatedExpression(expr,l,prop,clock)
+  return animatedExpression(repeatExpression(expr,l,prop,clock),l,prop,clock)
  }
- const api={EARLY,pose,putKey,cut,animated,expression,num,eases,props,furthest,textLayer,sameKey,anims,shownAnims,old}
+ const api={EARLY,pose,putKey,cut,animated,expression,num,eases,props,furthest,textLayer,sameKey,anims,shownAnims,old,loop}
  if(typeof module!=='undefined')module.exports=api;else window.Motion=api
 })()

@@ -191,8 +191,8 @@ test('every ready-made style exports through the real render task',async()=>{
  const {media,ff,task,probe}=require('../src/server/engine.cjs')
  const id=randomUUID()+'.mp4'
  await ff(['-f','lavfi','-i','color=0x000080:s=320x180:r=30','-t','1','-c:v','libx264',media(id)])
- assert.equal(TextStyle.presets.length,14)
- const layers=TextStyle.presets.map((p,i)=>layer({kind:i%2?'subtitle':'text',text:'Đặng 100% "ổn"\n{a} \\b',duration:1,scale:.06,y:.1+i*.06,...p.look}))
+ assert.equal(TextStyle.presets.length,24)
+ const layers=TextStyle.presets.map((p,i)=>layer({kind:i%2?'subtitle':'text',text:'Đặng 100% "ổn"\n{a} \\b',duration:1,scale:.06,y:.1+i%14*.06,...p.look}))
  layers.push(layer({text:'😀',font:'comic',duration:1}),layer({text:'',effect:'karaoke',duration:1}),layer({text:'x'.repeat(3000),effect:'wave',duration:1}))
  const names=await task({mode:'merge',clips:[{id,start:0,end:1,volume:1}],opt:{multitrack:true,layers,resolution:720,fps:30}},{gpu:false})
  const file=path.join(home,'Renders',names[0]),info=await probe(file)

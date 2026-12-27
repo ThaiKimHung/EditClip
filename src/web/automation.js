@@ -85,6 +85,7 @@
 
  const dialog=$('automationDialog')
  let data={channels:[],warnings:[],presets:[],watch:{warning:null,folders:[]}},projectNames={}
+ window.Lang?.own(()=>[...data.channels.map(x=>x.name),...data.presets.map(x=>x.name),...Object.values(projectNames),...runs.flatMap(r=>[r.name,r.channel,r.preset])])
  let tab='Channels',timer=null,working=false,edits=0,editing=null,folderEditing=null
  let runs=[],cursor=null,summary=null,skippedRows=0
  const enqueueChecked=new Set(),folderChecked=new Set(),editChecked=new Set(),openFolders=new Set()

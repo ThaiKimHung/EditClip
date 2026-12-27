@@ -134,8 +134,8 @@ async function processStudio(req,dir,j,{speech,probe,media,ff,out}){
    args.push('-vf',"pad=ceil(iw/2)*2:ceil(ih/2)*2,subtitles=bilingual.srt:force_style='FontName=Arial,FontSize=16,Outline=1,MarginV=18,Alignment=2'")
   }else args.push('-vf','pad=ceil(iw/2)*2:ceil(ih/2)*2')
   const encode=codec=>ff([...args,...codec,'-pix_fmt','yuv420p','-c:a','aac','-b:a','160k','-t',String(m.len),'-movflags','+faststart','final.mp4'],dir,j)
-  try{await encode(['-c:v','h264_nvenc','-cq','19','-b:v','0'])}
-  catch{check(j);await encode(['-c:v','libx264','-preset','veryfast','-crf','19'])}
+  const exporter=require('./export.cjs')
+  await exporter.encode({ff,dir,j,w:2*Math.ceil(m.w/2),h:2*Math.ceil(m.h/2)},{hw:exporter.hardware('h264',19),cpu:['-c:v','libx264','-preset','veryfast','-crf','19']},encode)
   check(j)
   const name='Studio-'+randomUUID()+'.mp4'
   fs.renameSync(p.join(dir,'final.mp4'),p.join(out,name))

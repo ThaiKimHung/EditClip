@@ -6,23 +6,26 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 
 | Nhóm | LumaCut |
 |---|---|
-| Timeline | Nhiều lớp, nhóm lớp, bám theo vật thể, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
+| Timeline | Nhiều lớp, nhiều timeline, clip ghép, vùng xuất, công cụ cắt, kéo để nhân bản, nhóm lớp, bám theo vật thể, tách, nối, cắt nhanh, chọn nhiều, sao chép thuộc tính, mốc, căn mốc, phím tắt, hoàn tác và làm lại |
 | Hình | Tốc độ, đường cong tốc độ, đảo ngược, giữ khung hình, xoay, cắt, lật, keyframe có nhịp chuyển động, chống rung, chuyển động chậm mượt |
-| Màu và ghép | Chỉnh màu, lớp điều chỉnh, che mờ một vùng, LUT, mặt nạ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
-| Chữ | Mẫu, hiệu ứng từng chữ, kiểu tự lưu, phụ đề karaoke, nhập và xuất SRT hoặc VTT |
-| Tiếng | Thu âm, lọc ồn, làm rõ giọng, đổi giọng, tìm nhịp, điểm âm lượng, tự hạ nhạc, tách giọng và nhạc |
+| Màu và ghép | Chỉnh màu, lớp điều chỉnh, che mờ một vùng, LUT, HSL có chấm màu, đường cong RGB, vòng màu, làm mịn da, mặt nạ hình, bút, cọ và chữ, phông xanh, xóa nền AI, hòa trộn, viền, bóng, nền mờ |
+| Chữ | Mọi phông cài trên máy, mẫu, hiệu ứng từng chữ, kiểu tự lưu, phụ đề karaoke, nhập và xuất SRT hoặc VTT |
+| Tiếng | Thu âm, lọc ồn, làm rõ giọng, đổi giọng, tìm nhịp, điểm âm lượng, tự hạ nhạc, chuẩn hóa độ to, tách giọng và nhạc của từng lớp |
 | AI | Phụ đề tự động, cắt theo lời thoại, bỏ khoảng lặng và từ đệm, chọn cảnh hay, bám mặt, dịch, lồng tiếng Việt |
 | Dự án | Mẫu dự án, lịch sử phiên bản, hoàn tác, bản nháp khi mất kết nối |
-| Xuất | MP4 H.264 hoặc H.265, GIF, MP3, WAV, đến 4K 60 fps |
+| Xuất | MP4 hoặc MOV (H.264, H.265), WebM, card NVIDIA, Intel hoặc AMD, GIF, MP3, WAV, đến 4K 60 fps |
+| Giao diện | Tiếng Việt và tiếng Anh, đổi kích thước các bảng, bản xem nhẹ cho video lớn, tự dọn cache |
 
 ## Có ở mức đơn giản hơn
 
 | Chức năng | Khác biệt |
 |---|---|
 | Xem trước | Một số hiệu ứng chỉ thấy hoặc nghe được trong **Dựng thử MP4** |
-| Chuyển cảnh và hiệu ứng | 49 chuyển cảnh có xem thử, 21 bộ màu và 9 hiệu ứng động, vẫn ít hơn thư viện của CapCut |
+| Chuyển cảnh và hiệu ứng | 49 chuyển cảnh có xem thử, 33 bộ màu, 24 mẫu chữ, 9 hiệu ứng động và 7 kiểu chuyển động lặp lại, vẫn ít hơn thư viện của CapCut |
 | Nhãn dán | 53 hình tĩnh vẽ sẵn, đổi được màu, chưa có nhãn dán động |
 | Bám theo vật thể | Bám vị trí, cỡ và góc xoay trong mặt phẳng hình của video gốc, chưa theo được vật quay nghiêng, tối đa 2 phút |
+| Cập nhật | Có nút kiểm tra bản mới, chưa tự tải và cài |
+| Clip ghép | Chưa chứa được chế độ hòa trộn, hiệu ứng động và lớp che mờ |
 | Giọng đọc | Tám giọng tiếng Việt ba miền chạy trên máy, chưa có nhân bản giọng |
 | Tốc độ | Đường cong dùng cho video gốc, lớp phủ chỉ có một tốc độ |
 
@@ -33,7 +36,7 @@ Bảng này đối chiếu với các chức năng phổ biến của CapCut tr�
 | Ảnh động | WebP động chưa dùng được, cần đổi sang MP4 |
 | Kho mẫu của cộng đồng | Chỉ có mẫu bạn tự lưu trên máy |
 | Kho nhạc và hiệu ứng có bản quyền | Cần nguồn được phép phân phối, bạn tự nhập tệp của mình |
-| Làm đẹp khuôn mặt, chỉnh dáng, người ảo | Cần thêm mô hình AI |
+| Chỉnh nét mặt, chỉnh dáng, người ảo | Cần thêm mô hình AI |
 | Ứng dụng điện thoại, đồng bộ đám mây, làm việc nhóm | Ngoài phạm vi vì ứng dụng chạy trên một máy |
 | Đăng thẳng lên mạng xã hội | Không làm nếu chưa có yêu cầu riêng |
 

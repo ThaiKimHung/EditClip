@@ -60,6 +60,17 @@ Tạo phụ đề trước, sau đó mở thẻ **Lời thoại**. Bôi chọn c
 - Lớp tiếng có tăng giảm dần, điểm âm lượng, lọc ồn, làm rõ giọng, đổi giọng và tìm nhịp. **Thu âm** ghi lời đọc từ micro và tự hạ nhạc nền trong lúc lớp đó phát.
 - Lọc ồn, đổi giọng và cân bằng độ lớn chỉ nghe được sau khi bấm **Dựng thử MP4**.
 
+- **Công cụ cắt** (phím **B**) tách lớp tại chỗ bạn bấm, phím **A** hoặc Esc về công cụ chọn. Giữ Ctrl khi kéo lớp để tạo bản sao. **[** và **]** chọn các lớp trước hoặc sau đầu phát. **Xem theo chuột** cho hình chạy theo con trỏ trên timeline.
+- **Clip ghép** gộp nhiều lớp thành một. Chọn các lớp rồi bấm **Tạo clip ghép** (Alt+G). Bấm đúp vào clip để mở, sửa xong bấm **Ghép lại**. Trong clip ghép chưa dùng được chế độ hòa trộn, hiệu ứng động và lớp che mờ.
+- **Nhiều timeline** nằm ở các thẻ phía trên. Mỗi timeline có đoạn, lớp, mốc, vùng xuất và thông số xuất riêng, còn tư liệu dùng chung. Đổi timeline sẽ xóa các bước hoàn tác.
+- **Mặt nạ** có hình tròn, chữ nhật, đường thẳng, **Vẽ bằng bút**, **Tô bằng cọ** và **Chữ**. Với bút và cọ, bấm **Vẽ mặt nạ…** để vẽ ngay trên hình. **Mặt nạ màu** giữ phần chỉnh màu chuyên sâu trong một vùng.
+- **Chỉnh màu chuyên sâu** gồm HSL theo từng dải màu (bấm **Chấm màu** để lấy dải màu từ hình), đường cong RGB và vòng màu. **Làm mịn da** chỉ làm mịn vùng có màu da. Với video gốc, màu xem nhanh là gần đúng và làm mịn da chỉ thấy khi dựng.
+- **Lặp lại** trong **Hiệu ứng vào và ra** cho lớp nhịp đập, đung đưa, bồng bềnh, trôi, rung, nhấp nháy hoặc xoay tròn liên tục.
+- **Phông chữ** gồm mọi phông cài trên máy. Mang dự án sang máy khác thì cần cài lại phông đó.
+- **Tách giọng và nhạc nền** giữ riêng giọng hoặc nhạc của một lớp hay đoạn. Cần mô hình trong `ai/separate`. **Chuẩn hóa độ to** đưa các lớp tiếng về cùng một mức.
+- Bật **Bản xem nhẹ** khi video lớn làm hình xem trước bị giật. Bản xuất vẫn dùng video gốc.
+- Kéo vạch giữa các bảng để đổi kích thước. **Đặt lại bố cục** trả về như cũ.
+
 ### Phiên bản và mẫu dự án
 
 - Mở **Dự án** rồi bấm **Phiên bản** để xem các bản cũ. Ứng dụng tự giữ bản trước khoảng 10 phút một lần khi bạn sửa. **Lưu phiên bản** giữ một bản đến khi bạn xóa. Khôi phục luôn tạo dự án mới, dự án đang mở không đổi. Phiên bản không chứa video, vì vậy đừng xóa tệp trong Media.
@@ -68,7 +79,14 @@ Tạo phụ đề trước, sau đó mở thẻ **Lời thoại**. Bôi chọn c
 
 ### Xuất
 
-Chọn MP4 (H.264 hoặc H.265), GIF, MP3 hoặc WAV, từ 480p đến 4K và 24 đến 60 fps. Các mẫu TikTok / Reels / Shorts, YouTube và **Nhẹ để gửi** đặt sẵn thông số.
+Chọn MP4 hoặc MOV (H.264 hoặc H.265), WebM (VP9), GIF, MP3 hoặc WAV, từ 480p đến 4K và 24 đến 60 fps. Các mẫu TikTok / Reels / Shorts, YouTube và **Nhẹ để gửi** đặt sẵn thông số.
+
+Để xuất một phần, trong **Dựng nhiều lớp** bấm **I** ở điểm đầu và **O** ở điểm cuối, rồi chọn **Chỉ xuất vùng đã chọn** khi xuất. **Shift+X** bỏ vùng này. Ứng dụng vẫn dựng cả timeline rồi mới lấy phần đã chọn, nên thời gian chờ gần như không giảm.
+
+### Ngôn ngữ, bản mới và dung lượng
+
+- Nút **English** ở cột bên trái đổi giao diện sang tiếng Anh. Tên tệp, tên dự án và chữ trong video giữ nguyên. Báo cáo của `Kiem-tra.cmd` vẫn là tiếng Việt.
+- Bấm vào ô **CPU, RAM, GPU** để xem dung lượng, đặt thời gian tự dọn cache và **Kiểm tra bản mới**. Ứng dụng chỉ báo có bản mới, bạn tự tải và cài.
 
 So sánh với CapCut nằm ở [docs/CAPCUT.md](docs/CAPCUT.md).
 
@@ -216,7 +234,7 @@ Kết quả nằm trong **Bao-cao-kiem-tra.txt** cùng thư mục. Báo cáo kh�
 
 ## Lưu trữ và kiểm tra
 
-- Whisper và E5 chạy CPU. Bộ mã hóa H.264 ưu tiên NVIDIA NVENC và chuyển sang CPU nếu lỗi. Bản xuất có âm thanh AAC. AI Clips dùng 30 fps. Tác vụ chạy tuần tự để hạn chế dùng bộ nhớ. Nếu hủy, MP4 đã ghi xong vẫn còn.
+- Whisper và E5 chạy CPU. Bộ mã hóa ưu tiên card đồ họa (NVIDIA NVENC, rồi Intel QSV, rồi AMD AMF) và chuyển sang CPU nếu lỗi. Bản xuất có âm thanh AAC. AI Clips dùng 30 fps. Tác vụ chạy tuần tự để hạn chế dùng bộ nhớ. Nếu hủy, MP4 đã ghi xong vẫn còn.
 - Các video được sao chép hoặc chuyển mã trong Media, cùng dữ liệu AI để phân tích lại nhanh hơn. Thư mục Projects lưu từng dự án. Dự án mới không xóa các bản sao Media hoặc Renders. Mở một phiên chỉnh sửa tại một thời điểm. Đóng trình duyệt khi đã lưu. Dùng nút Tắt web để dừng.
 - Kiểm tra lại tên riêng, số và ý nghĩa của tiêu đề, mô tả trước khi đăng.
 - Web dùng Node.js, FFmpeg và các chương trình AI trong thư mục bin. Giữ nguyên thư mục này. Để xem nhật ký, có thể chạy bin\node.exe src\server\server.cjs trong thư mục ứng dụng.

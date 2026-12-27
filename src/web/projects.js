@@ -8,6 +8,8 @@ const Projects=(()=>{
  <details class="templates"><summary>Mẫu dự án</summary><div></div></details>
  <label class="archived"><input type="checkbox"> Xem kho lưu trữ</label><p role="alert"></p><section></section>`
  document.body.append(panel)
+ let names=[]
+ window.Lang?.own(()=>names)
  const list=panel.querySelector('section'),form=panel.querySelector('form'),archived=panel.querySelector('.archived input'),error=panel.querySelector('p')
  panel.querySelector('button').onclick=()=>panel.close()
  let pid,revision,current,known,chain=Promise.resolve(true),pending=0,dirty=false
@@ -90,7 +92,7 @@ const Projects=(()=>{
   if(by('notice'))notice(warning);else status(warning)
  }
  function recovered(){
-  if(warning&&by(by('notice')?'msg':'status').textContent===warning){
+  if(warning&&[warning,window.Lang?.t(warning)].includes(by(by('notice')?'msg':'status').textContent)){
    if(by('notice'))notice('');else status('Đã lưu lại các thay đổi.')
   }
   warning=''
@@ -102,6 +104,7 @@ const Projects=(()=>{
  async function load(){
   const asked=Date.now()
   const db=await api('projects')
+  names=db.projects.map(p=>p.name)
   known={asked,ids:new Set(db.projects.map(p=>p.id))}
   prune()
   const last=localStorage.getItem('lumacut.last')
@@ -306,6 +309,7 @@ const Projects=(()=>{
  const bytes=n=>n<1048576?Math.max(1,Math.round(n/1024))+' KB':(n/1048576).toLocaleString('vi-VN',{maximumFractionDigits:1})+' MB'
  async function versions(id,name){
   let {versions:rows}=await request('versions',id)
+  window.Lang?.own(()=>rows.map(row=>row.name))
   const [box,body]=sheet('versionSheet','Phiên bản · '+name)
   const form=add(body,'form',''),field=add(form,'input','')
   field.maxLength=60;field.placeholder='Tên phiên bản (không bắt buộc)';field.setAttribute('aria-label','Tên phiên bản (không bắt buộc)')
@@ -354,6 +358,7 @@ const Projects=(()=>{
  }
  async function render(){
   const db=await api('projects')
+  names=db.projects.map(p=>p.name)
   list.replaceChildren()
   for(const item of db.projects.filter(p=>!!p.archived===archived.checked)){
    const {id,name,thumbnail,updated,status,missing}=item

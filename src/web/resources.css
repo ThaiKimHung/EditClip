@@ -14,6 +14,7 @@
 #resourcePanel strong,#resourcePanel [role=status]{color:#80e4d1}
 #resourcePanel ul{max-height:22vh;overflow:auto;padding:10px 14px;background:#0e141e;list-style:none;overflow-wrap:anywhere;border-radius:8px;font-size:12px}
 #resourcePanel li{padding:5px 0}
+#resourcePanel a{color:#80e4d1}
 #resourcePanel button{font:600 13px 'Segoe UI',sans-serif;background:#29384a;color:#eef5fb;border:0;border-radius:8px;padding:8px 12px;cursor:pointer}
 #resourcePanel button:first-child{float:right}
 #resourcePanel button:last-child{margin:8px;color:#ffb8a5}

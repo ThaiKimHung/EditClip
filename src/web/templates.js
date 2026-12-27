@@ -6,9 +6,11 @@ const Templates=(()=>{
  const seconds=s=>s.toLocaleString('vi-VN',{minimumFractionDigits:1,maximumFractionDigits:1})+' giây'
  const total=t=>t.slots.reduce((sum,x)=>sum+x.length,0)
  const about=t=>t.ratio+' · '+t.slots.length+' chỗ trống · '+t.layers+' lớp · '+seconds(total(t))
- let status
+ let status,shown=[]
+ window.Lang?.own(()=>shown.map(t=>t.name))
 
  function list(templates){
+  shown=templates
   summary.textContent='Mẫu dự án'+(templates.length?' ('+templates.length+')':'')
   host.replaceChildren()
   status=add(host,'small',status?.textContent||'')
@@ -72,7 +74,7 @@ const Templates=(()=>{
   const id=current()
   const [state,projects]=await Promise.all([request('state',id),request('projects',id)])
   const missing=new Set(projects.projects.find(x=>x.id===id)?.missing)
-  const library=(state?.assets||[]).filter(m=>m.video&&!m.image&&!m.lut&&!m.alpha&&!missing.has(m.id))
+  const library=(state?.assets||[]).filter(m=>m.video&&!m.image&&!m.lut&&!(m.alpha&&m.enabled===false)&&!missing.has(m.id))
   const chosen=[]
   const [box,body]=sheet('templateUse','Dùng mẫu “'+t.name+'”')
   add(body,'small',about(t))

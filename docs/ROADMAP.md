@@ -181,6 +181,13 @@ Mã nguồn của các mục dưới đây đã có, gồm tự lưu và tiến 
 - [ ] Tám giọng đọc tiếng Việt ba miền có sẵn trong mã nguồn, thay cho Piper.
 - [ ] Kho nhãn dán và hình khối vẽ sẵn, đổi được màu.
 - [ ] Chín hiệu ứng động (rung, giật zoom, phóng, lắc, chớp, lệch màu, glitch, hạt phim, VHS) và thêm 10 bộ màu.
+- [ ] HSL, đường cong RGB, vòng màu, mặt nạ màu và làm mịn da.
+- [ ] Mặt nạ vẽ bằng bút, tô bằng cọ và chữ.
+- [ ] Clip ghép, nhiều timeline, vùng xuất, công cụ cắt, kéo để nhân bản và đổi kích thước bảng.
+- [ ] Mọi phông cài trên máy, chuyển động lặp lại, thêm 12 bộ màu và 10 mẫu chữ.
+- [ ] Tách giọng và nhạc của từng lớp, chuẩn hóa độ to, bản xem nhẹ và tự dọn cache.
+- [ ] Xuất MOV, WebM, mã hóa bằng card Intel hoặc AMD, giữ nền trong suốt của video nhập vào.
+- [ ] Giao diện tiếng Anh và nút kiểm tra bản mới.
 - [ ] Tệp Kiem-tra.cmd xem máy, bộ mã hóa, trang web, chạy bài thử và ghi báo cáo.
 
 Bảng đối chiếu nằm ở [CAPCUT.md](CAPCUT.md).

@@ -3,6 +3,8 @@
  // Every change redraws the inspector, so remember which control had the focus.
  let refocus
  const searching=new Set(),messages=new Map()
+ // Whether separating keeps the other part too. Not a setting of the project.
+ let rest=false
  const beatText=beats=>{
   if(!beats?.length)return ''
   const gaps=beats.slice(1).map((t,i)=>t-beats[i]).sort((a,b)=>a-b)
@@ -66,6 +68,15 @@
   percent(body,'denoise','Khử tiếng ồn (%)',Sound.value(l.denoise,0,1,0),0,100,(row,n)=>row.denoise=n)
   keep(toggle(body,'Làm rõ giọng nói',l.enhance,(row,on)=>row.enhance=on),'enhance')
   keep(toggle(body,'Giữ cao độ giọng khi đổi tốc độ',l.keepPitch!==false,(row,on)=>row.keepPitch=on),'pitch')
+  keep(toggle(body,'Chuẩn hóa độ to',l.level===true,(row,on)=>{if(on)row.level=true;else delete row.level}),'level')
+  if(ctx.get().assets.find(m=>m.id===l.id)?.a!==false){
+   const split=el(body,'div','','li-options')
+   for(const [part,label] of [['voice','Giữ giọng nói'],['bed','Giữ nhạc nền']])keep(button(split,label,()=>ctx.stems(l.uid,part,rest)),'stems-'+part)
+   const box=el(body,'label','','li-check'),other=el(box,'input')
+   other.type='checkbox';other.checked=rest
+   box.append(' Giữ phần còn lại thành lớp riêng')
+   other.onchange=()=>rest=other.checked
+  }
   if(l.kind==='audio'){
    percent(body,'duck','Tự nhỏ khi video gốc có tiếng nói (%)',Sound.value(l.duck,0,1,0),0,100,(row,n)=>row.duck=n)
    keep(toggle(body,'Giảm nhạc nền khi lớp này phát',l.lowersMusic===true,(row,on)=>row.lowersMusic=on),'lowers')
@@ -89,7 +100,7 @@
    const note=el(body,'small',searching.has(l.uid)?'Đang tìm nhịp…':messages.get(l.uid)||beatText(l.beats))
    note.setAttribute('role','status')
   }
-  el(body,'p','Đổi giọng, khử ồn, làm rõ, trái – phải, cao độ và tự nhỏ tiếng chỉ nghe được trong bản dựng.')
+  el(body,'p','Đổi giọng, khử ồn, làm rõ, chuẩn hóa độ to, trái – phải, cao độ và tự nhỏ tiếng chỉ nghe được trong bản dựng.')
   if((l.volume??1)>1||l.volKeys?.some(k=>k.v>1))el(body,'small','Mức trên 100% chỉ nghe được trong bản dựng.')
   if(l.reverse)el(body,'small','Dựng thử MP4 để nghe âm thanh đảo ngược.')
   // The playhead moves without a redraw.

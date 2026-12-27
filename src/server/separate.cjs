@@ -1,5 +1,7 @@
 'use strict'
-const fs=require('node:fs'),path=require('node:path'),ort=require('onnxruntime-node')
+const fs=require('node:fs'),path=require('node:path')
+// Loaded only after the models are found, so that their absence is what gets reported.
+let ort
 const {ff}=require('./engine.cjs'),{clock}=require('./clock.cjs')
 const rate=44100,N=4096,H=1024,F=1024,T=512,context=32,block=T-context*2
 const cosine=Float64Array.from({length:N},(_,k)=>Math.cos(2*Math.PI*k/N))
@@ -72,11 +74,13 @@ async function processBlock(pcm,offset,length,nets,j){
  for(let i=0;i<bed.length;i++)bed[i]=pcm[2*offset+i]-voice[i]
  return {voice,bed}
 }
-async function separate(input,start,duration,dir,j={}){
+// keep: both parts stay at the level of the source, so that together they are the source again.
+async function separate(input,start,duration,dir,j={},{keep}={}){
  check(j)
  if(!Number.isFinite(start)||start<0||!Number.isFinite(duration)||duration<=0)throw Error('Mốc tách âm thanh không hợp lệ')
  const paths=['vocals','accompaniment'].map(name=>path.resolve(__dirname,'../../ai/separate',name+'.fp16.onnx'))
  if(paths.some(file=>!fs.existsSync(file)))throw Error('Thiếu mô hình tách giọng. Xem ai/separate/README.md.')
+ ort=require('onnxruntime-node')
  const file=name=>path.resolve(dir,'stems-'+name),nets=[]
  const pcm=file('input.raw'),v=file('voice.raw'),b=file('bed.raw')
  const voice=file('voice.wav'),bed=file('bed.wav')
@@ -104,9 +108,9 @@ async function separate(input,start,duration,dir,j={}){
    fs.writeFileSync(v,part.voice,{flag:i?'a':'w'})
    fs.writeFileSync(b,part.bed,{flag:i?'a':'w'})
   }
-  j.status='Khử nhiễu và cân bằng âm lượng'
+  j.status=keep?'Ghi hai phần tiếng':'Khử nhiễu và cân bằng âm lượng'
   for(const [source,dest,fx] of [[v,voice,'highpass=f=65,afftdn=nr=7:nf=-45,'],[b,bed,'']]){
-   await ff(['-f','f32le','-ar',String(rate),'-ac','2','-i',source,'-af',fx+'loudnorm=I=-18:TP=-2:LRA=9,aresample=48000,apad,atrim=duration='+duration,'-c:a','pcm_s16le',dest],dir,j)
+   await ff(['-f','f32le','-ar',String(rate),'-ac','2','-i',source,'-af',(keep?'':fx+'loudnorm=I=-18:TP=-2:LRA=9,')+'aresample=48000,apad,atrim=duration='+duration,'-c:a',keep?'pcm_f32le':'pcm_s16le',dest],dir,j)
   }
   return {voice,bed}
  }finally{

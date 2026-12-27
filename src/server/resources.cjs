@@ -1,8 +1,9 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path'),os=require('node:os')
 const {execFile}=require('node:child_process'),{createHash}=require('node:crypto')
+const {write}=require('./store.cjs')
 const source=/^([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:mp4|mov|webm|mkv|mp3|wav|m4a|ogg))\.(.+)$/i
-const generated=/^(?:(?:vi|en|zh|ja|ko|auto)\.words-v[12]\.json(?:\.part-\d+)?|(?:focus-v[67]-(?:5|10)|silence[12])-\d+\.\d{3}-\d+\.\d{3}\.json|features-v[23]\.json|[a-f0-9]{16}\.(?:e5|post\.json)|[a-f0-9]{20}\.titles\.json)$/
+const generated=/^(?:(?:vi|en|zh|ja|ko|auto)\.words-v[12]\.json(?:\.part-\d+)?|(?:focus-v[67]-(?:5|10)|silence[12])-\d+\.\d{3}-\d+\.\d{3}\.json|features-v[23]\.json|[a-f0-9]{16}\.(?:e5|post\.json)|[a-f0-9]{20}\.titles\.json|proxy\.mp4)$/
 
 function cpuTime(){
  let idle=0,total=0
@@ -33,6 +34,20 @@ function size(dir){
  let bytes=0
  files(dir,(file,name,stat)=>{bytes+=stat.isDirectory()?size(file):stat.size})
  return bytes
+}
+
+// Days after which unused cache is removed by itself; 0 is never.
+const ages=[0,7,30,90]
+// Reading a file does not reliably change its times, so whatever uses a source notes it on the cache of that source.
+// Only the access time moves. request: anything that names media ids.
+function used(home,request){
+ try{
+  const ids=new Set(JSON.stringify(request).match(/[a-f0-9-]{36}\.(?:mp4|mov|webm|mkv|mp3|wav|m4a|ogg)/gi)),now=new Date()
+  if(ids.size)files(p.join(home,'Media'),(file,name,stat)=>{
+   const parts=name.match(source)
+   if(parts&&ids.has(parts[1])&&generated.test(parts[2])&&now-stat.atimeMs>36e5)fs.utimesSync(file,now,stat.mtimeMs/1000)
+  })
+ }catch{}
 }
 
 module.exports=function({home,busy}){
@@ -72,7 +87,39 @@ module.exports=function({home,busy}){
    if(stat.isDirectory()&&/^tmp-[a-zA-Z0-9]{6}$/.test(name))data.temp+=size(file)
    if(stat.isFile()&&/^Preview(?:-[a-z0-9-]+)?\.mp4$/i.test(name))data.temp+=stat.size
   })
-  return {...data,renders:size(p.join(home,'Renders')),busy:busy()}
+  return {...data,renders:size(p.join(home,'Renders')),busy:busy(),cacheDays:settings().cacheDays}
+ }
+ function settings(){
+  try{
+   const {cacheDays}=JSON.parse(fs.readFileSync(p.join(home,'Settings.json'),'utf8'))
+   if(ages.includes(cacheDays))return {cacheDays}
+  }catch{}
+  return {cacheDays:0}
+ }
+ function change({cacheDays}){
+  if(!ages.includes(cacheDays))throw Error('Thời gian dọn cache không hợp lệ')
+  write(p.join(home,'Settings.json'),{cacheDays})
+  return settings()
+ }
+ // Removes the listed cache that was neither written nor used for the chosen time. keep: sources of waiting jobs.
+ function expire(keep=new Set()){
+  const {cacheDays}=settings()
+  if(!cacheDays||busy())return
+  const limit=Date.now()-cacheDays*864e5
+  for(const {name} of inventory().entries){
+   if(keep.has(name.match(source)[1]))continue
+   // A file that is open elsewhere is left for the next time.
+   try{
+    const file=p.join(media,name),stat=fs.lstatSync(file)
+    if(Math.max(stat.mtimeMs,stat.atimeMs)<limit)fs.unlinkSync(file)
+   }catch{}
+  }
+ }
+ // Job folders left behind when the program was closed or crashed. Nothing resumes from them.
+ function sweep(){
+  files(home,(file,name,stat)=>{
+   if(stat.isDirectory()&&/^tmp-[a-zA-Z0-9]{6}$/.test(name)&&Date.now()-stat.mtimeMs>864e5)try{fs.rmSync(file,{recursive:true,force:true})}catch{}
+  })
  }
  function clean({token}){
   if(busy())throw Error('Hãy chờ các tác vụ kết thúc trước khi dọn cache.')
@@ -82,7 +129,8 @@ module.exports=function({home,busy}){
   for(const {name} of data.entries)fs.unlinkSync(p.join(media,name))
   return storage()
  }
- return {stats,storage,clean}
+ return {stats,storage,clean,change,expire,sweep}
 }
+module.exports.used=used
 
 

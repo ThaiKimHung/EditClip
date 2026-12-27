@@ -3,6 +3,8 @@
  const win=$('layersWindow'),base=$('mlBase'),music=new Audio(),result=$('mlResult'),player=result.querySelector('video')
  let selected=null,time=0,duration=0,clips=[],playing=false,clock=0,timeline,inspector,raf
  let stage,selection=new Set(),drafts=null,running=false,rate=1,ripple=false,clipboard=null,joined=false,note=''
+ // peek: a time shown under the mouse instead of the playhead. drawing: that time while the layers are drawn.
+ let peek=null,drawing=null
  const mac=/Mac|iPhone|iPad/.test(navigator.platform)
  const newId=()=>crypto.randomUUID()
  const put=(rows,next)=>rows.splice(0,rows.length,...next)
@@ -36,6 +38,7 @@
   else if(Moves.strays(tidy).some(l=>above.has(l.uid)&&!strays.includes(l)))add('⚠ Vùng che hoặc lớp bám vừa xuống dưới hiệu ứng động và có thể đã lệch. Hãy xem lại vị trí của nó.')
   else if(settled!==tidy)add('Đã đặt lớp dưới hiệu ứng động để nó đi cùng hình.')
   put(d.layers,Moves.mark(settled))
+  Compound.prune(d)
   const told=note,saved=told||'Đã lưu'
   note=''
   if(pushed&&!historyStack.settle(d,idx)){if(told)message(told);return redraw()}
@@ -79,8 +82,47 @@
   sameJob(r,job);return r
  }
  const ctx={
-  get:()=>({layers:drafts?layers().map(l=>drafts.get(l.uid)||l):layers(),assets:d.assets,selected,selection,time,duration,clips,markers:d.markers,fps:d.output?.fps||30,ripple}),
+  openCompound:uid=>compound.open(uid),
+  get:()=>({layers:drafts?layers().map(l=>drafts.get(l.uid)||l):layers(),assets:d.assets,selected,selection,time:drawing??time,peek,duration,clips,range:d.range,markers:d.markers,fps:d.output?.fps||30,ripple}),
   change,select,selectMany,seek,
+  peek(t){
+   const next=running||busy||picking||t===null?null:clamp(t,0,duration)
+   if(next!==peek){peek=next;paint()}
+  },
+  range(next,tag){change(()=>{if(next)d.range=next;else delete d.range},tag)},
+  // The blade splits the one layer that was clicked.
+  cut(uid,t){
+   if(!Edits.targets(layers(),new Set([uid]),t).some(l=>t-l.at>=.1&&l.at+l.duration-t>=.1))return message('Không tách được: lớp đang khóa hoặc điểm cắt quá sát đầu, cuối.')
+   change(rows=>{
+    const next=Edits.split(rows,new Set([uid]),t,newId)
+    put(rows,next.layers);choose([...Edits.expand(next.layers,next.made)])
+   })
+  },
+  copyMove(uids,delta){
+   change(rows=>{
+    const next=Edits.copyMove(rows,uids,delta,duration,newId)
+    put(rows,next.layers)
+    if(next.made.length)choose(next.made)
+   })
+  },
+  // Keeps the voice or the music of a layer, see stems.js. rest keeps the other part as a layer of its own.
+  async stems(uid,part,rest){
+   const l=layers().find(x=>x.uid===uid)
+   if(busy||!l||l.locked)return
+   play(false);lockLayer(true,true)
+   const mark=Stems.mark(l),name=asset(l.id).name
+   try{
+    const made=await Stems.run(l.id,l.offset||0,l.duration*(l.speed||1),message)
+    change(rows=>{
+     d.assets.push(...Stems.assets(made,name))
+     const row=rows.find(x=>x.uid===uid)
+     if(!row||row.locked||Stems.mark(row)!==mark){note='Lớp đã thay đổi trong lúc tách. Hai phần tiếng nằm trong danh sách tư liệu.';return}
+     Stems.apply(rows,row,made,part,rest,newId)
+     note='Đã tách tiếng.'
+    })
+   }catch(e){message(Track.friendly(e))}
+   finally{lockLayer(false);window.resourceProgress?.();$('mlInspector').querySelector('[data-sound="stems-'+part+'"]')?.focus({preventScroll:true})}
+  },
   // Swaps a video layer for a steadied copy, which has the same timing, or back to the original.
   async stabilize(uid,strength){
    const l=layers().find(x=>x.uid===uid)
@@ -101,7 +143,7 @@
    if(time<l.at||time>=l.at+l.duration)seek(l.at)
    const at=time,[wide,high]=Track.size(d.opt.ratio,720),pose=Motion.pose(l,at-l.at)
    // Everything but the picture waits, so that the layer and the playhead stay as they are.
-   const rest=win.querySelectorAll('.ml-left,#mlInspector,#mlTimeline,.ml-controls,.ml-top>*:not(#mlStatus)')
+   const rest=win.querySelectorAll('.ml-left,#mlInspector,#mlTimeline,.pane-split,.ml-controls,.ml-top>*:not(#mlStatus)')
    picking=true;for(const el of rest)el.inert=true
    message('Kéo khung bao quanh vật thể trong video gốc rồi bấm Bám theo.')
    const box=await stage.pick(l),moved='Lớp đã thay đổi trong lúc chọn vật thể. Hãy thử lại.'
@@ -179,6 +221,7 @@
    return lut.id
   }
  }
+ const compound=LayerCompound({layers,change,choose,message,play,progress,newId,lock:lockLayer,selection:()=>selection,span:()=>duration,say:s=>note=s})
  function resizeStage(){
   if(!win.open)return
   const [a,b]=d.opt.ratio.split(':').map(Number),view=$('mlView')
@@ -187,6 +230,7 @@
   inspector?.tick(playing)
  }
  new ResizeObserver(resizeStage).observe($('mlView'))
+ LightCopy.listen(()=>{if(win.open)paint()})
  // Whether grouping or ungrouping would change anything.
  function changes(command){
   const rows=layers()
@@ -201,7 +245,10 @@
   $('mlCopy').disabled=!l
   $('mlRaise').disabled=!l||l.locked||i===layers().length-1||!!layers()[i+1]?.locked
   $('mlLower').disabled=!l||l.locked||i<=0||!!layers()[i-1]?.locked
-  $('mlCut').disabled=!l||l.locked||!['image','video'].includes(l.kind)
+  $('mlCut').disabled=!l||l.locked||!['image','video'].includes(l.kind)||!!l.inside
+  $('mlCompound').textContent=Compound.teamOf(layers(),d.compounds,selection)?'Ghép lại':'Tạo clip ghép'
+  $('mlCompound').disabled=!free
+  $('mlOpen').disabled=!l?.inside||!!l.locked
   $('mlFreeze').disabled=!l||l.locked||l.kind!=='video'
   $('mlReplace').disabled=!l||l.locked||!['picture','sound'].includes(Edits.family(l))
   $('mlGroup').disabled=!changes(Edits.group)
@@ -216,7 +263,7 @@
  // speed is the speed of the clip; the shuttle keys J and L multiply it.
  function sync(node,id,t,volume,speed=1){
   const pace=clamp(speed*Math.max(1,rate),.0625,16)
-  const src='file/'+id
+  const src=LightCopy.src(id)
   if(node.getAttribute('src')!==src)node.src=src
   node.volume=clamp(volume??1,0,1)
   if(node.playbackRate!==pace)node.defaultPlaybackRate=node.playbackRate=pace
@@ -225,14 +272,16 @@
   if(!playing&&!node.paused)node.pause()
  }
  function paint(){
-  const part=clips.find(c=>time<c.at+len(c))||clips.at(-1)
+  const now=peek??time,part=clips.find(c=>now<c.at+len(c))||clips.at(-1)
   if(!part)return
   const c=d.clips[part.index]
-  const local=clamp(time-part.at,0,part.plan.length),t=Math.min(c.end-.001,Track.sourceAt(c,part.plan,local))
+  // The last clip can be gone before the window closes.
+  if(!c)return
+  const local=clamp(now-part.at,0,part.plan.length),t=Math.min(c.end-.001,Track.sourceAt(c,part.plan,local))
   // A removed part can be shorter than the drift that sync allows, so playback jumps over it here. A picture
   // that is slightly ahead after the jump is not pulled back across the cut.
   let at=t
-  if(playing&&part.plan.gaps.length&&!base.seeking&&base.getAttribute('src')==='file/'+c.id){
+  if(playing&&part.plan.gaps.length&&!base.seeking&&base.getAttribute('src')===LightCopy.src(c.id)){
    const skip=Track.gapEnd(c,part.plan,base.currentTime),shown=skip??base.currentTime
    if(skip)base.currentTime=skip
    if(Math.abs(part.plan.map(shown)-local)<=.14*Math.max(1,rate))at=shown
@@ -247,11 +296,12 @@
   else music.pause()
   $('mlSeek').value=time
   $('mlClock').textContent=fmt(time)+' / '+fmt(duration)
-  timeline.tick();inspector.tick(playing);stage.tick()
+  timeline.tick()
+  drawing=now;inspector.tick(playing);stage.tick();drawing=null
  }
  // rate is negative when running backwards; media elements only play forwards.
  function seek(t){
-  time=clamp(t,0,duration);clock=performance.now()-time*1000/rate;paint()
+  peek=null;time=clamp(t,0,duration);clock=performance.now()-time*1000/rate;paint()
  }
  function frame(){
   if(!running)return
@@ -287,7 +337,7 @@
   if(busy)return
   if(!d.clips.length)return status('Thêm một video vào timeline gốc trước khi dựng nhiều lớp.')
   v.pause();win.showModal()
-  time=0;selected=null;selection.clear()
+  time=0;selected=null;selection.clear();timeline?.setBlade(false)
   $('mlResolution').value=d.output?.resolution||720
   $('mlFps').value=d.output?.fps||30
   inspector??=LayerInspector($('mlInspector'),$('mlOverlay'),ctx)
@@ -297,6 +347,15 @@
  })
  on('mlClose',()=>win.close())
  win.oncancel=e=>{if(busy||picking)e.preventDefault()}
+ document.addEventListener('timelineleave',()=>{if(win.open)play(false)})
+ // The other timeline has its own video, layers and settings.
+ document.addEventListener('timeline',()=>{
+  if(!win.open)return
+  if(!d.clips.length){win.close();return status('Timeline này chưa có video. Thêm video rồi mở lại Dựng nhiều lớp.')}
+  time=0;peek=null;selected=null;selection.clear();drafts=null
+  $('mlResolution').value=d.output?.resolution||720;$('mlFps').value=d.output?.fps||30
+  setup()
+ })
  win.onclose=()=>{play(false);draw();status(layers().length?'Có '+layers().length+' lớp phủ. Chọn Dựng nhiều lớp để xem.':'Sẵn sàng')}
  on('mlPlay',()=>play(!running))
  $('mlSeek').oninput=e=>seek(+e.target.value)
@@ -397,7 +456,7 @@
  function copy(){
   const items=Moves.mark(layers()).filter(l=>selection.has(l.uid))
   if(!items.length)return message('Chọn lớp trước khi sao chép.')
-  const used=new Set(items.flatMap(l=>[l.id,l.lut]))
+  const used=Compound.used(items)
   clipboard=structuredClone({items,primary:active(),assets:d.assets.filter(m=>used.has(m.id))})
   message('Đã sao chép '+items.length+' lớp.')
   return true
@@ -448,7 +507,7 @@
   const l=active()
   if(busy)return
   if(!l||l.kind!=='video'||l.locked)return message('Chọn một lớp video chưa khóa.')
-  if(l.alpha)return message('Chưa giữ được khung hình của video đã tách nền.')
+  if(l.alpha)return message('Chưa giữ được khung hình của '+(l.inside?'clip ghép.':'video đã tách nền.'))
   const local=time-l.at
   if(local<0||local>=l.duration||time>duration-.1)return message('Đặt đầu phát bên trong lớp video.')
   play(false);lockLayer(true)
@@ -536,6 +595,7 @@
   })
  }
  on('mlCopy',duplicate);on('mlDelete',removeSelected)
+ on('mlCompound',compound.make);on('mlOpen',()=>compound.open(selected))
  on('mlFreeze',freeze);on('mlReplace',replace);on('mlRecord',record)
  $('mlGuide').onchange=e=>stage.guide(e.target.value)
  on('mlGrid',()=>{
@@ -583,10 +643,15 @@
  key('Phát và di chuyển','Equal Shift+Equal NumpadAdd','Phóng to timeline quanh đầu phát',()=>timeline.zoomBy(1))
  key('Phát và di chuyển','Minus NumpadSubtract','Thu nhỏ timeline quanh đầu phát',()=>timeline.zoomBy(-1))
  key('Phát và di chuyển','Shift+KeyZ','Thu vừa toàn bộ timeline',()=>timeline.fit())
+ key('Công cụ','KeyA','Công cụ chọn',()=>timeline.setBlade(false))
+ key('Công cụ','KeyB','Công cụ cắt: bấm lên lớp để tách tại đó',()=>timeline.setBlade(true))
+ key('Công cụ','Escape','Rời công cụ cắt',()=>timeline.blade()?timeline.setBlade(false):false)
  key('Chỉnh sửa','Mod+KeyZ','Hoàn tác',()=>step('undo'))
  key('Chỉnh sửa','Mod+Shift+KeyZ Mod+KeyY','Làm lại',()=>step('redo'))
  key('Chỉnh sửa','Mod+KeyA','Chọn tất cả lớp',()=>selectMany(layers().map(l=>l.uid)))
  key('Chỉnh sửa','Escape','Bỏ chọn',()=>selection.size?select(null):false)
+ key('Chỉnh sửa','BracketLeft','Chọn các lớp bắt đầu trước đầu phát',()=>selectMany(Edits.beside(layers(),time,'left')))
+ key('Chỉnh sửa','BracketRight','Chọn các lớp kết thúc sau đầu phát',()=>selectMany(Edits.beside(layers(),time,'right')))
  // Copying keeps the browser's meaning when text on the page is selected.
  key('Chỉnh sửa','Mod+KeyC','Sao chép lớp',()=>String(getSelection())?false:copy())
  key('Chỉnh sửa','Mod+KeyX','Cắt lớp',cut)
@@ -596,15 +661,20 @@
  key('Chỉnh sửa','Delete Backspace','Xóa lớp đã chọn',removeSelected)
  key('Chỉnh sửa','Mod+KeyG','Nhóm các lớp đã chọn',group)
  key('Chỉnh sửa','Mod+Shift+KeyG','Bỏ nhóm',ungroup)
+ key('Chỉnh sửa','Alt+KeyG','Tạo clip ghép, hoặc ghép lại clip đang mở',compound.make)
  key('Chỉnh sửa','Mod+KeyB','Tách tại đầu phát',split)
  key('Chỉnh sửa','KeyQ','Bỏ phần bên trái đầu phát',()=>trim('left'))
  key('Chỉnh sửa','KeyW','Bỏ phần bên phải đầu phát',()=>trim('right'))
+ const rangeEnd=side=>ctx.range(Edits.setRange(d.range,side,time,duration))
+ key('Vùng xuất','KeyI','Đặt điểm đầu vùng xuất tại đầu phát',()=>rangeEnd('from'))
+ key('Vùng xuất','KeyO','Đặt điểm cuối vùng xuất tại đầu phát',()=>rangeEnd('to'))
+ key('Vùng xuất','Shift+KeyX','Bỏ vùng xuất',()=>ctx.range(null))
  key('Mốc đánh dấu','KeyM','Đặt hoặc bỏ mốc tại đầu phát',marker)
  key('Mốc đánh dấu','Shift+KeyM','Đến mốc tiếp theo',nextMarker)
  const help=dialog('ml-help','Phím tắt')
  const showHelp=()=>{play(false);help.showModal()}
  key('Trợ giúp','Shift+Slash','Danh sách phím tắt',showHelp)
- const keyNames={Mod:mac?'⌘':'Ctrl',Alt:mac?'⌥':'Alt',Space:'Phím cách',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Backspace:'⌫',Minus:'−',Slash:'/',Escape:'Esc'}
+ const keyNames={Mod:mac?'⌘':'Ctrl',Alt:mac?'⌥':'Alt',Space:'Phím cách',ArrowLeft:'←',ArrowRight:'→',ArrowUp:'↑',ArrowDown:'↓',Backspace:'⌫',Minus:'−',Slash:'/',Escape:'Esc',BracketLeft:'[',BracketRight:']'}
  const whole={'Shift+Slash':'?',Equal:'=','Shift+Equal':'+'}
  const showKey=combo=>whole[combo]||combo.split('+').map(k=>keyNames[k]||k.replace(/^Key/,'')).join(' + ')
  function fillHelp(){
@@ -625,6 +695,8 @@
   row('Shift hoặc '+keyNames.Mod+' + bấm','Chọn thêm hoặc bỏ chọn một lớp')
   row(keyNames.Alt+' + bấm hoặc bấm đúp','Chọn riêng một lớp trong nhóm')
   row('Shift + kéo vùng trống','Chọn mọi lớp trong vùng kéo')
+  row(keyNames.Mod+' + kéo lớp','Nhân đôi và kéo bản sao đi')
+  row('Kéo hai đầu vùng trên thước','Chỉnh vùng xuất')
   row(keyNames.Mod+' + lăn chuột','Phóng to, thu nhỏ timeline tại con trỏ')
   row('Giữ '+keyNames.Alt+' khi kéo','Tạm tắt căn mốc')
   row('Bấm đúp vào chữ trên hình','Sửa chữ ngay trên hình')
@@ -679,8 +751,8 @@
   menu.className='ml-menu';menu.popover='auto';menu.id='mlMenu'
   const more=tool('⋯ Thêm','Thêm thao tác',()=>{})
   more.popoverTargetElement=menu
-  const items=[['Sao chép','Mod+KeyC',copy],['Cắt','Mod+KeyX',cut],['Dán','Mod+KeyV',paste],['Dán thuộc tính','Mod+Alt+KeyV',pasteLook],['Nhân đôi','Mod+KeyD',duplicate],
-   ['Giữ khung hình','',freeze],['Thay tư liệu…','',replace],['Cắt theo nhịp','',beatCut],['Đến mốc tiếp theo','Shift+KeyM',nextMarker],['● Thu âm','',record]]
+  const items=[['Sao chép','Mod+KeyC',copy],['Cắt','Mod+KeyX',cut],['Dán','Mod+KeyV',paste],['Dán thuộc tính','Mod+Alt+KeyV',pasteLook],['Nhân đôi','Mod+KeyD',duplicate],['Tạo clip ghép','Alt+KeyG',compound.make],['Mở clip ghép','',()=>compound.open(selected)],
+   ['Giữ khung hình','',freeze],['Thay tư liệu…','',replace],['Cắt theo nhịp','',beatCut],['Đến mốc tiếp theo','Shift+KeyM',nextMarker],['● Thu âm','',record],['Đặt lại bố cục','',()=>window.Panes?.reset()]]
   for(const [text,combo,run] of items){
    const b=element(menu,'button',text)
    if(combo)element(b,'small',showKey(combo))
@@ -735,7 +807,9 @@
   try{
    if(!await Projects.flush())throw Error('Chưa lưu được dự án.')
    // Batch export renders each clip alone. A draft preview stays small whatever the export size is.
-   const opt={...d.opt,...Track.output(d.output),...(mode==='batch'?{}:{layers:layers(),multitrack:true}),draft:mode==='preview'}
+   // Batch export and cut-out never take the range; "Dựng thử" always does, the export dialog has a switch.
+   const range=(mode==='preview'||mode==='merge'&&$('rangeOnly').checked)&&exportRange()
+   const opt={...d.opt,...Track.output(d.output),...(mode==='batch'?{}:{layers:layers(),multitrack:true}),...(range&&{range}),draft:mode==='preview'}
    const job=await api('run',mode==='cutout'?{mode,id:l.id,offset:l.offset,length:l.duration*l.speed}:{mode,clips:d.clips,opt})
    while(true){
     const r=await progress(job)

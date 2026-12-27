@@ -17,6 +17,7 @@ function slice(l,a,b,edge){
  if(l.keys?.length){
   next.keys=motion.cut(l,a,b)
  }
+ if(l.animLoop)next.animLoop={...l.animLoop,start:(l.animLoop.start||0)+a}
  // An effect with a beat goes on where it was.
  if(l.act)next.act=(edge?Moves.stretch:Moves.cut)(l,a,b)
  return next
@@ -37,14 +38,22 @@ function cutAt(l,t){
  if(b.transition==='slide')b.transition=''
  return [a,b]
 }
+// Whether the repeating animation of b goes on where that of a stops.
+function sameLoop(a,b){
+ const p=motion.loop(a),q=motion.loop(b)
+ if(!p||!q)return p===q
+ const turns=(p.start+a.duration-q.start)/p.period
+ return p.type===q.type&&p.period===q.period&&Math.abs(turns-Math.round(turns))<1e-4
+}
 function compatible(a,b){
  if(a===b||a.locked||b.locked||a.kind!==b.kind||a.id!==b.id||a.text!==b.text||Math.abs(end(a)-b.at)>.001||has(a,ends)||has(b,starts))return false
  const slid=a.transition==='slide'&&!b.transition
  if(media(a)&&(!!a.reverse!==!!b.reverse||(a.speed||1)!==(b.speed||1)||Math.abs(sourceAt(a,a.duration)-sourceAt(b,0))>.001))return false
  for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
-  if(['uid','at','offset','duration','keys','group','act','over',...starts,...ends].includes(field)||field==='transition'&&slid)continue
+  if(['uid','at','offset','duration','keys','group','act','over','animLoop',...starts,...ends].includes(field)||field==='transition'&&slid)continue
   if(JSON.stringify(a[field])!==JSON.stringify(b[field]))return false
  }
+ if(!sameLoop(a,b))return false
  if(!!a.keys?.length!==!!b.keys?.length||!Moves.follows(a,b))return false
  if(a.keys?.length){
   const left=interpolate(a,a.duration),right=interpolate(b,0)
@@ -131,6 +140,25 @@ window.LayerTimeline=function(host,ctx){
  const snap=button(toolbar,'Căn mốc khi kéo · Giữ Alt để bỏ qua','Căn mốc',()=>snap.setAttribute('aria-pressed',String(!snapping())))
  const snapping=()=>snap.getAttribute('aria-pressed')==='true'
  snap.setAttribute('aria-pressed','true')
+ // Shows the frame under the mouse without moving the playhead.
+ let hovering=false,hoverAt=null,hoverFrame=0
+ try{hovering=localStorage.getItem('lumacut.hover')==='1'}catch{}
+ const hover=button(toolbar,'Xem theo chuột: hiện khung hình tại con trỏ khi đang dừng','Xem theo chuột',()=>{
+  hovering=!hovering
+  hover.setAttribute('aria-pressed',String(hovering))
+  try{localStorage.setItem('lumacut.hover',hovering?'1':'0')}catch{}
+  if(!hovering)peek(null)
+ })
+ hover.setAttribute('aria-pressed',String(hovering))
+ let blade=false
+ const arrow=button(toolbar,'Công cụ chọn (A)','↖',()=>setBlade(false))
+ const knife=button(toolbar,'Công cụ cắt (B): bấm lên lớp để tách · Giữ Alt để bỏ căn mốc','🔪',()=>setBlade(true))
+ function setBlade(value){
+  blade=value
+  arrow.setAttribute('aria-pressed',String(!value));knife.setAttribute('aria-pressed',String(value))
+  host.classList.toggle('lt-blade',value)
+ }
+ setBlade(false)
  const hint='Kéo để di chuyển · Shift kéo vùng trống để chọn nhiều'
  const info=node(toolbar,'span','hint',hint)
  button(toolbar,'Thu nhỏ timeline','−',()=>zoomBy(-1))
@@ -143,8 +171,56 @@ window.LayerTimeline=function(host,ctx){
  scroll.tabIndex=-1
  const ruler=node(grid,'div','ruler')
  node(ruler,'div','label','LỚP  /  GIÂY')
- const cursor=node(grid,'div','cursor'),box=node(grid,'div','marquee')
- box.hidden=true
+ const cursor=node(grid,'div','cursor'),box=node(grid,'div','marquee'),peekLine=node(grid,'div','peek')
+ box.hidden=peekLine.hidden=true
+ // The in/out range: a bar with two handles on the ruler, and shade over the time outside it.
+ const shade=[node(grid,'div','outside'),node(grid,'div','outside')],band=node(ruler,'div','range')
+ const range=()=>Edits.cleanRange(ctx.get().range,span)
+ const handles=['from','to'].map(side=>{
+  const b=button(ruler,'','',()=>{})
+  b.className='lt-handle';b.dataset.side=side
+  b.onpointerdown=e=>dragHandle(e,b,side)
+  b.onkeydown=e=>{
+   const r=range(),step={ArrowLeft:-1,ArrowRight:1}[e.key]
+   if(!r||!step&&!['Home','End','Delete','Backspace'].includes(e.key))return
+   e.preventDefault()
+   if(e.key==='Delete'||e.key==='Backspace')return ctx.range(null)
+   const to=step?r[side]+step*(e.shiftKey?1:1/(ctx.get().fps||30)):e.key==='Home'?0:span
+   ctx.range(Edits.dragRange(r,side,to,span),'range:'+side)
+  }
+  return b
+ })
+ function drawRange(r=range()){
+  for(const el of [band,...shade,...handles])el.hidden=!r
+  if(!r)return
+  const a=head+r.from*px,b=head+r.to*px
+  Object.assign(band.style,{left:a+'px',width:b-a+'px'})
+  Object.assign(shade[0].style,{left:head+'px',width:a-head+'px'})
+  Object.assign(shade[1].style,{left:b+'px',width:(span-r.to)*px+'px'})
+  handles[0].style.left=a+'px';handles[1].style.left=b+'px'
+  label(handles[0],'Điểm đầu vùng xuất tại '+clock(r.from))
+  label(handles[1],'Điểm cuối vùng xuất tại '+clock(r.to))
+ }
+ function dragHandle(e,b,side){
+  const was=range()
+  if(e.button!==0||!was)return
+  e.stopPropagation();e.preventDefault()
+  b.focus({preventScroll:true});b.setPointerCapture(e.pointerId)
+  const points=snapPoints(new Set())
+  let next
+  b.onpointermove=ev=>{
+   if(!next&&Math.abs(ev.clientX-e.clientX)<3)return
+   next=Edits.dragRange(was,side,snapped(points,atPointer(ev),ev),span)||was
+   drawRange(next)
+   info.textContent=clock(next.from)+' – '+clock(next.to)
+  }
+  b.onpointerup=b.onlostpointercapture=ev=>{
+   b.onpointermove=b.onpointerup=b.onlostpointercapture=null
+   info.textContent=hint
+   if(next&&ev.type==='pointerup')ctx.range(next)
+   else drawRange()
+  }
+ }
  const form=node(host,'dialog','markerform')
  form.setAttribute('aria-label','Sửa mốc đánh dấu')
  const cache=new Map(),peaks=new Map()
@@ -216,7 +292,8 @@ window.LayerTimeline=function(host,ctx){
   const bar=row.parts[0].bar
   bar.dataset.uid=uid
   bar.onpointerdown=e=>start(e,row,bar)
-  bar.ondblclick=e=>{if(!e.shiftKey&&!(mac?e.metaKey:e.ctrlKey))ctx.select(row.l.uid,'single')}
+  // A compound opens; Alt with the click still picks it alone out of its group.
+  bar.ondblclick=e=>{if(e.shiftKey||(mac?e.metaKey:e.ctrlKey))return;if(row.l.inside&&!e.altKey)ctx.openCompound(row.l.uid);else ctx.select(row.l.uid,'single')}
   return row
  }
  function flag(b,on,title,icon){
@@ -230,7 +307,7 @@ window.LayerTimeline=function(host,ctx){
   if(bar.dataset.kind!==kind)strip.replaceChildren()
   bar.dataset.kind=kind
   bar.classList.toggle('lt-dim',!!l.hidden)
-  const text=l.kind==='adjust'?Look.area(l)?'Che mờ vùng':Moves.types[Moves.clean(l)?.type]?.label||'Lớp điều chỉnh':l.text||m?.name||names[l.kind]
+  const text=l.inside?'⧉ Clip ghép · '+(l.inside.layers?.length||0)+' lớp':l.kind==='adjust'?Look.area(l)?'Che mờ vùng':Moves.types[Moves.clean(l)?.type]?.label||'Lớp điều chỉnh':l.text||m?.name||names[l.kind]
   if(caption.textContent!==text)caption.textContent=text
   bar.title=text+' · '+clock(l.at)+' – '+clock(end(l))
   showBar(bar,l)
@@ -387,9 +464,11 @@ window.LayerTimeline=function(host,ctx){
   name.select()
  }
  function tick(){
-  const {time,selected,layers}=ctx.get()
+  const {time,selected,layers,peek:at}=ctx.get()
   if(selected!==wasSelected&&!drag)return draw()
   cursor.style.left=head+time*px+'px'
+  peekLine.hidden=at==null
+  if(at!=null)peekLine.style.left=head+at*px+'px'
   stamp.textContent=clock(time)
   const sel=chosen()
   split.disabled=!Edits.targets(layers,sel,time).some(l=>time-l.at>=.1&&end(l)-time>=.1)
@@ -408,7 +487,7 @@ window.LayerTimeline=function(host,ctx){
   grid.style.width=head+span*px+'px'
   grid.style.height=TOP+(layers.length+1)*ROW+'px'
   if(moved&&sel)showRow(layers.length-1-layers.indexOf(sel))
-  render();drawMarkers();tick();schedule()
+  render();drawMarkers();drawRange();tick();schedule()
  }
  function showRow(r){
   const top=TOP+r*ROW
@@ -493,19 +572,29 @@ window.LayerTimeline=function(host,ctx){
   }
   return low&&x-points[low-1]<points[low]-x?points[low-1]:points[low]
  }
+ // The time `t`, pulled to a point that is close enough.
+ function snapped(points,t,e){
+  const p=nearest(points,t)
+  return snapping()&&!e.altKey&&Math.abs(p-t)<7/px?p:t
+ }
  function start(e,row,bar){
   if(e.button!==0)return
   e.stopPropagation();e.preventDefault()
   scroll.focus({preventScroll:true})
   const l=row.l
-  if(e.shiftKey||(mac?e.metaKey:e.ctrlKey)){ctx.select(l.uid,'toggle');return}
+  if(blade)return ctx.cut(l.uid,snapped([ctx.get().time,...markers().map(m=>m.t)].sort((a,b)=>a-b),atPointer(e),e))
+  // Ctrl or ⌘ adds to the selection with a click, and drags copies away with a drag.
+  const copying=mac?e.metaKey:e.ctrlKey
+  if(e.shiftKey){ctx.select(l.uid,'toggle');return}
   // Alt with a click picks one member of a group; Alt with a drag moves as usual, without snapping.
   const alone=e.altKey
-  if(l.locked){ctx.select(l.uid,alone?'single':undefined);return}
-  const {layers,assets}=ctx.get(),side=e.target.dataset.side,sel=chosen(),m=assets.find(a=>a.id===l.id)
+  if(l.locked){ctx.select(l.uid,copying?'toggle':alone?'single':undefined);return}
+  const {layers,assets}=ctx.get(),side=copying?undefined:e.target.dataset.side,sel=chosen(),m=assets.find(a=>a.id===l.id)
   const mine=sel.has(l.uid)?sel:new Set(Edits.members(layers,l.uid)),single=sel.size===1&&sel.has(l.uid)
   const group=!side?layers.filter(x=>mine.has(x.uid)&&!x.locked):[l]
-  const points=snapPoints(new Set(group.map(x=>x.uid)))
+  // Originals stay while copies move, so the copies may snap to them.
+  const points=snapPoints(new Set(copying?[]:group.map(x=>x.uid)))
+  const ghosts=[]
   const low=-Math.min(...group.map(x=>x.at)),high=Math.max(0,span-Math.max(...group.map(end)))
   const first=atPointer(e)
   // The change below writes into the layer objects, so remember where this one was.
@@ -522,7 +611,7 @@ window.LayerTimeline=function(host,ctx){
    return dx+shift
   }
   bar.onpointermove=ev=>{
-   if(!drag||Math.abs(ev.clientX-e.clientX)<2&&!drag.next)return
+   if(!drag||Math.abs(ev.clientX-e.clientX)<(copying?4:2)&&!drag.next&&drag.by===undefined)return
    let dx=atPointer(ev)-first
    if(snapping()&&!ev.altKey)dx=pull(side==='end'?[end(l)]:side?[l.at]:group.flatMap(x=>[x.at,end(x)]),dx)
    const speed=l.speed||1,offset=l.offset||0
@@ -535,6 +624,18 @@ window.LayerTimeline=function(host,ctx){
    else{
     const d=group.length>1?clamp(dx,low,high):clamp(l.at+dx,0,span-l.duration)-l.at
     next=group.map(x=>({...x,at:x.at+d}))
+    if(copying){
+     drag.by=d
+     next.forEach((x,i)=>{
+      const ghost=ghosts[i]??=node(grid,'div','ghost')
+      ghost.style.top=TOP+(layers.length-1-layers.indexOf(group[i]))*ROW+'px'
+      showBar(ghost,x)
+     })
+     bar.style.cursor='copy'
+     const own=next.find(x=>x.uid===l.uid)
+     info.textContent='Bản sao: '+clock(own.at)+' – '+clock(end(own))+(next.length>1?' · '+next.length+' lớp':'')
+     return
+    }
    }
    drag.next=new Map(next.map(x=>[x.uid,x]))
    for(const r of shown){
@@ -546,11 +647,16 @@ window.LayerTimeline=function(host,ctx){
   }
   function finish(ev){
    if(!drag)return
-   const {next}=drag;drag=null
+   const {next,by}=drag;drag=null
    bar.onpointermove=bar.onpointerup=bar.onlostpointercapture=null
+   for(const ghost of ghosts)ghost.remove()
+   bar.style.cursor=''
    info.textContent=hint
    for(const r of shown)r.sig=''
-   if(ev.type==='pointerup'){
+   if(ev.type==='pointerup'&&copying){
+    if(by===undefined)ctx.select(l.uid,'toggle')
+    else ctx.copyMove(new Set(group.map(x=>x.uid)),by)
+   }else if(ev.type==='pointerup'){
     if(next)ctx.change(rows=>{
      for(const x of rows){
       const changed=next.get(x.uid)
@@ -595,7 +701,7 @@ window.LayerTimeline=function(host,ctx){
   }
  }
  grid.onpointerdown=e=>{
-  if(e.button!==0||e.target.closest('.lt-label,.lt-marker'))return
+  if(e.button!==0||e.target.closest('.lt-label,.lt-marker,.lt-handle'))return
   e.preventDefault()
   scroll.focus({preventScroll:true})
   if(e.shiftKey)return marquee(e)
@@ -628,6 +734,16 @@ window.LayerTimeline=function(host,ctx){
   showRow(r);render();schedule()
   cache.get(layers[n-1-r].uid)?.parts[0].bar.focus({preventScroll:true})
  }
+ function peek(t){
+  hoverAt=t
+  if(!hoverFrame)hoverFrame=requestAnimationFrame(()=>{hoverFrame=0;ctx.peek?.(hoverAt)})
+ }
+ scroll.addEventListener('pointermove',e=>{
+  // Not during a drag, and not over the names of the rows.
+  if(hovering)peek(e.buttons||e.pointerType==='touch'||e.clientX-scroll.getBoundingClientRect().left<head?null:atPointer(e))
+ })
+ scroll.addEventListener('pointerleave',()=>{if(hovering)peek(null)})
+ scroll.addEventListener('pointerdown',()=>{if(hovering)peek(null)},true)
  scroll.onscroll=schedule
  scroll.addEventListener('wheel',e=>{
   if(!e.ctrlKey&&!e.metaKey)return
@@ -638,6 +754,6 @@ window.LayerTimeline=function(host,ctx){
  zoom.oninput=()=>{draw();scroll.scrollLeft=ctx.get().time*px-(scroll.clientWidth-head)/2}
  new ResizeObserver(()=>{if(scroll.clientWidth)draw()}).observe(scroll)
  draw()
- return {draw,tick,toolbar,hint:info,zoomBy,fit,reveal,focusLayer}
+ return {draw,tick,toolbar,hint:info,zoomBy,fit,reveal,focusLayer,setBlade,blade:()=>blade}
 }
 })()

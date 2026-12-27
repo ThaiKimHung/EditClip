@@ -27,9 +27,10 @@ const project=()=>({
 })
 
 test('a template keeps the look and nothing that was filmed or said',()=>{
- const data=project(),before=structuredClone(data)
+ const data={...project(),range:{from:1,to:3}},before=structuredClone(data)
  const t=Template.fromProject(data)
  assert.deepEqual(data,before,'the project is not touched')
+ assert.ok(!('range' in t),'the range belongs to this video')
  assert.equal(t.slots.length,2)
  // 6 s of source, without the removed second and the silence, at double speed: what the timeline showed.
  assert.equal(t.slots[0].length,64/30)

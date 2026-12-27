@@ -1,0 +1,34 @@
+/* "Chỉnh màu chuyên sâu" in the layer inspector and in the "Chỉnh màu" group of the main clip. */
+.tone-box{margin:10px 0}
+.tone-box>summary{cursor:pointer;font-weight:600;font-size:13px;margin-bottom:8px}
+.group .tone-box>summary{margin-bottom:8px}
+.tone-box small{display:block;margin:6px 0}
+.tone-box label{display:block;margin:8px 0 0}
+.tone-box output{float:right;color:#64efcc;font-variant-numeric:tabular-nums}
+.tone-box input[type=range]{display:block;width:100%;margin:4px 0 0}
+.tone-box button{padding:6px 4px;font-size:12px}
+.tone-tabs{display:flex;gap:4px;margin:0 0 8px}
+.tone-tabs button{flex:1}
+.tone-box button[aria-pressed=true]{background:#193934;color:#64efcc;border-color:#357362}
+.tone-box button.tone-wide{width:100%;margin-top:8px}
+.tone-chips{display:flex;justify-content:space-between;gap:3px}
+.tone-box .tone-chips button{width:24px;min-width:0;height:24px;flex:none;padding:0;border:2px solid transparent;border-radius:50%}
+.tone-box .tone-chips button[aria-pressed=true]{border-color:#fff}
+.tone-chips button.tone-changed::after{content:'';display:block;width:6px;height:6px;margin:auto;border-radius:50%;background:#fff;box-shadow:0 0 2px #000}
+.tone-graph{position:relative;aspect-ratio:1;margin:7px;border:1px solid #383f50;background:#10131a;touch-action:none;cursor:crosshair}
+.tone-graph svg{width:100%;height:100%;display:block;overflow:visible}
+.tone-graph path{fill:none;vector-effect:non-scaling-stroke}
+.tone-grid{stroke:#2c303b}
+.tone-line{stroke-width:2}
+.tone-box button.tone-point{position:absolute;width:13px;height:13px;min-width:0;padding:0;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;background:#10131a;cursor:grab}
+.tone-box button.tone-point:focus{background:#64efcc}
+.tone-wheels{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tone-wheels>div{text-align:center;font-size:12px;min-width:0}
+.tone-wheels label{text-align:left}
+.tone-box button.tone-disc{display:block;position:relative;width:100%;max-width:120px;aspect-ratio:1;margin:5px auto;padding:0;border-radius:50%;touch-action:none;cursor:crosshair;background:radial-gradient(closest-side,#777,#7770),conic-gradient(from 90deg,#f00,#f0f,#00f,#0ff,#0f0,#ff0,#f00)}
+.tone-disc i{position:absolute;width:11px;height:11px;transform:translate(-50%,-50%);border:2px solid #fff;border-radius:50%;box-shadow:0 0 3px #000}
+.tone-box button:focus-visible{outline:2px solid #64efcc;outline-offset:1px}
+.tone-pick{position:fixed;inset:0;z-index:1000;cursor:crosshair;touch-action:none}
+.tone-loupe{position:fixed;pointer-events:none;text-align:center;font:12px 'Segoe UI',sans-serif;color:#fff;text-shadow:0 1px 3px #000}
+.tone-loupe[hidden]{display:none}
+.tone-loupe canvas{display:block;width:90px;height:90px;border:6px solid;border-radius:50%;background:#000;outline:1px solid #fff}

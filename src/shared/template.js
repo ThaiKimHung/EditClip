@@ -4,7 +4,7 @@
 ;(()=>{
 const node=typeof module!=='undefined'
 // The other modules are only needed on the server, so they are looked up when used.
-const uses=()=>({Auto:require('./auto.js'),Track:require('./track.js'),CaptionStyle:require('./captionstyle.js'),Edits:require('./edits.js'),Words:require('./words.js'),Ramp:require('./ramp.js'),Follow:require('./follow.js')})
+const uses=()=>({Auto:require('./auto.js'),Track:require('./track.js'),CaptionStyle:require('./captionstyle.js'),Edits:require('./edits.js'),Words:require('./words.js'),Ramp:require('./ramp.js'),Tone:require('./tone.js'),Follow:require('./follow.js'),Compound:require('./compound.js')})
 const MEDIA=/^[a-f0-9-]{36}\.(mp4|mov|webm|mkv|mp3|wav|m4a|ogg|png|jpg|jpeg|webp|cube)$/i
 const SLOTS=200,LAYERS=500,ASSETS=300,VIDEOS=200,LONGEST=36000
 const PLACEHOLDER='Nhập chữ'
@@ -18,7 +18,8 @@ const invalid=()=>Error('Mẫu không hợp lệ')
 
 // A bounded copy of plain JSON, without keys that reach a prototype.
 function plain(v,budget,depth=0){
- if(--budget.left<0||depth>8)throw invalid()
+ if(--budget.left<0)throw Error('Các lớp có quá nhiều chi tiết để làm mẫu. Hãy bỏ bớt nét cọ của mặt nạ hoặc keyframe.')
+ if(depth>8)throw invalid()
  if(typeof v==='string')return v.slice(0,5000)
  if(typeof v==='number')return Number.isFinite(v)?v:0
  if(typeof v==='boolean'||v===null)return v
@@ -35,7 +36,7 @@ function order(slots,videos,mode){
 }
 
 // One main clip without its footage. Only values that differ from the default are kept.
-function slot(raw,{Track,Words,Ramp}){
+function slot(raw,{Track,Words,Ramp,Tone}){
  const out={length:num(raw.length,.04,LONGEST,1),volume:num(raw.volume,0,2,1),title:str(raw.title,150),fx:Track.look(raw.fx)}
  if(Track.speed(raw)!==1)out.speed=Track.speed(raw)
  const ramp=Ramp.clean(raw.ramp)
@@ -43,6 +44,9 @@ function slot(raw,{Track,Words,Ramp}){
  if(raw.smooth===true)out.smooth=true
  const adj=object(raw.adj)&&Track.adj(raw)
  if(adj)out.adj=adj
+ const tone=Tone.clean(raw.tone)
+ if(tone)out.tone=tone
+ if(Tone.strength(raw.skin))out.skin=Tone.strength(raw.skin)
  if(Track.rotate(raw))out.rotate=Track.rotate(raw)
  if(raw.flip)out.flip=true
  if(Track.zoom(raw)!==1)out.zoom=Track.zoom(raw)
@@ -56,9 +60,10 @@ function slot(raw,{Track,Words,Ramp}){
  if(object(e)&&(e.zoom||e.sfx))out.effects={zoom:!!e.zoom,zoomPct:num(e.zoomPct,4,30,12),sfx:!!e.sfx,sfxLevel:num(e.sfxLevel,0,35,12),tone:e.tone==='pop'?'pop':'chime'}
  return out
 }
-function layer(raw,known,budget){
+function layer(raw,known,budget,depth=0){
  if(!kinds.includes(raw.kind))return null
- const l=plain(raw,budget),text=l.kind==='text'||l.kind==='subtitle',adjust=l.kind==='adjust'
+ // The layers inside a compound clip are checked like all others.
+ const {inside,...rest}=raw,l=plain(rest,budget),text=l.kind==='text'||l.kind==='subtitle',adjust=l.kind==='adjust'
  if(!text&&!adjust&&!(media(l.id)&&known.has(l.id)))return null
  delete l.uid
  if(text||adjust)delete l.id
@@ -70,6 +75,7 @@ function layer(raw,known,budget){
  l.speed=num(l.speed,.25,4,1)
  for(const key of ['keys','volKeys'])if(l[key]!==undefined)l[key]=list(l[key],2000).filter(k=>Number.isFinite(k.t))
  if(l.beats!==undefined)l.beats=Array.isArray(l.beats)?l.beats.filter(Number.isFinite):[]
+ if(l.kind==='video'&&object(inside)&&depth<uses().Compound.MAX)l.inside={layers:list(inside.layers,LAYERS).map(x=>layer(x,known,budget,depth+1)).filter(Boolean),duration:num(inside.duration,.01,LONGEST,1)}
  return l
 }
 function asset(m){
@@ -117,12 +123,14 @@ function clean(raw){
 // of the clips, their transcripts and cuts always stay behind: they belong to the footage. So does the path of a
 // layer that follows something in it.
 function fromProject(data,{text=true,spoken=false}={}){
- const {Auto}=uses()
+ const {Auto,Compound}=uses()
  if(!data.clips?.length)throw Error('Thêm video vào timeline trước khi lưu làm mẫu.')
  if(data.clips.length>SLOTS)throw Error('Mẫu chứa tối đa '+SLOTS+' đoạn.')
  const slots=data.clips.map((c,i)=>({...c,length:Auto.plan(c,c.auto||data.opt,i).length,title:text?c.title:'',effects:c.auto}))
- const layers=(data.layers||[]).filter(l=>spoken||l.kind!=='subtitle'&&!(l.kind==='audio'&&l.lowersMusic===true)).map(l=>l.kind==='text'&&!text?{...l,text:PLACEHOLDER}:l).map(parked)
- const used=new Set([data.opt?.music,...layers.flatMap(l=>[l.id,l.lut])])
+ const said=l=>!spoken&&(l.kind==='subtitle'||l.kind==='audio'&&l.lowersMusic===true)
+ // A compound shows all of this in its picture, so one that has any of it is taken apart first.
+ const layers=Compound.unpack(data.layers||[],l=>said(l)||!text&&l.kind==='text'||!!l.follow).filter(l=>!said(l)).map(l=>l.kind==='text'&&!text?{...l,text:PLACEHOLDER}:l).map(parked)
+ const used=Compound.used(layers).add(data.opt?.music)
  return clean({v:1,slots,layers,assets:(data.assets||[]).filter(m=>used.has(m.id)),opt:data.opt,output:data.output,
   markers:(data.markers||[]).map(m=>text?m:{...m,label:''})})
 }

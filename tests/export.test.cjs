@@ -275,7 +275,7 @@ test('audio layers alone leave the picture stream untouched',async()=>{
 })
 
 test('only hardware encoder failures are retried on the CPU',async()=>{
- const choice={hw:['hw'],cpu:['cpu']}
+ const choice={hw:[['hw']],cpu:['cpu']}
  async function attempt(probeOk,failure){
   const used=[],j={}
   const where={j,w:640,h:360,dir:home,ff:async()=>{if(!probeOk)throw Error('Unknown encoder')}}

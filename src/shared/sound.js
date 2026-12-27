@@ -50,7 +50,7 @@
  // The stretches [start,end] of those layers. Ones whose ramps would meet are joined, so the music does not pump.
  function dips(layers){
   const all=(Array.isArray(layers)?layers:[])
-   .filter(l=>l.kind==='audio'&&l.lowersMusic===true&&!l.hidden&&!l.muted&&+l.duration>0)
+   .filter(l=>(l.kind==='audio'||l.inside)&&l.lowersMusic===true&&!l.hidden&&!l.muted&&+l.duration>0)
    .map(l=>{const at=value(l.at,0,1e7,0);return [at,at+value(l.duration,0,1e7,0)]}).sort((a,b)=>a[0]-b[0])
   const out=[]
   for(const [a,b] of all){

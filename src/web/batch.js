@@ -1,5 +1,6 @@
 'use strict'
 let backend={items:[],presets:[],paused:false}
+window.Lang?.own(()=>[...backend.presets.map(x=>x.name),...backend.items.flatMap(x=>[x.name,x.channel,x.preset,x.about?.channel,x.about?.preset])])
 function renderRolls(){
  const list=$('rolls');list.replaceChildren()
  for(const m of project.assets.filter(x=>x.roll)){
@@ -7,7 +8,7 @@ function renderRolls(){
  img.src='thumb/'+m.id;img.title=m.name;field.value=m.tags||'';field.placeholder='Từ khóa cho '+m.name;field.maxLength=200
  field.onchange=()=>{m.tags=field.value;settings();editInfo();save()}
  remove.title='Bỏ khỏi kho B-roll'
- remove.onclick=()=>{if(project.clips.some(x=>x.id===m.id)||project.layers?.some(x=>x.id===m.id)){m.roll=false;m.enabled=false;sources()}else project.assets=project.assets.filter(x=>x.id!==m.id);if(!project.assets.some(x=>x.roll))$('roll').checked=false;settings();renderRolls();editInfo();save()}
+ remove.onclick=()=>{if(Timelines.used(project).has(m.id)){m.roll=false;m.enabled=false;sources()}else project.assets=project.assets.filter(x=>x.id!==m.id);if(!project.assets.some(x=>x.roll))$('roll').checked=false;settings();renderRolls();editInfo();save()}
  row.append(img,field,remove);list.append(row)
  }
 }
@@ -98,7 +99,7 @@ function jobView(id){
  time.oninput=()=>dirty=true
  time.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();setTime()}}
  function button(parent,text,click,cls='outline'){
- const b=el('button',text,cls);b.type='button';b.onclick=click;parent.append(b)
+ const b=el('button',text,cls);b.type='button';b.dataset.key=text;b.onclick=click;parent.append(b)
  return b
  }
  plan.append(rankLabel,timeLabel)
@@ -107,11 +108,11 @@ function jobView(id){
  detail.append(name,meta,info,about,warn)
  row.append(detail,actions,plan)
  function buttons(){
- // Only the same button gets focus back, so Enter cannot land on a different action.
- const held=actions.contains(document.activeElement)?document.activeElement.textContent:''
+ // Only the same button gets focus back, so Enter cannot land on a different action. Its text may have been translated.
+ const held=actions.contains(document.activeElement)?document.activeElement.dataset.key:''
  actions.replaceChildren()
  fill()
- if(held)[...actions.children].find(x=>x.textContent===held)?.focus()
+ if(held)[...actions.children].find(x=>x.dataset.key===held)?.focus()
  }
  function fill(){
  const action=(text,type)=>button(actions,text,()=>{if(type==='first')dirty=false;return send({action:type})})

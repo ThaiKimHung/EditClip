@@ -1,6 +1,6 @@
 'use strict'
 const fs=require('node:fs'),p=require('node:path')
-const Auto=require('../shared/auto.js'),Track=require('../shared/track.js'),Look=require('../shared/look.js')
+const Auto=require('../shared/auto.js'),Track=require('../shared/track.js'),Look=require('../shared/look.js'),Tone=require('../shared/tone.js'),tones=require('./tone.cjs')
 const {clock,cacheName}=require('./clock.cjs')
 async function quiet(file,m,c,dir,j,ff){
  if(!m.a)return []
@@ -56,10 +56,12 @@ function picture(c,opt,m,w,h,follow){
  const fill=Track.fill(opt.fill),podcast=c.splitScreen===true&&opt.ratio==='9:16'
  const presets={mono:',hue=s=0',warm:',colorbalance=rs=.12:bs=-.1',bold:',eq=saturation=1.35:contrast=1.1'}
  const more=Track.look(c.fx),fx=Object.hasOwn(presets,c.fx)?presets[c.fx]:more?','+Look.preset(more).ff:''
- const a=Track.adj(c)
- let color=fx
+ const a=Track.adj(c),tone=Tone.clean(c.tone),skin=Tone.strength(c.skin)
+ // The files these filters read are written by tones.write. Skin is smoothed before any colour.
+ let color=(skin?tones.smooth(skin,w)+',format=yuv420p':'')+fx
  if(a?.temperature)color+=',colorchannelmixer=rr='+(1+.25*a.temperature)+':bb='+(1-.25*a.temperature)
  if(a&&(a.brightness||a.contrast!==1||a.saturation!==1))color+=',eq=brightness='+a.brightness+':contrast='+a.contrast+':saturation='+a.saturation
+ if(tone)color+=','+tones.grade(tone)+',format=yuv420p'
  const size=w+':'+h,scale='scale='+size+':force_original_aspect_ratio='
  // Followed and split pictures use source coordinates, so they are mirrored afterwards and never turned.
  if(podcast||follow)return (podcast?require('./face.cjs').podcastFilter(c.track?.split,m,w,h):scale+follow+',setsar=1')+(c.flip?',hflip':'')+color
@@ -78,7 +80,7 @@ function picture(c,opt,m,w,h,follow){
  const bg=Track.bg(opt.bg),pad='pad='+size+':(ow-iw)/2:(oh-ih)/2'+(bg==='#000000'?'':':color=0x'+bg.slice(1))
  // Coloured bars and the new colour sliders must not tint each other, so grade before padding.
  // So do the looks of layers, some of which lift black. The first three stay as they were in older projects.
- if(a||bg!=='#000000'||fx&&!Object.hasOwn(presets,c.fx))return pre+scale+'decrease,setsar=1'+color+','+pad
+ if(a||tone||bg!=='#000000'||fx&&!Object.hasOwn(presets,c.fx))return pre+scale+'decrease,setsar=1'+color+','+pad
  return pre+scale+'decrease,'+pad+',setsar=1'+color
 }
 function zoomFilter(plan,w,h,from=0){

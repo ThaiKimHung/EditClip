@@ -1,6 +1,7 @@
 'use strict'
 const {num}=require('../../shared/motion.js'),{clock}=require('../clock.cjs')
 const Sound=require('../../shared/sound.js')
+const {read}=require('../loudness.cjs')
 // atempo loses half of its window, 1024 samples at 48 kHz, at the start; without the added silence the sound of a
 // layer would run ahead of its picture.
 function tempo(speed){
@@ -31,14 +32,15 @@ function curve(points){
   return '('+n(p.v-a.v)+')*'+(length>1e-6?'clip((t-('+n(a.t)+'))/'+n(length)+',0,1)':'gte(t,('+n(a.t)+'))')
  }))
 }
-// Filters for the sound of one layer, placed at its position on the 48 kHz output timeline.
-function layer({l,at,d,speed}){
+// Filters for the sound of one layer, placed at its position on the 48 kHz output timeline. boost: see level().
+// measure: only what comes before the volume, which is what "Chuẩn hóa độ to" measures.
+function layer({l,at,d,speed,boost=[],measure=false}){
  const points=Sound.points({...l,speed,offset:num(l.offset,0,1e7,0)},d),[fadeIn,fadeOut]=Sound.fades(l,d).map(x=>num(x,0,10,0))
  const noise=num(l.denoise,0,1,0),clear=l.enhance===true,pan=num(l.pan,-1,1,0)
  const voice=Object.hasOwn(voices,l.voice)?voices[l.voice]:''
  const pitched=l.keepPitch===false&&speed!==1
  const effects=[noise&&denoise(noise),clear&&enhance,voice].filter(Boolean)
- const changed=effects.length||points.length||fadeIn||fadeOut||pan||pitched
+ const changed=effects.length||points.length||fadeIn||fadeOut||pan||pitched||boost.length||measure
  // Sound that starts after the picture of its file gets the missing silence.
  const chain=[clock(48000)]
  if(l.reverse)chain.push('areverse')
@@ -47,7 +49,9 @@ function layer({l,at,d,speed}){
  if(changed)chain.push('aformat=sample_fmts=fltp:channel_layouts=stereo')
  chain.push('atrim=duration='+d)
  // Echo tails and filter latency must not change the length of the layer.
- if(effects.length)chain.push(...effects,'apad=whole_dur='+d,'atrim=duration='+d,'asetpts=N/SR/TB')
+ const made=[...effects,...boost]
+ if(made.length)chain.push(...made,'apad=whole_dur='+d,'atrim=duration='+d,'asetpts=N/SR/TB')
+ if(measure)return chain.join(',')
  if(points.length)chain.push('asetpts=N/SR/TB','asetnsamples=n=480:p=0',"volume=eval=frame:volume='"+curve(points)+"'")
  else chain.push('volume='+num(l.volume,0,2,1))
  if(fadeIn)chain.push('afade=t=in:st=0:d='+fadeIn)
@@ -55,6 +59,15 @@ function layer({l,at,d,speed}){
  if(pan)chain.push('pan=stereo|c0='+num(Math.min(1,1-pan),0,1)+'*c0|c1='+num(Math.min(1,1+pan),0,1)+'*c1')
  chain.push('adelay='+Math.round(at*48000)+'S:all=1')
  return chain.join(',')
+}
+// "Chuẩn hóa độ to": one plain gain that brings the used part of a layer to -16 LUFS, by 20 dB at most, with a
+// limiter only where peaks would get too high. Silence, and anything too short to be measured, is left as it is.
+// input: the FFmpeg arguments that open that part.
+async function level({l,d,speed,input,ff,dir,j}){
+ const {I,TP}=read(await ff([...input,'-map','0:a:0','-af',layer({l,at:0,d,speed,measure:true})+',ebur128=metadata=1:peak=true,ametadata=print:file=-','-f','null','-'],dir,j))
+ if(!(I>-60))return []
+ const gain=Math.min(20,-16-I)
+ return ['volume='+gain.toFixed(2)+'dB',...(TP+gain>-1.5?['aresample=192000','alimiter=limit=0.8:attack=5:release=50:level=false:latency=1','aresample=48000']:[])]
 }
 // The music volume, lowered while layers that ask for it play. Empty when none does.
 function lowered(level,layers){
@@ -102,4 +115,4 @@ function mix(tracks){
  lines.push(inputs.join('')+(tracks.length?'amix=inputs='+inputs.length+':duration=first:normalize=0,alimiter=limit=.97:latency=1':'anull')+'[outa]')
  return lines
 }
-module.exports={layer,mix,music,tempo}
+module.exports={layer,level,mix,music,tempo}

@@ -110,10 +110,10 @@
   more.open=!!open.more
   // The click comes before the element changes; its toggle event can arrive after a redraw.
   key(el(more,'summary','Tùy chỉnh chữ'),'more').onclick=()=>open.more=!more.open
-  select(more,'Phông chữ','font',s.font,TextStyle.families,set('font'))
-  if(styled&&TextStyle.used(l)!==s.font)el(more,'p','Phông này không đủ dấu tiếng Việt nên chữ được hiển thị bằng Arial.','tx-note')
+  TextStyle.menu(select(more,'Phông chữ','font',s.font,{},set('font')),s.font)
+  if(styled&&TextStyle.used(l)!==s.font)el(more,'p',TextStyle.missing(s.font)?'Máy này không có phông “'+s.font.slice(4)+'” nên chữ được hiển thị bằng Arial.':'Phông này không đủ dấu tiếng Việt nên chữ được hiển thị bằng Arial.','tx-note')
   const bold=check(more,'Chữ đậm','bold',s.bold,set('bold'))
-  bold.disabled=s.font==='arial-black'||s.font==='impact'
+  bold.disabled=s.font==='arial-black'||s.font==='impact'||TextStyle.installed.get(s.font)?.faces.length===1
   check(more,'Viết hoa toàn bộ','upper',s.upper,set('upper'))
   picker(more,'Màu chữ','color',s.color,set('color'))
   check(more,'Chuyển màu từ trên xuống','gradientOn',s.gradient,(row,on)=>{if(on)row.gradient='#ff5e8a';else delete row.gradient})

@@ -3,7 +3,8 @@
 // between steps, so large unchanged data is stored once.
 ;(()=>{
  // Not edits: undo and redo keep their current value. The server owns the underscored ones.
- const kept=['name','output','_revision','_export','_save']
+ // The other timelines of the project are not part of a step, see timelines.js.
+ const kept=['name','output','_revision','_export','_save','timeline','timelines']
  const same=(a,b)=>{
   const keys=Object.keys(a)
   return keys.length===Object.keys(b).length&&keys.every(k=>{
@@ -38,6 +39,8 @@
    get length(){return past.length},
    get redoLength(){return future.length},
    listen(fn){listeners.push(fn)},
+   // Forgets every step, when another timeline is opened: undo must not bring one into another.
+   clear(){past=[];future=[];dropped=[];pool=new Map();group=undefined;notify()},
    // Call before a change. Calls with the same tag in quick succession make one step.
    push(data,index,tag){
     const now=Date.now()

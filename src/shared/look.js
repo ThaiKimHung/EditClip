@@ -5,6 +5,8 @@
  const Motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const Lut=typeof module!=='undefined'?require('./lut.js'):window.Lut
  const Moves=typeof module!=='undefined'?require('./moves.js'):window.Moves
+ const Tone=typeof module!=='undefined'?require('./tone.js'):window.Tone
+ const Drawn=typeof module!=='undefined'?require('./drawn.js'):window.Drawn
  const {num}=Motion
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  // New presets are a colour matrix (rr,rg,rb,gr,gg,gb,br,bg,bb) followed by eq, so that
@@ -31,7 +33,19 @@
   moody:{label:'Trầm lắng',mix:[.96,0,0,0,.98,.02,0,.03,1.02],eq:{contrast:1.18,brightness:-.05,saturation:.68}},
   summer:{label:'Mùa hè',mix:[1.06,.02,0,.01,1.02,0,0,.03,1],eq:{contrast:1.05,brightness:.04,saturation:1.2}},
   mint:{label:'Xanh bạc hà',mix:[.92,.02,0,.02,1.05,.02,0,.06,1],eq:{contrast:.95,brightness:.03,saturation:.95}},
-  night:{label:'Đêm neon',mix:[1.04,0,.08,0,.9,.06,.08,0,1.18],eq:{contrast:1.2,brightness:-.03,saturation:1.3}}
+  night:{label:'Đêm neon',mix:[1.04,0,.08,0,.9,.06,.08,0,1.18],eq:{contrast:1.2,brightness:-.03,saturation:1.3}},
+  golden:{label:'Giờ vàng',mix:[1.12,.05,0,.02,1.01,0,0,.02,.82],eq:{contrast:1.04,brightness:.03,saturation:1.12}},
+  rose:{label:'Hồng phấn',mix:[1.08,.02,.02,0,.96,.02,.04,.02,1.02],eq:{contrast:.92,brightness:.04,saturation:.95}},
+  sepia:{label:'Nâu đỏ',mix:[.45,.62,.13,.36,.56,.11,.28,.43,.09],eq:{contrast:1.05}},
+  bleach:{label:'Bạc màu gắt',eq:{contrast:1.35,brightness:.02,saturation:.45}},
+  matte:{label:'Đen mờ',mix:[1,0,.03,0,1,.02,.02,.02,1],eq:{contrast:.8,brightness:.05,saturation:.92}},
+  forest:{label:'Rừng sâu',mix:[.92,.04,0,.02,1.02,0,0,.05,.88],eq:{contrast:1.12,brightness:-.03,saturation:.95}},
+  ocean:{label:'Biển xanh',mix:[.88,.02,.02,0,1.02,.04,0,.08,1.12],eq:{contrast:1.06,saturation:1.15}},
+  snow:{label:'Tuyết trắng',mix:[.96,0,.02,0,1,.02,.02,.02,1.08],eq:{contrast:.96,brightness:.09,saturation:.8}},
+  coffee:{label:'Quán cà phê',mix:[1.08,.06,0,.03,.95,0,.02,.04,.78],eq:{contrast:1.02,brightness:-.01,saturation:.82}},
+  retro:{label:'Băng từ 90',mix:[1.05,0,.06,.02,.95,.04,.06,0,1.05],eq:{contrast:.88,brightness:.03,saturation:1.25}},
+  drama:{label:'Kịch tính',mix:[1.05,0,-.04,0,1,0,-.04,.04,1.04],eq:{contrast:1.32,brightness:-.05,saturation:.82}},
+  clean:{label:'Trong trẻo',mix:[1,0,0,0,1.02,0,0,0,1.05],eq:{contrast:1.06,brightness:.05,saturation:1.08}}
  }
  const mixNames=['rr','rg','rb','gr','gg','gb','br','bg','bb']
  for(const x of Object.values(presets))if(x.mix||x.eq){
@@ -54,8 +68,13 @@
   add:['Cộng sáng','addition','plus-lighter'],
   difference:['Khác biệt','difference','difference']
  }
- const masks={'':'Không',circle:'Tròn / bầu dục',rect:'Chữ nhật',linear:'Đường thẳng'}
+ const masks={'':'Không',circle:'Tròn / bầu dục',rect:'Chữ nhật',linear:'Đường thẳng',...Drawn.types}
  const hex=v=>/^#[0-9a-f]{6}$/i.test(v)?String(v).toLowerCase():''
+ // The shape of a mask, or null for none.
+ const shapeMask=m=>Drawn.is(m)?Drawn.clean(m):m&&m.type&&Object.hasOwn(masks,m.type)?{
+  type:m.type,x:num(m.x,0,1,.5),y:num(m.y,0,1,.5),w:num(m.w,.01,2,.6),h:num(m.h,.01,2,.6),
+  angle:num(m.angle,-180,180,0),feather:num(m.feather,0,1,0),invert:m.invert===true
+ }:null
  // The safe numbers behind the optional fields of a layer. Project files are not trusted.
  function spec(l){
   const crop={}
@@ -64,7 +83,7 @@
    const sum=crop[a]+crop[b]
    if(sum>.95){crop[a]=+(crop[a]*.95/sum).toFixed(6);crop[b]=+(crop[b]*.95/sum).toFixed(6)}
   }
-  const m=l.mask,c=l.chroma,borderWidth=num(l.border?.w,0,.2,0)
+  const c=l.chroma,borderWidth=num(l.border?.w,0,.2,0)
   return {
    crop,flipX:l.flipX===true,flipY:l.flipY===true,
    radius:num(l.radius,0,.5,0),
@@ -73,10 +92,9 @@
    temperature:num(l.temperature,-1,1,0),hue:num(l.hue,-180,180,0),
    mosaic:num(l.mosaic,0,1,0),blur:num(l.blur,0,1,0),sharpen:num(l.sharpen,0,1,0),vignette:num(l.vignette,0,1,0),
    blend:Object.hasOwn(blends,l.blend||'')?l.blend||'':'',
-   mask:m&&m.type&&Object.hasOwn(masks,m.type)?{
-    type:m.type,x:num(m.x,0,1,.5),y:num(m.y,0,1,.5),w:num(m.w,.01,2,.6),h:num(m.h,.01,2,.6),
-    angle:num(m.angle,-180,180,0),feather:num(m.feather,0,1,0),invert:m.invert===true
-   }:null,
+   mask:shapeMask(l.mask),
+   // Professional colour grading, where it applies, and skin smoothing. An adjustment layer has only the first.
+   tone:Tone.clean(l.tone),toneMask:l.kind==='adjust'?null:shapeMask(l.toneMask),skin:l.kind==='adjust'?0:Tone.strength(l.skin),
    chroma:c&&hex(c.color)?{color:hex(c.color),similarity:num(c.similarity,.01,1,.15),smooth:num(c.smooth,0,1,.05)}:null
   }
  }
@@ -92,7 +110,7 @@
  const cropped=s=>!!(s.crop.l||s.crop.t||s.crop.r||s.crop.b)
  // Features that change the shape or need the picture as a whole, after the colour grading.
  const shaped=s=>!!(s.blur||s.sharpen||s.vignette||s.mask||s.radius||s.border||s.shadow)
- const needsCanvas=(s,l)=>!!(shaped(s)||s.chroma||cropped(s)||s.flipX||s.flipY||s.temperature||s.hue||preset(l.fx).mix||preset(l.fx).eq)
+ const needsCanvas=(s,l)=>!!(shaped(s)||s.tone||s.skin||s.chroma||cropped(s)||s.flipX||s.flipY||s.temperature||s.hue||preset(l.fx).mix||preset(l.fx).eq)
  // Lengths in pixels for a picture that is W pixels wide after cropping.
  function sizes(s,W){
   const offset=s.shadow?Math.round(W*.04*s.shadow):0,sigma=s.shadow?+Math.max(.5,W*.02*s.shadow).toFixed(3):0
@@ -136,6 +154,7 @@
   }
  }
  function mask(m){
+  if(Drawn.is(m))return {at:drawnAt(m)}
   const a=m.angle*Math.PI/180,sin=+Math.sin(a).toFixed(6),cos=+Math.cos(a).toFixed(6)
   return {
    at(X,Y,W,H){
@@ -187,8 +206,10 @@
   return luts.get(l.lut)||null
  }
  const lutFailed=l=>!!l.lut&&(!isCube(l)||luts.get(l.lut)===false)
- // Changes RGBA data in place: green screen, preset, brightness/contrast/saturation, LUT, temperature, hue.
- function grade(data,s,l,lut){
+ // Changes RGBA data in place: green screen, preset, brightness/contrast/saturation, LUT, temperature, hue, and then the
+ // professional grading, only as far as `cover` says when it has a mask.
+ function grade(data,s,l,lut,cover){
+  const toned=s.tone&&Tone.lut(s.tone)
   const look=preset(l.fx),brightness=num(l.brightness,-1,1,0),contrast=num(l.contrast,0,2,1),saturation=num(l.saturation,0,2,1)
   const graded=[look.eq,{brightness,contrast,saturation}].filter(x=>x&&((x.brightness||0)!==0||(x.contrast??1)!==1||(x.saturation??1)!==1))
   const angle=s.hue*Math.PI/180,cos=Math.cos(angle),sin=Math.sin(angle)
@@ -229,6 +250,12 @@
     const U=chromaU(r,g,b)-128,V=chromaV(r,g,b)-128
     toRgb(luma(r,g,b),cos*U-sin*V+128,sin*U+cos*V+128)
    }
+   if(toned){
+    point[0]=r;point[1]=g;point[2]=b
+    Lut.apply(toned,point)
+    const k=cover?cover[i/4]:1
+    r+=(point[0]-r)*k;g+=(point[1]-g)*k;b+=(point[2]-b)*k
+   }
    data[i]=r;data[i+1]=g;data[i+2]=b
   }
  }
@@ -256,7 +283,7 @@
   return out
  }
  function shapeMaps(holder,s,W,H,border){
-  const key=JSON.stringify([s.vignette,s.mask,s.radius,border,W,H])
+  const key=JSON.stringify([s.vignette,s.mask,Drawn.fresh(s.mask),s.radius,border,W,H])
   if(holder.mapKey===key)return holder.maps
   const vig=s.vignette&&vignette(s.vignette),cut=s.mask&&mask(s.mask),round=s.radius&&rounded(s.radius,0),inner=border&&rounded(s.radius,border)
   const gain=new Float32Array(W*H),alpha=new Float32Array(W*H),edge=new Float32Array(W*H),cover=new Float32Array(W*H)
@@ -269,6 +296,29 @@
   holder.mapKey=key
   return holder.maps={gain,alpha,edge,cover}
  }
+ // A drawn mask as a function of the pixel. The export paints it by itself, see visual.cjs.
+ function drawnAt(m){
+  let show
+  return (X,Y,W,H)=>{
+   if(!show){
+    const holder={},canvas=canvasOf(holder,'mask',W,H),sigma=Drawn.sigma(m,W,H)
+    Drawn.paint(canvas.getContext('2d'),m,W,H)
+    show=(sigma>.05?blurred(holder,canvas,sigma):canvas).getContext('2d').getImageData(0,0,W,H).data
+   }
+   const c=show[4*(Y*W+X)+3]/255
+   return m.invert?1-c:c
+  }
+ }
+ // How far the grading applies at every pixel of the picture.
+ function coverage(holder,m,W,H){
+  const key=JSON.stringify([m,Drawn.fresh(m),W,H])
+  if(holder.coverKey!==key){
+   const at=mask(m).at,cover=new Float32Array(W*H)
+   for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++)cover[i]=at(x,y,W,H)
+   holder.coverKey=key;holder.cover=cover
+  }
+  return holder.cover
+ }
  // Draws the finished layer into holder.canvas. Returns the width of that canvas relative to the picture.
  function compose(holder,source,nw,nh,s,l,W,lut){
   const {crop}=s,keepX=1-crop.l-crop.r,keepY=1-crop.t-crop.b
@@ -278,13 +328,20 @@
   x.save()
   x.clearRect(0,0,W,H)
   x.translate(s.flipX?W:0,s.flipY?H:0);x.scale(s.flipX?-1:1,s.flipY?-1:1)
-  x.filter=preset(l.fx).css||'none'
+  const look=preset(l.fx)
+  x.filter=!s.skin&&look.css||'none'
   x.drawImage(source,crop.l*nw,crop.t*nh,keepX*nw,keepY*nh,0,0,W,H)
   x.restore()
-  const look=preset(l.fx)
-  if(lut||s.chroma||s.temperature||s.hue||look.mix||look.eq||(l.brightness||0)!==0||(l.contrast??1)!==1||(l.saturation??1)!==1){
+  // The export smooths the skin before any colour, so the CSS look comes afterwards here.
+  if(s.skin){
    const image=x.getImageData(0,0,W,H)
-   grade(image.data,s,l,lut)
+   Tone.smooth(image.data,W,H,s.skin)
+   x.putImageData(image,0,0)
+   if(look.css){x.save();x.filter=look.css;x.globalCompositeOperation='copy';x.drawImage(pic,0,0);x.restore()}
+  }
+  if(lut||s.tone||s.chroma||s.temperature||s.hue||look.mix||look.eq||(l.brightness||0)!==0||(l.contrast??1)!==1||(l.saturation??1)!==1){
+   const image=x.getImageData(0,0,W,H)
+   grade(image.data,s,l,lut,s.tone&&s.toneMask?coverage(holder,s.toneMask,W,H):null)
    x.putImageData(image,0,0)
   }
   if(size.blur>.05){
@@ -328,7 +385,7 @@
   if(!nw||!nh||video&&node.readyState<2)return
   // Video is redrawn every frame, so it is kept smaller than a still picture.
   const W=Math.max(2,Math.min(video?640:960,Math.round(widest(l)*box.width*(window.devicePixelRatio||1))))
-  const key=JSON.stringify([s,l.fx,l.brightness,l.contrast,l.saturation,lut&&l.lut,W,node.currentSrc||node.src,video?node.currentTime:0])
+  const key=JSON.stringify([s,Drawn.fresh(s.mask),Drawn.fresh(s.toneMask),l.fx,l.brightness,l.contrast,l.saturation,lut&&l.lut,W,node.currentSrc||node.src,video?node.currentTime:0])
   if(key!==holder.key){
    holder.spread=compose(holder,node,nw,nh,s,l,W,lut)
    holder.key=key
@@ -380,7 +437,7 @@
  }
  // ---- Adjustment layers ----
  // The colour steps of src/server/layers/adjust.cjs, in its order, as 4x5 SVG colour matrices.
- // `lut`, when given, stands between them as it is.
+ // `lut`, when given, and the table of the professional grading stand between them as they are.
  function matrices(l,lut){
   const track=typeof module!=='undefined'?require('./track.js'):window.Track
   const s=spec(l),look=preset(l.fx),steps=[],neutral={brightness:0,contrast:1,saturation:1,temperature:0}
@@ -407,6 +464,7 @@
    const U=u.map((x,i)=>cos*x-sin*v[i]),V=u.map((x,i)=>sin*x+cos*v[i])
    steps.push(rgb([[0,1.402],[-.344136,-.714136],[1.772,0]].map(([a,b])=>y.map((x,i)=>x+a*U[i]+b*V[i]))))
   }
+  if(s.tone)steps.push(Tone.lut(s.tone))
   return steps
  }
  const svg=(parent,tag,values)=>{
@@ -416,7 +474,7 @@
   return node
  }
  // Lut.curves as filter steps: each channel alone through its curves, the sum, and the curve of the sum.
- function table(filter,lut,n){
+ function table(filter,lut,n,values){
   const {terms,tables}=lut.curves??=Lut.curves(lut),name=k=>'lut'+n+k
   const transfer=(rows,values)=>{
    const node=svg(filter,'feComponentTransfer',values)
@@ -429,7 +487,16 @@
   })
   const add=(a,b)=>svg(filter,'feComposite',{operator:'arithmetic',k2:1,k3:1,...a&&{in:a},in2:b})
   add(name(0),name(1));add('',name(2))
-  transfer(tables,{})
+  transfer(tables,{...values})
+ }
+ // Matrices and tables, one after the other, as the content of an SVG filter.
+ function chain(filter,steps){
+  steps.forEach((step,n)=>{
+   // A table starts from a named picture, because it uses it three times.
+   const next=steps[n+1]?.size?{result:'lut'+(n+1)+'from'}:null
+   if(step.size)table(filter,step,n,next)
+   else svg(filter,'feColorMatrix',{values:step.flat().join(' '),...next})
+  })
  }
  // Squares of `side` pixels: one point of each square is kept and spread over it.
  function squares(filter,side,after){
@@ -472,20 +539,14 @@
  // which p has moved already. light is what Moves.lights() says about it.
  function backdrop(node,l,p,box,t=0,{css='',zoom=1,light}={}){
   const act=Moves.clean(l),shift=act?Math.round(Moves.apart(act,act.from+t)*box.width):0,grain=act?Moves.grain(act)/60:0
-  const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),part=area(l),side=s.mosaic?tile(s.mosaic,box.width):0,key=JSON.stringify([steps.map(x=>x===lut?l.lut:x),s.sharpen,side,shift,grain])
+  const s=spec(l),lut=lutOf(l),steps=matrices(l,lut),part=area(l),side=s.mosaic?tile(s.mosaic,box.width):0,key=JSON.stringify([steps.map(x=>x===lut?l.lut:x.size?s.tone:x),s.sharpen,side,shift,grain])
   if(part)s.vignette=0
   if(node.adjust?.key!==key){
    const id=node.adjust?.id||'adjust'+ ++filters
    node.replaceChildren()
    const holder=svg(node,'svg',{width:0,height:0,'aria-hidden':'true'})
    const filter=name=>svg(holder,'filter',{id:id+name,'color-interpolation-filters':'sRGB',x:'0',y:'0',width:'100%',height:'100%'})
-   if(steps.length){
-    const colour=filter('c')
-    steps.forEach((step,n)=>{
-     if(step===lut)return table(colour,lut,n)
-     svg(colour,'feColorMatrix',{values:step.flat().join(' '),...steps[n+1]===lut&&{result:'lut'+(n+1)+'from'}})
-    })
-   }
+   if(steps.length)chain(filter('c'),steps)
    const a=s.sharpen
    if(a)svg(filter('s'),'feConvolveMatrix',{order:3,kernelMatrix:[0,-a,0,-a,1+4*a,-a,0,-a,0].join(' '),preserveAlpha:'true',edgeMode:'duplicate'})
    // The picture under the squares is blurred first, so that a square has the colour of its place and not of one point.
@@ -518,6 +579,6 @@
   put(node,'maskImage',soft<1?'':part.shape==='circle'?'radial-gradient(closest-side,#000 '+inner.toFixed(1)+'%,rgba(0,0,0,.5))':ramp('right')+','+ramp('bottom'))
   put(node,'maskComposite',soft<1?'':'intersect')
  }
- const api={area,shapes,tile,lutFailed,matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
+ const api={area,shapes,tile,lutFailed,chain,matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
  if(typeof module!=='undefined')module.exports=api;else window.Look=api
 })()

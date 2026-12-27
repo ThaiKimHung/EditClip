@@ -54,7 +54,7 @@ const transitionGroups={
 }
 const transitions=Object.assign({},...Object.values(transitionGroups))
 // Colour looks of a main clip. The first three have their own filters here, the others are those of layers, see Look.
-const looks=['warm','bold','mono','cinema','vintage','cool','faded','contrast','soft','noir','sunset','skin','food','nature','teal','film','pastel','moody','summer','mint','night']
+const looks=['warm','bold','mono','cinema','vintage','cool','faded','contrast','soft','noir','sunset','skin','food','nature','teal','film','pastel','moody','summer','mint','night','golden','rose','sepia','bleach','matte','forest','ocean','snow','coffee','retro','drama','clean']
 const look=id=>looks.includes(id)?id:''
 function trans(c){
  const t=c.trans
@@ -64,7 +64,7 @@ const resolutions=[480,720,1080,1440,2160],rates=[24,25,30,50,60]
 const pick=(list,v,d)=>list.includes(v)?v:d
 function output(o={}){
  return {resolution:pick(resolutions,+o.resolution,720),fps:pick(rates,+o.fps,30),codec:pick(['h264','hevc'],o.codec,'h264'),
-  quality:pick(['small','standard','high'],o.quality,'standard'),format:pick(['mp4','mp3','wav','gif'],o.format,'mp4'),fade:o.fade===true}
+  quality:pick(['small','standard','high'],o.quality,'standard'),format:pick(['mp4','mov','webm','mp3','wav','gif'],o.format,'mp4'),fade:o.fade===true}
 }
 const presets={social:{resolution:1080,fps:30,codec:'h264',quality:'standard',format:'mp4'},youtube:{resolution:1080,fps:30,codec:'h264',quality:'high',format:'mp4'},light:{resolution:720,fps:30,codec:'h264',quality:'small',format:'mp4'}}
 const gifSeconds=15
@@ -74,7 +74,7 @@ function estimate(o,ratio,seconds){
  if(o.format==='wav')return seconds*1536000/8
  const [w,h]=size(ratio,o.format==='gif'?480:o.resolution)
  if(o.format==='gif')return 480*(480*h/w)*12*Math.min(seconds,gifSeconds)*.25
- const bits={small:.035,standard:.08,high:.14}[o.quality]*(o.codec==='hevc'?.65:1)
+ const bits={small:.035,standard:.08,high:.14}[o.quality]*(o.format==='webm'||o.codec==='hevc'?.65:1)
  return seconds*(w*h*o.fps*bits+160000)/8
 }
 // Source time shown at an output time of a planned clip.
@@ -133,13 +133,19 @@ const fx={mono:'grayscale(1)',warm:'sepia(.22)',bold:'saturate(1.35) contrast(1.
 // The CSS filter for one clip. id names the SVG matrix, one per preview.
 function css(c,id){
  const a=adj(c),own=Object.hasOwn(fx,c.fx)?fx[c.fx]:'',steps=!own&&look(c.fx)?window.Look.matrices({fx:c.fx}):[]
+ // Skin smoothing of a main clip is only in the export.
+ const tone=c.tone&&window.Tone.clean(c.tone)
  if(a)steps.push(matrix(a))
- if(!steps.length)return own||'none'
+ if(!steps.length&&!tone)return own||'none'
  let filter=svg.querySelector('#'+id)
  if(!filter){
   filter=document.createElementNS(svg.namespaceURI,'filter')
   filter.id=id;filter.setAttribute('color-interpolation-filters','sRGB');svg.append(filter)
  }
+ // The table of the professional grading is more than matrices, so such a filter is built again when it changes.
+ const key=tone?JSON.stringify([steps,tone]):''
+ if(key!==(filter.dataset.tone||'')){filter.replaceChildren();filter.dataset.tone=key;if(key)window.Look.chain(filter,[...steps,window.Tone.lut(tone)])}
+ if(key)return (own+' url(#'+id+')').trim()
  while(filter.children.length>steps.length)filter.lastChild.remove()
  while(filter.children.length<steps.length)filter.append(document.createElementNS(svg.namespaceURI,'feColorMatrix'))
  steps.forEach((m,i)=>{
