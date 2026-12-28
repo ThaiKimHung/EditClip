@@ -1,6 +1,7 @@
 'use strict'
 // Speed curves (c.ramp): the speed of a clip changes along its kept source. p is the position in the source that
 // is left after removed parts (0 to 1), v the speed there. Renderer and previews use the same mapping.
+// Video and sound layers of the timeline have them too (l.ramp), see `along`.
 ;(()=>{
 // The editor offers up to `most` points. Cutting and lengthening may need more, up to `limit`, to change nothing else.
 const min=.25,max=4,most=12,limit=48
@@ -43,10 +44,10 @@ const last=(rows,key,x)=>{
  return rows[lo]
 }
 // The mapping for a clip that keeps `kept` seconds of source. The output is a whole number of 30 fps frames, and
-// the table is stretched by the little that rounding adds. out and src are exact inverses.
-function curve(points,kept){
- const {rows,total}=pieces(points),whole=Math.max(kept,1/30)
- const length=Math.max(1,Math.round(whole*total*30))/30,k=length/(whole*total)
+// the table is stretched by the little that rounding adds. out and src are exact inverses. A layer says its own length.
+function curve(points,kept,exact){
+ const {rows,total}=pieces(points),whole=Math.max(kept,exact?1e-6:1/30)
+ const length=exact||Math.max(1,Math.round(whole*total*30))/30,k=length/(whole*total)
  const out=s=>{const u=s/whole,r=last(rows,'p',u);return (r.q+(u-r.p)/r.v)*whole*k}
  const src=t=>{const q=t/(whole*k),r=last(rows,'q',q);return (r.p+(q-r.q)*r.v)*whole}
  // Source seconds per output second at output time t.
@@ -107,6 +108,47 @@ function slice(raw,a,b){
  return scaled((low+high)/2)
 }
 
+// The curve of a layer, or null. p runs over the source that the layer uses, forwards also when it plays in reverse, so
+// that every moment of the source keeps its speed. That source is always duration*speed long: l.speed is the average.
+// The last curve of each list of points is kept, because previews ask for it many times a frame. So a change of the
+// points always makes a new list.
+const made=new WeakMap()
+function along(l,d=l.duration){
+ if(!Array.isArray(l.ramp))return null
+ const span=d*(l.speed||1),old=made.get(l.ramp)
+ if(old?.d===d&&old.span===span)return old.curve
+ const points=d>0&&clean(l.ramp),next=points?curve(points,span,d):null
+ made.set(l.ramp,{d,span,curve:next})
+ return next
+}
+// The source time a layer of d seconds shows at its local time t, and back. Both go on beyond its ends.
+function sourceTime(l,t,d=l.duration){
+ const u=l.reverse?d-t:t,c=along(l,d)
+ return (l.offset||0)+(c?c.src(u):u*(l.speed||1))
+}
+function localTime(l,s,d=l.duration){
+ const u=s-(l.offset||0),c=along(l,d),t=c?c.out(u):u/(l.speed||1)
+ return l.reverse?d-t:t
+}
+// How fast it plays there.
+const paceAt=(l,t)=>along(l)?.speedAt(l.reverse?l.duration-t:t)??(l.speed||1)
+// The fields of a layer that shows only its local times a to b, or more than it did.
+function part(l,a,b){
+ const [from,to]=[a,b].map(t=>sourceTime(l,t)).sort((x,y)=>x-y),offset=Math.max(0,from)
+ if(!along(l))return {offset}
+ const at=s=>(s-(l.offset||0))/(l.duration*(l.speed||1))
+ return {offset,speed:(to-from)/(b-a),ramp:slice(l.ramp,at(from),at(to))}
+}
+// The average speed of a curve, and the curve of a source that is played backwards.
+const average=points=>1/pieces(points).total
+const mirror=points=>points.map(x=>({p:tidy(1-x.p,6),v:x.v})).reverse()
+// The curve of two layers whose source goes on from one to the other, or null. share is the part of the first.
+function join(a,b,share){
+ const [x,y]=[clean(a),clean(b)]
+ if(!x||!y||x.length+y.length-1>limit||Math.abs(Math.log(x.at(-1).v/y[0].v))>.02)return null
+ return clean([...x.map(k=>({p:tidy(k.p*share,6),v:k.v})),...y.slice(1).map(k=>({p:tidy(share+k.p*(1-share),6),v:k.v}))])
+}
+
 const preset=(name,list)=>({name,points:list.map(([p,v])=>({p,v}))})
 const presets={
  montage:preset('Montage',[[0,.8],[.2,2.5],[.4,.5],[.6,2.5],[.8,.5],[1,1.5]]),
@@ -116,6 +158,6 @@ const presets={
  fastIn:preset('Vào nhanh',[[0,4],[.25,2.5],[.5,1],[1,1]]),
  fastOut:preset('Ra nhanh',[[0,1],[.5,1],[.75,2.5],[1,4]])
 }
-const api={min,max,most,clean,speedAt,curve,length,sourceToOutput,outputToSource,flat,slowest,slice,presets}
+const api={min,max,most,clean,speedAt,curve,length,sourceToOutput,outputToSource,flat,slowest,slice,presets,along,sourceTime,localTime,paceAt,part,average,mirror,join}
 if(typeof module!=='undefined')module.exports=api;else window.Ramp=api
 })()

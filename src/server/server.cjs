@@ -1,5 +1,6 @@
 const http=require('node:http'),fs=require('node:fs'),p=require('node:path'),{randomUUID:uid}=require('node:crypto'),{pipeline}=require('node:stream/promises'),{spawn}=require('node:child_process')
 const {task,probe,media,root,out,ff,home}=require('./engine.cjs')
+const webp=require('./webp.cjs')
 const {opener}=require('./platform.cjs')
 const {alphaDecoder}=require('./export.cjs')
 const {friendly}=require('../shared/track.js'),Lut=require('../shared/lut.js')
@@ -117,19 +118,26 @@ const server=http.createServer(async(req,res)=>{
  if(tidy!==text)fs.writeFileSync(file,tidy)
  return json({id,lut:true})
  }
+ // H.264 has no transparency, so such a picture becomes a VP9 WebM.
+ const encoder=alpha=>alpha?['-c:v','libvpx-vp9','-pix_fmt','yuva420p','-auto-alt-ref','0','-deadline','good','-cpu-used','4','-row-mt','1','-b:v','0','-crf','19','-c:a','libopus','-ac','2','-sn']:['-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-c:a','aac']
+ // FFmpeg cannot read an animated WebP, so it is made into a video first. fill repeats a short loop to that many seconds.
+ if(ext==='webp'&&webp.animated(file)){
+ const anim=webp.read(file),made=anim.alpha?'webm':'mp4'
+ alt=uid()+'.'+made
+ await webp.video(anim,media(alt),{ff,work,codec:encoder(anim.alpha),fill:Math.min(60,Math.max(0,Number(new URLSearchParams(query).get('fill'))||0))})
+ fs.unlinkSync(file);id=alt;file=media(id);ext=made
+ }
  let m=await probe(file,work)
  if(['mp3','m4a','wav','ogg'].includes(ext))m.video=false
  if(m.video){
  if(!m.image&&(!['mp4','webm'].includes(ext)||!['h264','vp8','vp9','av1'].includes(m.codec))){
- // H.264 has no transparency, so such a picture becomes a VP9 WebM.
  alt=uid()+(m.alpha?'.webm':'.mp4')
- const codec=m.alpha?['-c:v','libvpx-vp9','-pix_fmt','yuva420p','-auto-alt-ref','0','-deadline','good','-cpu-used','4','-row-mt','1','-b:v','0','-crf','19','-c:a','libopus','-ac','2','-sn']:['-c:v','libx264','-pix_fmt','yuv420p','-preset','veryfast','-c:a','aac']
- await ff([...(m.alpha&&['vp8','vp9'].includes(m.codec)?alphaDecoder(m.codec):[]),'-i',file,'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',...codec,media(alt)],undefined,work)
+ await ff([...(m.alpha&&['vp8','vp9'].includes(m.codec)?alphaDecoder(m.codec):[]),'-i',file,'-vf','scale=trunc(iw/2)*2:trunc(ih/2)*2',...encoder(m.alpha),media(alt)],undefined,work)
  fs.unlinkSync(file);id=alt;file=media(id);m=await probe(file,work)
  }
  await ff(['-i',file,'-frames:v','1','-vf','scale=300:-2',file+'.jpg'],undefined,work)
  }
- return json({...m,id})
+ return json({...m,colour:undefined,id})
  }catch(e){for(const f of [file,file+'.jpg',...(alt?[media(alt)]:[])])fs.rmSync(f,{force:true,maxRetries:3});throw e}
  finally{uploads--}
  }
@@ -170,7 +178,7 @@ const server=http.createServer(async(req,res)=>{
  // Imports restart from the source next time, so stop them instead of refusing.
  closing=true;watch.stop();proxies.stop()
  for(let i=0;i<50&&automate.busy();i++)await new Promise(ok=>setTimeout(ok,100))
- json(true);server.close();setTimeout(()=>process.exit(),500);return
+ json(true);end();return
  }
  if(path==='folder'){const [app,args]=opener(out);spawn(app,args,{windowsHide:true}).on('error',()=>{});return json(true)}
  if(path==='cancel'){if(pid!==job.pid)throw Error('Không có tác vụ trong dự án');job.cancel=true;job.child?.kill();return json(true)}
@@ -200,6 +208,21 @@ const server=http.createServer(async(req,res)=>{
  // A missing thumbnail or file is an ordinary answer and not worth a log line.
  res.writeHead(400);res.end(friendly(e,req.method==='GET'&&e.code==='ENOENT'))}
 })
+let idle
+// Ends with code 0 by leaving nothing to wait for. Not process.exit(): once ONNX Runtime has made a session, that
+// aborts the service on macOS ("mutex lock failed").
+function end(){
+ clearInterval(idle)
+ server.close()
+ // The answer gets its time, then whoever keeps a connection is cut off.
+ setTimeout(()=>server.closeAllConnections(),500).unref()
+ // A child or anything else that is still open stops holding the service; the signal is for a clock that still does.
+ // Neither of these two timers keeps it running.
+ setTimeout(()=>{
+  for(const x of process._getActiveHandles()){x.kill?.();x.unref?.()}
+  setTimeout(()=>process.kill(process.pid,'SIGKILL'),500).unref()
+ },1500).unref()
+}
 const testing=process.argv.includes('--test')
 // Old cache goes at start and once a day, at a moment when nothing runs.
 let cleaned=0
@@ -238,5 +261,5 @@ server.listen(testing?0:47831,'127.0.0.1',()=>{
  let url=origin+key
  console.log(url)
  launch(url)
- if(testing)setInterval(()=>{if(!job.busy&&!projects.busy()&&Date.now()-last>900000)process.exit()},20000)
+ if(testing)idle=setInterval(()=>{if(!job.busy&&!projects.busy()&&Date.now()-last>900000){closing=true;watch.stop();proxies.stop();end()}},20000)
 })

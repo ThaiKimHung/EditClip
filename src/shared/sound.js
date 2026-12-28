@@ -2,17 +2,13 @@
 // Loudness of a sound over time. The preview uses it and src/server/layers/sound.cjs renders the same data.
 // Volume points are kept in source seconds, so trimming, splitting, speed and reverse need no rewrite.
 ;(()=>{
+ const {sourceTime,localTime,along}=typeof module!=='undefined'?require('./ramp.js'):window.Ramp
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
  const value=(x,min,max,fallback)=>x!==null&&x!==''&&Number.isFinite(+x)?clamp(+x,min,max):fallback
  const round=x=>Math.round(x*1000)/1000
  const voices={'':'Giữ nguyên',deep:'Trầm',high:'Cao',robot:'Rô-bốt',phone:'Điện thoại',echo:'Tiếng vọng',hall:'Hội trường'}
  const limit=200,near=.02
  const volume=l=>value(l.volume,0,2,1)
- const sourceTime=(l,t,d=l.duration)=>(l.offset||0)+(l.reverse?d-t:t)*(l.speed||1)
- function localTime(l,s,d=l.duration){
-  const t=(s-(l.offset||0))/(l.speed||1)
-  return l.reverse?d-t:t
- }
  const stored=l=>Array.isArray(l.volKeys)?l.volKeys.filter(k=>Number.isFinite(k?.t)&&k.t>=0&&k.t<1e7&&Number.isFinite(k?.v)).slice(0,limit):[]
  // Volume points as times inside the layer, in playing order.
  const points=(l,d=l.duration)=>stored(l).map(k=>({t:localTime(l,k.t,d),v:clamp(k.v,0,2),key:k})).sort((a,b)=>a.t-b.t)
@@ -21,7 +17,21 @@
   const all=points(l)
   if(!all.length)return volume(l)
   const a=all.findLast(p=>p.t<=t)||all[0],b=all.find(p=>p.t>t)||a
-  return a===b?a.v:a.v+(b.v-a.v)*clamp((t-a.t)/(b.t-a.t),0,1)
+  if(a===b)return a.v
+  // Between two points the volume changes evenly along the source, so that cutting a layer with a curve changes nothing.
+  const share=along(l)?(sourceTime(l,t)-a.key.t)/(b.key.t-a.key.t):(t-a.t)/(b.t-a.t)
+  return a.v+(b.v-a.v)*clamp(share,0,1)
+ }
+ // The points an export joins with straight lines. Along a curve there are more between those of the user.
+ function drawn(l,d=l.duration){
+  if(!along(l)||!stored(l).length)return points(l,d)
+  const inside=points(l).filter(p=>p.t>0&&p.t<l.duration),edge=t=>({t,v:envelope(l,t)})
+  const all=[edge(0),...inside,edge(l.duration)],steps=clamp(Math.floor(800/all.length),2,64)
+  return all.flatMap((p,i)=>{
+   const next=all[i+1]
+   if(!next||next.v===p.v)return [p]
+   return [p,...Array.from({length:steps-1},(_,k)=>p.t+(next.t-p.t)*(k+1)/steps).map(t=>({t,v:envelope(l,t)}))]
+  })
  }
  // Fade in and fade out in seconds. They never overlap, also after the layer was trimmed.
  function fades(l,d=l.duration){
@@ -65,6 +75,6 @@
   const low=dips(layers).reduce((n,[a,b])=>Math.max(n,clamp(Math.min((t-a+down)/down,(b+up-t)/up),0,1)),0)
   return value(opt.level,0,1,0)*ramp(t,total,fade,fade)*(1-depth*low)
  }
- const api={gain,envelope,fades,points,pointAt,putPoint,removePoint,sourceTime,musicGain,dips,lowering,value,voices}
+ const api={gain,envelope,fades,points,drawn,pointAt,putPoint,removePoint,sourceTime,musicGain,dips,lowering,value,voices}
  if(typeof module!=='undefined')module.exports=api;else window.Sound=api
 })()

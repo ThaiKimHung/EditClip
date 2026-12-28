@@ -80,7 +80,7 @@ async function test(){
 
   // Colour sliders. Chrome shows video a little differently from any FFmpeg decode, so the screen is compared
   // with itself, and the canvas that applies the same filter is compared with the export.
-  await click('details.group summary >> text=Chỉnh màu')
+  await click('details.group summary >> text=/^Chỉnh màu$/')
   for(const [id,value] of [['brightness',.08],['contrast',1.2],['saturation',.6],['temperature',.8]])await set('#'+id,value)
   await ready()
   await shot('editor.png')

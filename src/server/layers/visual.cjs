@@ -100,8 +100,9 @@ function shape(src,i,s,width,graph,view,whole,dir){
  let chain=src+',format=gbrap'
  if(size.blur>.05)chain+=',premultiply=inplace=1,gblur=sigma='+size.blur+':steps=2,unpremultiply=inplace=1'
  if(s.sharpen){
-  const a=s.sharpen,kernel='0 '+-a+' 0 '+-a+' '+(1+4*a)+' '+-a+' 0 '+-a+' 0'
-  chain+=',convolution=0m=\''+kernel+'\':1m=\''+kernel+'\':2m=\''+kernel+'\':3m=\'0 0 0 0 1 0 0 0 0\':0rdiv=1:1rdiv=1:2rdiv=1:3rdiv=1'
+  // convolution reads whole numbers only.
+  const a=Math.round(1000*s.sharpen),kernel='0 '+-a+' 0 '+-a+' '+(1000+4*a)+' '+-a+' 0 '+-a+' 0'
+  chain+=',convolution=0m=\''+kernel+'\':1m=\''+kernel+'\':2m=\''+kernel+'\':3m=\'0 0 0 0 1 0 0 0 0\':0rdiv=.001:1rdiv=.001:2rdiv=.001:3rdiv=1'
  }
  // Multiplies colour by `light` and transparency by `cover`, both fixed in time.
  const multiply=(name,light,cover)=>{
@@ -161,12 +162,13 @@ function colours({l,i,s,dir,media}){
  return list
 }
 // Scales and grades an image or video input. Pushes helper lines to graph and returns the open chain.
-function picture({l,i,index,image,alpha,speed,w,h,d,fps,size,dir,media,graph}){
+// timing: the filters that bring the frames of a layer with a speed curve to their time.
+function picture({l,i,index,image,alpha,speed,timing,w,h,d,fps,size,dir,media,graph}){
  const fit=size&&bound(l,size,w,h,d,fps),cut=fit?.cut,shrink=fit?.shrink
  if(shrink)shrunk.set(l,shrink)
  const s=Look.spec(l),scale=baseScale(l),keepX=+(1-s.crop.l-s.crop.r).toFixed(6),keepY=+(1-s.crop.t-s.crop.b).toFixed(6)
  // A picture that starts after the sound of its file keeps its place; its first frame fills the time before.
- let src='['+index+':v]'+(l.reverse&&!image?'reverse,setpts=(PTS-STARTPTS)/'+speed+',fps='+fps:'setpts=PTS/'+(image?1:speed)+',fps='+fps+':start_time=0')
+ let src='['+index+':v]'+(timing||(l.reverse&&!image?'reverse,setpts=(PTS-STARTPTS)/'+speed+',fps='+fps:'setpts=PTS/'+(image?1:speed)+',fps='+fps+':start_time=0'))
  // Cut in source pixels before scaling, so that a narrow crop never enlarges the whole source first.
  if(Look.cropped(s))src+=',crop=w=\'max(1,round(iw*'+keepX+'))\':h=\'max(1,round(ih*'+keepY+'))\':x=\'round(iw*'+s.crop.l+')\':y=\'round(ih*'+s.crop.t+')\':exact=1'
  if(cut)src+=',crop=w=iw-'+2*cut.m+':h=ih-'+2*cut.n+':x='+cut.m+':y='+cut.n+':exact=1,scale=w='+cut.w+':h='+cut.h+',crop='+cut.kw+':'+cut.kh+',setsar=1'
@@ -264,7 +266,8 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d),a
  const lead=exact?first:Math.floor((at+EARLY)*fps),delay=format=>',format='+format+',tpad=stop_mode=clone:stop='+(Math.ceil(d*fps)+2)+",setpts='round(PTS-STARTPTS+"+lead/fps+"/TB)'"
  const local='(t-'+at+')',x=Motion.expression(l,'x',0,1,.5,local),y=Motion.expression(l,'y',0,1,.5,local),output='[mix'+i+']'
  // overlay of YUV starts on even pixels. A compound is drawn in RGB and has to put its layers on the same ones.
- const even2=expr=>alpha?'floor(trunc('+expr+')/2)*2':expr
+ // Blending is done in RGB in both.
+ const even2=expr=>alpha&&!blend?'floor(trunc('+expr+')/2)*2':expr
  const position='x=\''+even2('('+x+')*W-w/2')+'\':y=\''+even2('('+y+')*H-h/2')+'\':enable=\''+when+'\':eof_action=pass:repeatlast=1'
  if(!blend){
   // Padding by odd amounts must stay exact before magnifying, so that path keeps full colour resolution.
@@ -277,11 +280,23 @@ function place({l,i,src,scale,video,at,d,w,h,fps,graph,first,when=during(at,d),a
  graph.push(src+',format=gbrap,split[paint'+i+'][cover'+i+']')
  graph.push('[paint'+i+']format=gbrp'+resize+delay('gbrap')+'[overlay'+i+']')
  graph.push('[cover'+i+']alphaextract,format=gbrp'+resize+delay('gbrap')+'[matte'+i+'b]')
+ if(alpha){
+  graph.push(video+'split=3[mix_canvas'+i+'][mix_solid'+i+'][mix_clear'+i+']','[mix_clear'+i+']alphaextract,format=gbrp[mix_there'+i+']')
+  video='[mix_solid'+i+']'
+ }
  graph.push(video+'format=gbrp,split=4[under'+i+'][below'+i+'][blank'+i+'][void'+i+']')
  graph.push('[blank'+i+']lutrgb=r=0:g=0:b=0[black'+i+']')
  graph.push('[void'+i+']lutrgb=r=0:g=0:b=0[empty'+i+']')
  graph.push('[black'+i+'][overlay'+i+']overlay=format=gbrp:'+position+'[placed'+i+']')
  graph.push('[empty'+i+'][matte'+i+'b]overlay=format=gbrp:'+position+'[area'+i+']')
+ if(alpha){
+  // The formula of the W3C for a see-through canvas: the layer blends as far as something is below it and is itself
+  // where nothing is. Then it goes over the canvas like any other.
+  graph.push('[placed'+i+']split[mix_alone'+i+'][mix_mixing'+i+']','[below'+i+'][mix_mixing'+i+']blend=all_mode='+blend+'[blent'+i+']')
+  graph.push('[mix_alone'+i+'][blent'+i+'][mix_there'+i+']maskedmerge[mix_toned'+i+']','[area'+i+']extractplanes=g[mix_own'+i+']','[mix_toned'+i+'][mix_own'+i+']alphamerge[mix_top'+i+']')
+  graph.push('[under'+i+']nullsink','[mix_canvas'+i+'][mix_top'+i+']overlay=format=gbrp'+output)
+  return output
+ }
  graph.push('[below'+i+'][placed'+i+']blend=all_mode='+blend+'[blent'+i+']')
  graph.push('[under'+i+'][blent'+i+'][area'+i+']maskedmerge,format=yuv420p'+output)
  return output

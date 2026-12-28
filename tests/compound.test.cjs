@@ -83,13 +83,13 @@ test('compounds lie in one another up to five deep, and keep their looks while t
  assert.equal(bake(d,uids(back.uid)).clip.opacity,.7)
 })
 
-test('layers that cannot stay see-through are refused; used media and hostile input',()=>{
- const rows=[layer('a','video',0,1,{blend:'screen'})]
- assert.match(Compound.refusal(rows),/hòa trộn/)
- assert.equal(Compound.refusal([{...rows[0],hidden:true}]),'')
- assert.match(Compound.refusal([layer('j','adjust',0,1,{act:{type:'shake'}})]),/hiệu ứng động/)
- assert.match(Compound.refusal([layer('j','adjust',0,1,{mosaic:.5,area:{shape:'rect'}})]),/chỉ đổi được màu/)
- assert.equal(Compound.refusal([layer('j','adjust',0,1,{brightness:.2,fx:'mono',vignette:1,area:{shape:'rect'}})]),'')
+test('flashes are refused, everything else is not; used media and hostile input',()=>{
+ const flash=layer('j','adjust',0,1,{act:{type:'flash'}})
+ assert.match(Compound.refusal([layer('a','video',0,1),flash]),/Chớp sáng/)
+ assert.equal(Compound.refusal([{...flash,hidden:true}]),'')
+ assert.equal(Compound.refusal([{...flash,area:{shape:'rect'}}]),'','an area does not flash')
+ for(const type of Object.keys(require('../src/shared/moves.js').types))if(type!=='flash')assert.equal(Compound.refusal([layer('j','adjust',0,1,{act:{type}})]),'')
+ assert.equal(Compound.refusal([layer('a','video',0,1,{blend:'screen'}),layer('j','adjust',0,1,{mosaic:.5,area:{shape:'rect'}}),layer('k','adjust',0,1,{blur:.5,sharpen:.5,vignette:1})]),'')
  const inside={layers:[layer('i','image',0,1,{id:'in.png',lut:'in.cube'}),null,7,{kind:'video',inside:{layers:'x'}}]}
  assert.deepEqual([...Compound.used([{id:'out.webm',inside},null,'x'])],['out.webm','in.png','in.cube'])
  assert.equal(Compound.open([{uid:'a',inside:{layers:'x'}}],'a',9,newId),null)
@@ -188,7 +188,7 @@ test('a baked compound looks and sounds like its layers over a coloured video',{
  const [r,g,bl,al]=at(448,324)
  assert.ok(al>200&&Math.abs(r-g)<30&&Math.abs(g-bl)<30,'greyed: '+[r,g,bl,al])
  for(const [spec,message] of [[{layers:'x'},/không hợp lệ/],[{layers:[null]},/không hợp lệ/],[{layers:[layers[1]],duration:'1[x];movie=/etc/passwd'},/Thời lượng/],
-  [{layers:[{...layers[1],blend:'screen'}]},/hòa trộn/],[{layers:[{...layers[1],id:'../../x.png'}]},/không hợp lệ/],[{layers:[{...layers[1],kind:'exe'}]},/Loại lớp/]])
+  [{layers:[layers[1],{...base,kind:'adjust',at:0,duration:1,act:{type:'flash',power:1}}]},/Chớp sáng/],[{layers:[{...layers[1],id:'../../x.png'}]},/không hợp lệ/],[{layers:[{...layers[1],kind:'exe'}]},/Loại lớp/]])
   await assert.rejects(task({mode:'compound',opt,duration:1,...spec},{gpu:false}),message)
  assert.deepEqual(fs.readdirSync(home).filter(n=>n.startsWith('tmp-')),[])
 })
@@ -199,5 +199,114 @@ test('a compound starts on a frame, so that its layers keep the frames they are 
   assert.ok(Math.abs(job.start*fps-Math.round(job.start*fps))<1e-6&&job.start<=rows[0].at&&rows[0].at-job.start<1/fps)
   rows.forEach((l,i)=>assert.ok(Math.abs(job.start+job.layers[i].at-l.at)<1e-9))
   assert.ok(Math.abs(Compound.plan([layer('c','image',7/fps,1)],undefined,uids('c'),fps).start*fps-7)<1e-6)
+ }
+})
+
+// Small pictures drawn without loss, on a see-through canvas and on a coloured video.
+const W=320,H=180,TIME=.4
+const Look=require('../src/shared/look.js')
+const flat={at:0,duration:TIME,opacity:1,keys:[],x:.5,y:.5,rotation:0,brightness:0,contrast:1,saturation:1,fx:''}
+const adjust=more=>({...flat,kind:'adjust',...more})
+const BLUE=[32,96,192],CREAM=[230,220,200]
+let pictures
+async function small(){
+ if(pictures)return pictures
+ const {media,ff}=require('../src/server/engine.cjs'),composite=require('../src/server/composite.cjs')
+ const full=randomUUID()+'.png',soft=randomUUID()+'.png'
+ // Detail all over, and one that goes from see-through to solid and then ends hard.
+ await ff(['-f','lavfi','-i','color=0x4060a0:s=320x180,format=gbrp,geq=r=40+X/2:g=60+Y:b=200-X/2,drawbox=x=40:y=30:w=60:h=80:c=0xc08030:t=fill','-frames:v','1',media(full)])
+ await ff(['-f','lavfi','-i','color=0xd06030:s=160x96,format=rgba,geq=r=r(X\\,Y):g=60+X/2:b=b(X\\,Y):a=if(lt(X\\,80)\\,X*3.2\\,255)','-frames:v','1',media(soft)])
+ const draw=async(layers,base,filter,fmt,more)=>{
+  const dir=fs.mkdtempSync(path.join(home,'small-'))
+  if(filter)await ff(['-f','lavfi','-i',filter+':s='+W+'x'+H+':r=30:d='+TIME,'-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',String(TIME),'-c:v','libx264','-qp','0','-pix_fmt','yuv420p','-c:a','aac','base.mp4'],dir)
+  await composite({layers,w:W,h:H,fps:30,total:TIME,dir,j:{gpu:false},ff,media,probe:async()=>({len:5,a:false,video:true,image:true,alpha:true}),...more})
+  await ff(['-i',more.alpha?'done.mkv':'done.mp4','-pix_fmt',fmt,'-f','rawvideo','all.raw'],dir)
+  const all=fs.readFileSync(path.join(dir,'all.raw')),size=W*H*(fmt==='rgba'?4:3)
+  return n=>all.subarray(n*size,n*size+size)
+ }
+ return pictures={
+  back:{...flat,kind:'image',id:full,scale:1},one:{...flat,kind:'image',id:soft,x:.45},two:{...flat,kind:'image',id:soft,scale:.35,x:.65,y:.6},
+  direct:(layers,[r,g,b])=>draw(layers,0,'color=c=0x'+[r,g,b].map(v=>v.toString(16).padStart(2,'0')).join(''),'rgb24',{choice:{cpu:['-c:v','libx264','-qp','0'],audio:'160k',tag:[]}}),
+  baked:layers=>draw(layers,0,'','rgba',{base:['-f','lavfi','-i','color=black@0:s='+W+'x'+H+':r=30:d='+TIME+',format=gbrap[out0];anullsrc=r=48000:cl=stereo,atrim=duration='+TIME+'[out1]'],alpha:['-c:v','ffv1','-pix_fmt','bgra','-c:a','pcm_s16le','done.mkv']})
+ }
+}
+const over=(p,colour)=>Uint8Array.from({length:W*H*3},(_,i)=>{const n=(i/3|0)*4,a=p[n+3]/255;return Math.round(p[n+i%3]*a+colour[i%3]*(1-a))})
+// The mean difference, and the share of values that are far off: single pixels at hard edges, where the export of a
+// video stores colour at half size.
+function near(a,b,mean,far,name){
+ let sum=0,off=0
+ for(let i=0;i<a.length;i++){const d=Math.abs(a[i]-b[i]);sum+=d;if(d>24)off++}
+ assert.ok(sum/a.length<mean&&off/a.length<far,name+': mean '+(sum/a.length).toFixed(2)+', far '+(100*off/a.length).toFixed(2)+'%')
+}
+// The formulas of the W3C, for values from 0 to 1.
+const mixes={
+ multiply:(b,s)=>b*s,screen:(b,s)=>b+s-b*s,darken:Math.min,lighten:Math.max,add:(b,s)=>Math.min(1,b+s),difference:(b,s)=>Math.abs(b-s),
+ hardlight:(b,s)=>s<=.5?2*b*s:1-2*(1-b)*(1-s),overlay:(b,s)=>b<=.5?2*b*s:1-2*(1-b)*(1-s)
+}
+
+test('blend modes in a compound: as in an export over solid layers, by the formula where it is see-through',{timeout:200000},async()=>{
+ const {back,one,two,direct,baked}=await small(),below=(await baked([one]))(3),above=(await baked([two]))(3)
+ for(const blend of Object.keys(Look.blends).filter(Boolean)){
+  near(over((await baked([back,{...one,blend}]))(3),BLUE),(await direct([back,{...one,blend}],BLUE))(3),2.3,.001,blend+' over a solid layer')
+  // One small layer lies half on the other and half on nothing.
+  const made=(await baked([one,{...two,blend}]))(3)
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+   const i=4*(y*W+x),ab=below[i+3]/255,as=above[i+3]/255,ao=as+ab*(1-as)
+   assert.ok(Math.abs(made[i+3]-255*ao)<=2,blend+' alpha at '+[x,y])
+   if(!mixes[blend]||ao<.2)continue
+   for(let c=0;c<3;c++){
+    const b=below[i+c]/255,s=above[i+c]/255,want=(as*((1-ab)*s+ab*mixes[blend](b,s))+(1-as)*ab*b)*255
+    assert.ok(Math.abs(made[i+c]*ao-want)<=5,blend+' at '+[x,y,c]+': '+made[i+c]*ao+' want '+want)
+   }
+  }
+ }
+ // With everything else that a layer can have, and once more on top of itself.
+ const rich={blend:'screen',chroma:{color:'#00ff00',similarity:.1,smooth:.05},border:{w:.03,color:'#ffffff'},shadow:.5,radius:.1,mask:{type:'rect',w:.9,h:.9},rotation:10,tone:{wheels:{shadows:[.3,.1,-.2,.1]}},toneMask:{type:'circle'},blur:.02,keys:[{t:0,scale:.3,opacity:.4},{t:TIME,scale:.5,opacity:1}]}
+ near(over((await baked([back,{...one,...rich},{...two,...rich}]))(5),BLUE),(await direct([back,{...one,...rich},{...two,...rich}],BLUE))(5),2.6,.01,'a rich layer')
+})
+
+test('blur, mosaic, sharpening and movement in a compound look like the same over any even background',{timeout:200000},async()=>{
+ const {back,one,direct,baked}=await small(),area={shape:'circle',tall:1,feather:.3}
+ // An odd side of the squares would shift the colours of a normal export, which stores them at half size.
+ for(const size of [W,480,720,1080,1920])for(let n=0;n<=100;n++)assert.equal(Look.tile(n/100,size)%2,0)
+ for(const [name,more] of Object.entries({
+  mosaic:{mosaic:.35},blur:{blur:.3},sharpen:{sharpen:.35},'mosaic in an area':{mosaic:.35,area,scale:.3},'half a blur':{blur:.3,opacity:.5},
+  'a blur that grows':{blur:.4,fx:'warm',keys:[{t:0,opacity:0},{t:TIME,opacity:1}]},'a sharp area that moves':{sharpen:.6,area,scale:.3,keys:[{t:0,x:.3},{t:TIME,x:.6}]},
+  shake:{act:{type:'shake',power:.8}},pulse:{act:{type:'pulse',power:.8}},zoom:{act:{type:'zoom',power:.8}},swing:{act:{type:'swing',power:.8}}
+ })){
+  // From the third frame on, so that the frames before show that nothing happens there.
+  const l=adjust({at:.1,duration:.3,...more}),solid=await baked([back,l]),shown=await baked([one,l]),still=await baked([one])
+  assert.deepEqual(shown(1),still(1),name+' before its time')
+  const there=await direct([back,l],BLUE)
+  for(const n of [4,10])near(over(solid(n),BLUE),there(n),2.4,.01,name+' over a solid layer '+n)
+  for(const colour of [BLUE,CREAM]){
+   const want=await direct([one,l],colour)
+   for(const n of [4,10])near(over(shown(n),colour),want(n),2.6,.013,name+' over '+colour+' '+n)
+  }
+  assert.ok(Buffer.compare(shown(10),still(10)),name+' does something')
+ }
+ // The soft edge of a blur is one in the alpha, and its colour is that of the picture up to the end.
+ const p=(await baked([one,adjust({blur:.3})]))(5),at=(x,y)=>[...p.subarray(4*(y*W+x),4*(y*W+x)+4)],edge=[...Array(30).keys()].map(k=>at(209+k,90))
+ assert.ok(edge.filter(c=>c[3]>30&&c[3]<225).length>4,'soft '+edge.map(c=>c[3]))
+ for(const [r,g,b,a] of edge)if(a>30)assert.ok(r>195&&g>110&&b<60,'no dark fringe '+[r,g,b,a])
+})
+
+test('colours that part, grain, tape and dark corners in a compound keep to what is there',{timeout:200000},async()=>{
+ const {back,one,direct,baked}=await small(),plain=(await baked([one]))(5)
+ for(const [name,more,mean] of [['rgb',{act:{type:'rgb',power:.8}},2.3],['glitch',{act:{type:'glitch',power:.8}},2.8],['grain',{act:{type:'grain',power:.8}},2.3],['vhs',{act:{type:'vhs',power:.8}},9],['vignette',{vignette:.8},2.3]]){
+  const l=adjust(more),solid=await baked([back,l]),there=await direct([back,l],BLUE)
+  for(const n of [1,5])near(over(solid(n),BLUE),there(n),mean,.012,name+' over a solid layer '+n)
+  const p=(await baked([one,l]))(5)
+  assert.ok(Buffer.compare(p,plain),name+' does something')
+  if(['grain','vignette'].includes(name))for(let i=3;i<p.length;i+=4)assert.equal(p[i],plain[i],name+' leaves the alpha')
+  assert.equal(p[3],0)
+ }
+ // The hard right edge of the picture: red goes on there alone, so what is behind shows through and gets redder.
+ const l=adjust({act:{type:'rgb',power:1}}),p=(await baked([one,l]))(5)
+ for(const colour of [BLUE,CREAM]){
+  const made=over(p,colour),want=(await direct([one,l],colour))(5)
+  near(made,want,3,.02,'parted over '+colour)
+  const [r,g,b]=made.subarray(3*(90*W+210),3*(90*W+210)+3)
+  assert.ok(r-g>colour[0]-colour[1]+20,'red edge over '+colour+': '+[r,g,b])
  }
 })

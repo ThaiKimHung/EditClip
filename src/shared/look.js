@@ -105,8 +105,9 @@
   const a=l.area
   return l.kind==='adjust'&&a&&Object.hasOwn(shapes,a.shape)?{shape:a.shape,tall:num(a.tall,.1,5,1),feather:num(a.feather,0,1,0)}:null
  }
- // The side of the squares of the mosaic in a frame of this width.
- const tile=(mosaic,width)=>Math.max(2,Math.round(width*(.004+.076*mosaic)))
+ // The side of the squares of the mosaic in a frame of this width. Even, because colour is
+ // stored at half size and would drift away from squares with an odd side.
+ const tile=(mosaic,width)=>Math.max(2,2*Math.round(width*(.002+.038*mosaic)))
  const cropped=s=>!!(s.crop.l||s.crop.t||s.crop.r||s.crop.b)
  // Features that change the shape or need the picture as a whole, after the colour grading.
  const shaped=s=>!!(s.blur||s.sharpen||s.vignette||s.mask||s.radius||s.border||s.shadow)
@@ -579,6 +580,6 @@
   put(node,'maskImage',soft<1?'':part.shape==='circle'?'radial-gradient(closest-side,#000 '+inner.toFixed(1)+'%,rgba(0,0,0,.5))':ramp('right')+','+ramp('bottom'))
   put(node,'maskComposite',soft<1?'':'intersect')
  }
- const api={area,shapes,tile,lutFailed,chain,matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade}
+ const api={area,shapes,tile,lutFailed,chain,matrices,backdrop,presets,preset,paint,hide,put,spec,blends,masks,sizes,despill,rounded,vignette,mask,cropped,shaped,needsCanvas,grade,sharpen}
  if(typeof module!=='undefined')module.exports=api;else window.Look=api
 })()

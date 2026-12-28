@@ -4,6 +4,7 @@
  const node=typeof module!=='undefined'
  const {slice,cutAt,sourceAt}=node?require('./timeline.js'):window.Segments
  const Motion=node?require('./motion.js'):window.Motion
+ const Ramp=node?require('./ramp.js'):window.Ramp
  const Moves=node?require('./moves.js'):window.Moves
 const Sound=()=>node?require('./sound.js'):window.Sound
  const clamp=(x,min,max)=>Math.min(max,Math.max(min,x))
@@ -150,7 +151,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   return {layers:[...layers,...made],made:made.map(l=>l.uid)}
  }
  // Fields that say what a layer is and when it plays. Everything else is its look, so new fields are copied too.
- const own=['uid','kind','id','at','duration','offset','text','alpha','speed','reverse','locked','hidden','beats','volKeys','words','group','sticker','over','inside']
+ const own=['uid','kind','id','at','duration','offset','text','alpha','speed','ramp','reverse','locked','hidden','beats','volKeys','words','group','sticker','over','inside']
  // An adjustment of everything and one that hides an area do not take each other's look: the area would be gone.
  const family=l=>l.kind==='text'||l.kind==='subtitle'?'text':l.kind==='audio'?'sound':l.kind==='adjust'?['circle','rect'].includes(l.area?.shape)?'area':'adjust':'picture'
  function pasteLook(layers,uids,source){
@@ -170,7 +171,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   if(duration<=l.duration)return slice(l,0,duration,true)
   const next={...l,duration}
   if(l.act)next.act=Moves.stretch(l,0,duration)
-  if(media(l)&&l.reverse)next.offset=Math.max(0,(l.offset||0)-(duration-l.duration)*(l.speed||1))
+  if(media(l))Object.assign(next,Ramp.part(l,0,duration))
   return next
  }
  // What changes when the layer gets a file of its own that holds just the part it shows, starting at zero.
@@ -190,9 +191,12 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   // Beats and volume points are times in the old source.
   delete next.beats;delete next.volKeys;delete next.alpha;delete next.sticker;delete next.inside
   if(m.alpha)next.alpha=true
-  if(kind==='image')return {...next,offset:0,speed:1,reverse:false}
-  const speed=l.speed||1,duration=Math.min(l.duration,m.len/speed)
-  if(duration<l.duration){
+  if(kind==='image'){delete next.ramp;return {...next,offset:0,speed:1,reverse:false}}
+  // With a curve a short source is used up at another moment, and what is shown until then keeps its speeds.
+  const curve=l.kind!=='image'&&Ramp.along(l),span=l.duration*(l.speed||1)
+  if(curve&&m.len<span)next=slice(next,0,l.reverse?l.duration-curve.out(span-m.len):curve.out(m.len))
+  const speed=next.speed||1,duration=Math.min(next.duration,m.len/speed)
+  if(!curve&&duration<l.duration){
    next.duration=duration
    if(next.keys?.length)next.keys=Motion.cut(l,0,duration)
   }
@@ -205,7 +209,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   const head=local>=SHORT,tail=l.duration-local>=SHORT,at=head?t:l.at
   // With a piece on both sides this is a cut; otherwise the video stays whole and keeps both its ends.
   const [before,after]=head&&tail?cutAt(l,local):head?[slice(l,0,local),null]:[null,{...l}]
-  const {keys,speed,reverse,offset,volume,muted,beats,volKeys,alpha,fadeIn,animIn,fadeOut,animOut,animLoop,follow,...look}=l
+  const {keys,speed,ramp,reverse,offset,volume,muted,beats,volKeys,alpha,fadeIn,animIn,fadeOut,animOut,animLoop,follow,...look}=l
   const image={...look,...Motion.pose(l,local),uid:newId(),kind:'image',id:still,at,duration:Math.min(STILL,span-at),offset:0,speed:1,reverse:false,keys:[],transition:''}
   const rest=after&&fit({...after,uid:head?newId():l.uid,at:at+image.duration},span)
   return {layers:layers.flatMap(x=>x===l?[before,image,rest].filter(Boolean):[x]),made:image.uid}
@@ -215,7 +219,7 @@ const Sound=()=>node?require('./sound.js'):window.Sound
   if(l.kind!=='audio'||!Array.isArray(l.beats))return []
   const out=[]
   for(const beat of l.beats.slice(0,20000)){
-   const local=(Number(beat)-(l.offset||0))/(l.speed||1),shown=l.reverse?l.duration-local:local
+   const shown=Ramp.localTime(l,Number(beat))
    if(shown>=-1e-6&&shown<=l.duration+1e-6)out.push(l.at+shown)
   }
   return out.sort((a,b)=>a-b)
@@ -249,8 +253,8 @@ const Sound=()=>node?require('./sound.js'):window.Sound
    let next=points.findIndex((p,j)=>j>i&&p-start>=SHORT)
    let duration=Math.min(next<0?start+l.duration:points[next],span)-start
    if(l.kind==='video'){
-    const m=assets.find(a=>a.id===l.id),speed=l.speed||1,offset=l.offset||0
-    if(m?.len)duration=Math.min(duration,l.reverse?l.duration+offset/speed:(m.len-offset)/speed)
+    const m=assets.find(a=>a.id===l.id)
+    if(m?.len)duration=Math.min(duration,Ramp.localTime(l,l.reverse?0:m.len))
    }
    placed.set(l,{...resize(l,duration),at:start})
    i=next

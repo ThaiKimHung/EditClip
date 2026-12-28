@@ -21,16 +21,23 @@ function run(tool,args,cwd=root,job={}){
  child.on('error',no).on('close',(code,signal)=>{job.child=null;code!==0||job.cancel?no(Error(job.cancel?'Đã hủy':b.slice(-650)||tool+' lỗi '+(code??signal))):ok(a)})
  })
 }
+// The colour tags of a stream that has any. FFmpeg marks each VP8 frame as bt470bg whatever the file says, so VP8 is a
+// kind of its own.
+const colour=v=>{
+ const tags=[v?.color_space,v?.color_primaries,v?.color_transfer,v?.color_range].map(x=>x||'unknown')
+ if(v?.codec_name==='vp8')tags.push('vp8')
+ return tags.some(x=>x!=='unknown')?{colour:tags}:{}
+}
 async function probe(file,job){
- const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,pix_fmt,disposition,start_time:stream_tags=alpha_mode','-of','json',file],undefined,job))
+ const info=JSON.parse(await run('ffprobe',['-v','error','-protocol_whitelist','file,pipe','-show_entries','format=duration:stream=codec_type,width,height,codec_name,pix_fmt,disposition,start_time,color_range,color_space,color_primaries,color_transfer:stream_tags=alpha_mode','-of','json',file],undefined,job))
  const v=info.streams.find(x=>x.codec_type==='video'),sound=info.streams.find(x=>x.codec_type==='audio'),a=!!sound,len=Number(info.format.duration)
  // FFmpeg reads no picture from an animated WebP and would wait for one for ever.
- if(/\.webp$/i.test(file)&&!v?.width)throw Error('Ảnh WebP động chưa dùng được. Hãy đổi sang MP4 hoặc lưu thành ảnh tĩnh.')
- if(v&&/\.(png|jpe?g|webp)$/i.test(file))return {len:5,a:false,video:true,image:true,w:v.width,h:v.height,codec:v.codec_name}
+ if(/\.webp$/i.test(file)&&!v?.width)throw Error('Không đọc được ảnh WebP này. Tệp có thể bị hỏng.')
+ if(v&&/\.(png|jpe?g|webp)$/i.test(file))return {len:5,a:false,video:true,image:true,w:v.width,h:v.height,codec:v.codec_name,...colour(v)}
  if(!(len>0&&Number.isFinite(len)))throw Error('Không đọc được thời lượng')
  // A WebM with transparency reports an opaque pixel format and says it in a tag.
  const alpha=!!v&&!v.disposition?.attached_pic&&(/^(yuva|ayuv|vuya|rgba|bgra|argb|abgr|gbrap|ya\d)/.test(v?.pix_fmt)||Object.entries(v?.tags||{}).some(([k,x])=>k.toLowerCase()==='alpha_mode'&&x==='1'))
- return {len,a,...(alpha?{alpha}:{}),...(a&&v&&Math.abs(sound.start_time-v.start_time)>.03?{apart:true}:{}),video:!!v,w:v?.width,h:v?.height,codec:v?.codec_name}
+ return {len,a,...(alpha?{alpha}:{}),...(a&&v&&Math.abs(sound.start_time-v.start_time)>.03?{apart:true}:{}),video:!!v,w:v?.width,h:v?.height,codec:v?.codec_name,...colour(v)}
 }
 const ff=(args,dir,j)=>run('ffmpeg',['-hide_banner','-nostdin','-loglevel','error','-y','-protocol_whitelist','file,pipe',...args],dir,j)
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,Number(v)||0))
@@ -90,7 +97,7 @@ function useFonts(dir,fonts){
  fs.writeFileSync(graph,fs.readFileSync(graph,'utf8').replace('ass=sub.ass','ass=sub.ass:fontsdir=capfonts'))
 }
 // The outgoing picture of a transition: the source carries on past the cut when it can, else the last frame stays.
-async function tail({c,file,m,end,plan,seconds,out},clip,{opt,dir,j,w,h,fps,follow,track,faces}){
+async function tail({c,file,m,end,plan,seconds,out,alike},clip,{opt,dir,j,w,h,fps,follow,track,faces}){
  // tpad only repeats frames of a stream with a known rate, so fps has to come before it.
  // A speed curve carries on at its final speed.
  const T=out.duration,speed=plan.ramp?plan.ramp.speedAt(plan.length):plan.speed,hold='tpad=stop_mode=clone:stop_duration='+T+',fps='+fps
@@ -100,7 +107,7 @@ async function tail({c,file,m,end,plan,seconds,out},clip,{opt,dir,j,w,h,fps,foll
  if(!m.image&&!plan.gaps.length&&!hidden&&m.len-end>.1){
  if(follow)follow=faces.crop(track,end,T*speed,dir,w,h)
  const zoom=plan.zoom?effects.zoomFilter(plan,w,h,seconds)+',':''
- fs.writeFileSync(p.join(dir,'tail.txt'),'[0:v:0]settb=AVTB,setpts=(PTS-STARTPTS)/'+speed+',fps=30,'+effects.picture(c,opt,m,w,h,follow)+','+zoom+hold+'[v]')
+ fs.writeFileSync(p.join(dir,'tail.txt'),'[0:v:0]settb=AVTB,setpts=(PTS-STARTPTS)/'+speed+',fps=30,'+effects.picture(c,opt,m,w,h,follow)+alike.convert+','+zoom+hold+alike.mark+'[v]')
  await ff(['-ss',String(end),'-t',String(T*speed+.2),'-i',file,'-/filter_complex','tail.txt','-map','[v]',...save],dir,j)
  // The file can be longer than its picture, which leaves nothing to show.
  if((await probe(p.join(dir,out.file),j).catch(()=>null))?.video)return
@@ -117,7 +124,7 @@ async function render(clips,opt,dir,j,reserve,range){
  let [w,h]=Track.size(opt.ratio,resolution)
  // Tall drafts are also held to 720 lines.
  if(opt.preview&&opt.draft&&h>720)[w,h]=[w,h].map(x=>2*Math.round(x*360/h))
- let list=[],total=0,reserved
+ let list=[],reserved
  const title=()=>(opt.viral?"Clip-"+String(j.batch.split("/")[0]).padStart(2,"0")+"-"+Math.round(clips[0].score||0)+"pt-":"Luma-")+new Date().toISOString().replace(/\D/g,'').slice(0,14)+'-'+uid().slice(0,6)+(opt.viral&&/^[A-Za-z0-9-]{1,80}$/.test(opt.label||'')?'-'+opt.label:'')+'.'+format
  // Every clip is planned first: a transition needs the next clip, and lengths are rounded to whole frames
  // against the running total, so rounding never builds up.
@@ -133,8 +140,10 @@ async function render(clips,opt,dir,j,reserve,range){
  c.clean=plan.clean
  const from=Math.round(planned*fps)
  planned+=plan.length
- items.push({c,file,m,start,end,d,prepared,plan,seconds:(Math.round(planned*fps)-from)/fps})
+ items.push({c,file,m,start,end,d,prepared,plan,at:from,seconds:(Math.round(planned*fps)-from)/fps})
  }
+ const alike=effects.alike(items.map(x=>x.m))
+ items.forEach((x,i)=>x.alike=alike[i])
  const part=range&&require('./range.cjs').frames(range,Math.round(planned*fps)/fps,fps)
  // The caller records the output name before any rendering starts.
  if(reserve){reserved=title();reserve(reserved,clips[0])}
@@ -143,6 +152,9 @@ async function render(clips,opt,dir,j,reserve,range){
  x.out=t?{type:t.type,duration:Math.round(Math.min(t.duration,x.seconds,next.seconds)*fps)/fps,file:'tail'+i+'.mp4'}:null
  }
  const layers=given.filter(x=>!x.hidden&&x.at<planned&&x.duration>0)
+ const total=items.reduce((n,x)=>n+x.seconds,0)
+ // For a range only the clips that it needs are drawn; all times stay those of the whole timeline.
+ const [first,last]=part?require('./range.cjs').needed(items,part,fps,{opt,layers}):[0,items.length-1]
  const redrawn=layers.some(x=>x.kind!=='audio')
  // direct: the last render is already the delivered file, not one that is encoded again.
  const mp4=format==='mp4'||format==='mov',direct=mp4&&!part
@@ -153,7 +165,7 @@ async function render(clips,opt,dir,j,reserve,range){
  // The same padding would shift a single clip against its layers.
  const joined=items.length>1||layers.length>0,aac=['-c:a','aac','-b:a',choice.audio]
  let hardware
- for(let i=0;i<items.length;i++){
+ for(let i=first;i<=last;i++){
  const {c,file,m,start,end,d,prepared,plan,seconds,out}=items[i],into=items[i-1]?.out,speed=plan.speed,retimed=!!plan.ramp||speed!==1
  j.status='Dựng đoạn '+(i+1)+' / '+clips.length
  const fonts=[]
@@ -170,7 +182,7 @@ async function render(clips,opt,dir,j,reserve,range){
  const early=retimed&&!plan.gaps.length&&!follow
  const inputFps=plan.gaps.length||plan.zoom?30:fps
  // A picture that starts after the sound keeps its place: its first frame fills the time before.
- let vf=(early?'settb=AVTB,'+(plan.ramp?effects.warp(plan.ramp,'PTS*TB'):'setpts=PTS/'+speed)+',':'')+'fps='+inputFps+':start_time=0'+','+effects.picture(c,opt,m,w,h,follow)
+ let vf=(early?'settb=AVTB,'+(plan.ramp?effects.warp(plan.ramp,'PTS*TB'):'setpts=PTS/'+speed)+',':'')+'fps='+inputFps+':start_time=0'+','+effects.picture(c,opt,m,w,h,follow)+items[i].alike.convert
  if(opt.fade){
  // Fades run before cuts and speed unless those came first, so their times are scaled to match.
  const span=early?seconds:d,k=early?1:speed,len=Math.min(.35*k,span/2)
@@ -190,7 +202,7 @@ async function render(clips,opt,dir,j,reserve,range){
  const loud=clamp(c.volume,0,2),sound=['-ss',String(start),'-t',String(d),'-i',file]
  const stretched=plan.ramp&&m.a?await effects.voice(plan,loud,sound,dir,j,ff):''
  const louder=!plan.ramp&&retimed&&m.a&&loud&&!opt.plain?await effects.gain(plan,loud,sound,dir,j,ff):0
- const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:retimed||![30,60].includes(fps),into,dipIn:!!into,dipOut:!!out,stretched,louder})
+ const filters=effects.graph(prepared,m,w,h,dir,media,vf,clamp(c.volume,0,2),{seconds,fps,early,pad:retimed||![30,60].includes(fps),into:i>first?into:undefined,dipIn:!!into,dipOut:!!out,stretched,louder,mark:items[i].alike.mark})
  if(fonts.length)useFonts(dir,fonts)
  const encode=codec=>ff([...(m.image?['-loop','1','-framerate',String(fps)]:['-ss',String(start)]),'-t',String(d),'-i',file,...(m.a?[]:['-f','lavfi','-i','anullsrc=r=48000:cl=stereo']),...filters,'-ac','2','-r',String(fps),...codec,'-pix_fmt','yuv420p',...(joined?['-c:a','pcm_s16le']:aac),name],dir,j)
  const fallback=()=>{
@@ -198,11 +210,12 @@ async function render(clips,opt,dir,j,reserve,range){
  }
  const used=await exporter.encode(where,choice,encode,fallback)
  // Stream copy cannot join two encoders: once one clip falls back, all of them are made on the CPU.
- if(hardware&&!used){list=[];total=0;hardware=false;i=-1;continue}
+ if(hardware&&!used){list=[];hardware=false;i=first-1;continue}
  hardware=used
- if(out)await tail(items[i],name,{opt,dir,j,w,h,fps,follow,track,faces})
- list.push('file '+name);total+=seconds
+ if(out&&i<last)await tail(items[i],name,{opt,dir,j,w,h,fps,follow,track,faces})
+ list.push('file '+name)
  }
+ if(first)list.unshift(...await require('./range.cjs').filler({ff,dir,j,w,h,fps,frames:items[first].at,from:list[0].slice(5),choice}))
  fs.writeFileSync(p.join(dir,'join.txt'),list.join('\n'))
  j.status='Ghép âm thanh và đóng gói MP4'
  let music=opt.music?require('./layers/sound.cjs').music(media(opt.music),{...opt,layers},total):['-c:a','copy']

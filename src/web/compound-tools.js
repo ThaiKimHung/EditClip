@@ -26,7 +26,8 @@ window.LayerCompound=({layers,selection,span,newId,change,choose,say,message,pla
      const made=Compound.close(rows,fresh,m.id,span(),newId)
      put(rows,made.layers);choose([made.made])
      say((fresh.team?'Đã ghép lại.':'Đã tạo clip ghép.')+(made.lost?' Phần cắt đầu, cuối trước đây không còn vừa nên đã bỏ.':'')
-      +(fresh.layers.some(l=>l.kind==='adjust')?' Lớp điều chỉnh trong clip ghép chỉ còn tác động lên các lớp trong đó.':''))
+      +(fresh.layers.some(l=>l.kind==='adjust')?' Lớp điều chỉnh trong clip ghép chỉ còn tác động lên các lớp trong đó.':'')
+      +(fresh.layers.some(l=>['image','video'].includes(l.kind)&&!l.hidden&&Look.spec(l).blend)?' Trong clip ghép, lớp hòa trộn chỉ hòa với các lớp bên dưới nó trong clip, chỗ không có lớp nào thì hiện như bình thường.':''))
     })
    }catch(e){message(Track.friendly(e))}
    finally{lock(false);window.resourceProgress?.()}

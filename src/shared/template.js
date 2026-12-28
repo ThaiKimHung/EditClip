@@ -73,6 +73,7 @@ function layer(raw,known,budget,depth=0){
  l.duration=num(l.duration,.01,LONGEST,1)
  l.offset=num(l.offset,0,LONGEST,0)
  l.speed=num(l.speed,.25,4,1)
+ if(l.ramp!==undefined){const ramp=['video','audio'].includes(l.kind)&&uses().Ramp.clean(l.ramp);if(ramp)l.ramp=ramp;else delete l.ramp}
  for(const key of ['keys','volKeys'])if(l[key]!==undefined)l[key]=list(l[key],2000).filter(k=>Number.isFinite(k.t))
  if(l.beats!==undefined)l.beats=Array.isArray(l.beats)?l.beats.filter(Number.isFinite):[]
  if(l.kind==='video'&&object(inside)&&depth<uses().Compound.MAX)l.inside={layers:list(inside.layers,LAYERS).map(x=>layer(x,known,budget,depth+1)).filter(Boolean),duration:num(inside.duration,.01,LONGEST,1)}

@@ -1,6 +1,7 @@
 'use strict'
 // Stickers in a real browser against the real service: the shelf, adding one, its colour, undo, and the export
-// against the preview. LUMA_TEST_SHOTS=<folder> also writes screenshots there.
+// against the preview, the same for moving stickers, and an animated WebP against what Chrome shows of it.
+// LUMA_TEST_SHOTS=<folder> also writes screenshots there.
 const {tool}=require('../src/server/platform.cjs')
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
 const {spawn,execFileSync}=require('node:child_process')
@@ -91,6 +92,107 @@ async function test(){
   await click('#mlSticker');await click(box.getByRole('button',{name:'Màu gốc'}));await click(card('laugh'));await page.waitForFunction(()=>d.layers.length===4&&!busy)
   assert.equal((await state()).layers[3].sticker.color,'#ffd23f')
   await page.locator('#mlSeek').evaluate(el=>{el.value=3;el.dispatchEvent(new Event('input'))});await page.waitForTimeout(500);await shot('stickers-added')
+
+  // Moving stickers move on the shelf, and keep still when the system asks for less motion.
+  const shelf=()=>page.evaluate(()=>[...document.querySelectorAll('.sk-card')].filter(x=>Stickers.get(x.dataset.sticker).period).map(x=>x.querySelector('img').src))
+  const moved=async()=>{const before=await shelf();await page.waitForTimeout(330);return (await shelf()).filter((x,i)=>x!==before[i]).length}
+  await click('#mlSticker');await box.waitFor()
+  assert.equal((await shelf()).length,12)
+  // All but the drawing that a whole number of loops has passed for.
+  assert.ok(await moved()>=10)
+  await box.locator('input[type=search]').fill('nhan dan dong');await shot('stickers-moving')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.waitForTimeout(100);assert.equal(await moved(),0)
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.keyboard.press('Escape');if(await box.isVisible())await page.keyboard.press('Escape')
+  await box.waitFor({state:'hidden'})
+  // Every one of them can be packed as a file.
+  const sizes=await page.evaluate(async()=>{
+   const out=[]
+   for(const [id,s] of Object.entries(Stickers.groups['Nhãn dán động'])){const f=await StickerShelf.file(id,s.color);out.push([id,f.name,f.size])}
+   return out
+  })
+  assert.ok(sizes.every(([,name,size])=>name==='nhan-dan.webp'&&size>500&&size<8e6),JSON.stringify(sizes))
+
+  // Added, it is a see-through video layer of 4 seconds whose file lasts 12 and more.
+  while((await state()).layers.length)await click('#mlUndo')
+  const seek=async s=>{await page.locator('#mlSeek').evaluate((el,s)=>{el.value=s;el.dispatchEvent(new Event('input'))},s);await page.waitForTimeout(600)}
+  await seek(0)
+  const long=async id=>{const n=(await state()).layers.length;await click('#mlSticker');await click(card(id));await page.waitForFunction(n=>d.layers.length===n+1&&!busy,n,{timeout:90000});return (await state()).layers.at(-1)}
+  const bars=await long('bars')
+  now=await state()
+  const asset=now.assets.find(m=>m.id===bars.id)
+  assert.deepEqual([bars.kind,bars.duration,bars.alpha,bars.at,bars.sticker],['video',4,true,0,{id:'bars',color:'#22c55e'}])
+  assert.ok(asset.id.endsWith('.webm')&&asset.len>=12&&asset.len<13.3&&asset.sticker==='bars#22c55e',JSON.stringify(asset))
+  // The same again takes the same file, and another colour another one.
+  await seek(0);await long('bars');now=await state()
+  assert.ok(now.layers[1].id===bars.id&&now.assets.filter(m=>m.sticker?.startsWith('bars')).length===1)
+  await click('#mlUndo');await page.locator('.lt-block[data-uid="'+bars.uid+'"]').click({position:{x:12,y:8},delay:80})
+  await tint.evaluate(x=>{x.value='#ff3b30';x.dispatchEvent(new Event('change'))})
+  await page.waitForFunction(()=>d.layers[0].sticker.color==='#ff3b30'&&!busy,null,{timeout:90000})
+  now=await state()
+  assert.ok(now.layers[0].id!==bars.id&&now.layers[0].kind==='video'&&now.layers[0].duration===4)
+
+  // Preview and export show the same frame at the same time, past the end of the first loop too. Drawn large, so
+  // that the pixel by which a screenshot may be off does not count.
+  await page.evaluate(()=>{d.layers[0].scale=.9;return save()})
+  await click('#mlPreview')
+  await page.waitForFunction(()=>document.querySelector('#mlResult').open||!document.querySelector('.ml-main').inert,null,{timeout:60000})
+  assert.ok(await page.locator('#mlResult').isVisible(),await page.textContent('#mlStatus'));await click('#mlResult button')
+  // Times where a frame of the 30 a second export starts together with one of the sticker's 25.
+  const times=[2,2.4,2.8],pairs=[]
+  for(const s of times){
+   await seek(s+.01)
+   await page.evaluate(()=>document.querySelector('.st-layer').style.visibility='hidden')
+   fs.writeFileSync(file('seen.png'),await page.screenshot({clip:await page.locator('#mlFrame').boundingBox()}))
+   await page.evaluate(()=>document.querySelector('.st-layer').style.visibility='')
+   pairs.push([read(file('seen.png')),read(path.join(home,'Projects','default.mp4'),['-ss',String(s-.01)])])
+  }
+  // How much of the red shape is in one picture and not in the other. The background is left aside.
+  const red=(img,i)=>img[i]>170&&img[i+1]<110&&img[i+2]<110
+  const differ=(a,b)=>{let apart=0,any=0;for(let i=0;i<a.length;i+=3){const x=red(a,i),y=red(b,i);if(x!==y)apart++;if(x||y)any++}return apart/any}
+  const table=pairs.map(([seen])=>pairs.map(([,made])=>+differ(seen,made).toFixed(2)))
+  console.log('preview against export at',times.join(' '),JSON.stringify(table))
+  table.forEach((row,i)=>assert.ok(row[i]<.15&&row.every((v,j)=>i===j||v>row[i]*2),JSON.stringify(table)))
+
+  // An animated WebP with offsets, blending and disposal looks as Chrome shows it.
+  const chrome=await page.evaluate(async()=>{
+   const canvas=document.createElement('canvas'),g=canvas.getContext('2d')
+   const still=async(w,h,paint)=>{canvas.width=w;canvas.height=h;paint();return new Uint8Array(await (await new Promise(ok=>canvas.toBlob(ok,'image/webp',1))).arrayBuffer())}
+   const box=(w,h,color)=>still(w,h,()=>{g.fillStyle=color;g.fillRect(0,0,w,h)})
+   const bytes=Stickers.animation(96,64,[
+    {file:await still(96,64,()=>{g.fillStyle='rgba(200,40,40,.7)';g.fillRect(0,0,96,40)}),ms:80},
+    {file:await box(40,40,'rgba(40,200,40,.5)'),x:20,y:10,w:40,h:40,ms:80,blend:true,dispose:true},
+    {file:await box(30,20,'#2040e0'),x:50,y:30,w:30,h:20,ms:80,blend:true},
+    {file:await box(24,24,'rgba(240,240,40,.4)'),x:4,y:4,w:24,h:24,ms:80}
+   ])
+   const made=await (await fetch(Projects.route('import/webp'),{method:'POST',body:bytes})).json()
+   const decoder=new ImageDecoder({data:bytes,type:'image/webp'}),frames=[]
+   await decoder.completed;await decoder.tracks.ready
+   const out=document.createElement('canvas');out.width=96;out.height=64
+   const o=out.getContext('2d',{willReadFrequently:true})
+   for(let i=0;i<decoder.tracks.selectedTrack.frameCount;i++){const {image}=await decoder.decode({frameIndex:i});o.clearRect(0,0,96,64);o.drawImage(image,0,0);frames.push([...o.getImageData(0,0,96,64).data])}
+   return {made,frames}
+  })
+  assert.equal(chrome.frames.length,4)
+  assert.ok(chrome.made.alpha&&Math.abs(chrome.made.len-.32)<.01,JSON.stringify(chrome.made))
+  ffmpeg(['-c:v','libvpx-vp9','-i',path.join(home,'Media',chrome.made.id),'-fps_mode','passthrough','-pix_fmt','rgba','-f','rawvideo',file('frames.raw')])
+  const raw=fs.readFileSync(file('frames.raw')),step=raw.length/(96*64*4)/4
+  // 80 ms a frame: one video frame for each.
+  assert.equal(step,1)
+  chrome.frames.forEach((want,i)=>{
+   const got=raw.subarray(i*96*64*4,(i+1)*96*64*4)
+   // Colour counts only where something shows. VP9 moves a few pixels at hard edges.
+   let alpha=0,colour=0,n=0,far=0
+   for(let at=0;at<want.length;at+=4){
+    alpha=Math.max(alpha,Math.abs(got[at+3]-want[at+3]))
+    if(want[at+3]<40)continue
+    const d=Math.max(...[0,1,2].map(c=>Math.abs(got[at+c]-want[at+c])))
+    colour+=d;n++;if(d>24)far++
+   }
+   console.log('frame',i,'largest alpha difference',alpha,'mean colour',(colour/n).toFixed(1),'far pixels',(far/n*100).toFixed(1)+'%')
+   assert.ok(alpha<=16&&colour/n<8&&far/n<.04,'frame '+i+' against Chrome')
+  })
   assert.deepEqual(errors,[])
   console.log('OK: stickers')
  }catch(e){

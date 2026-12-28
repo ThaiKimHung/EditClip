@@ -4,7 +4,8 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 const end=l=>l.at+l.duration
 const fields=['x','y','scale','rotation','opacity']
 const media=l=>l.kind==='video'||l.kind==='audio'
-const sourceAt=(l,t)=>(l.offset||0)+(l.reverse?l.duration-t:t)*(l.speed||1)
+const Ramp=typeof module!=='undefined'?require('./ramp.js'):window.Ramp
+const sourceAt=(l,t)=>Ramp.sourceTime(l,t)
 const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
 const Moves=typeof module!=='undefined'?require('./moves.js'):window.Moves
 const interpolate=(l,t)=>motion.pose(l,t)
@@ -13,7 +14,7 @@ const interpolate=(l,t)=>motion.pose(l,t)
 function slice(l,a,b,edge){
  // A deep copy: the two pieces of a cut must not share keyframes or volume points.
  const next={...structuredClone(l),at:l.at+a,duration:b-a}
- if(media(l))next.offset=Math.max(0,sourceAt(l,l.reverse?b:a))
+ if(media(l))Object.assign(next,Ramp.part(l,a,b))
  if(l.keys?.length){
   next.keys=motion.cut(l,a,b)
  }
@@ -45,12 +46,18 @@ function sameLoop(a,b){
  const turns=(p.start+a.duration-q.start)/p.period
  return p.type===q.type&&p.period===q.period&&Math.abs(turns-Math.round(turns))<1e-4
 }
+// The curve of two joined layers, or null when they do not have one that goes on from the first to the second.
+function joinedRamp(a,b){
+ const [x,y]=a.reverse?[b,a]:[a,b],span=l=>l.duration*(l.speed||1)
+ return media(a)?Ramp.join(x.ramp,y.ramp,span(x)/(span(x)+span(y))):null
+}
 function compatible(a,b){
  if(a===b||a.locked||b.locked||a.kind!==b.kind||a.id!==b.id||a.text!==b.text||Math.abs(end(a)-b.at)>.001||has(a,ends)||has(b,starts))return false
  const slid=a.transition==='slide'&&!b.transition
- if(media(a)&&(!!a.reverse!==!!b.reverse||(a.speed||1)!==(b.speed||1)||Math.abs(sourceAt(a,a.duration)-sourceAt(b,0))>.001))return false
+ const curved=!!joinedRamp(a,b)
+ if(media(a)&&(!!a.reverse!==!!b.reverse||!curved&&(a.speed||1)!==(b.speed||1)||Math.abs(sourceAt(a,a.duration)-sourceAt(b,0))>.001))return false
  for(const field of new Set([...Object.keys(a),...Object.keys(b)])){
-  if(['uid','at','offset','duration','keys','group','act','over','animLoop',...starts,...ends].includes(field)||field==='transition'&&slid)continue
+  if(['uid','at','offset','duration','keys','group','act','over','animLoop',...starts,...ends].includes(field)||field==='transition'&&slid||curved&&['speed','ramp'].includes(field))continue
   if(JSON.stringify(a[field])!==JSON.stringify(b[field]))return false
  }
  if(!sameLoop(a,b))return false
@@ -67,11 +74,28 @@ function join(a,b){
  for(const n of ends)if(n in b)merged[n]=b[n]
  if(b.over)merged.over=true
  if(media(a)&&a.reverse)merged.offset=b.offset
+ const ramp=joinedRamp(a,b)
+ if(ramp)Object.assign(merged,{ramp,speed:(a.duration*(a.speed||1)+b.duration*(b.speed||1))/merged.duration})
  if(a.keys?.length)merged.keys=[...a.keys.filter(k=>k.t<a.duration),{...interpolate(a,a.duration),...(b.keys[0].t===0&&b.keys[0].ease?{ease:b.keys[0].ease}:{}),t:a.duration},...b.keys.filter(k=>k.t>0).map(k=>({...k,t:k.t+a.duration}))]
  return merged
 }
-if(typeof module!=='undefined'){module.exports={slice,cutAt,compatible,join,sourceAt};return}
-window.Segments={slice,cutAt,compatible,join,sourceAt}
+// While a pointer drags, Escape takes the drag back and does nothing else: no shortcut sees it and no window closes.
+// Returns what to call when the drag ends. A key still held after it cancelled stays swallowed until it comes up.
+function escapable(cancel,target=window){
+ let taken=false
+ const listen=on=>{for(const type of ['keydown','keyup'])target[on?'addEventListener':'removeEventListener'](type,key,{capture:true})}
+ function key(e){
+  if(e.key!=='Escape')return
+  // A new press, when the release of the last one was missed, belongs to others again.
+  if(taken&&(e.type==='keyup'||!e.repeat))return listen(false)
+  e.preventDefault();e.stopImmediatePropagation()
+  if(!taken&&e.type==='keydown'){taken=true;cancel()}
+ }
+ listen(true)
+ return ()=>{if(!taken)listen(false)}
+}
+if(typeof module!=='undefined'){module.exports={slice,cutAt,compatible,join,sourceAt,escapable};return}
+window.Segments={slice,cutAt,compatible,join,sourceAt,escapable}
 const names={image:'Ảnh',video:'Video',audio:'Âm thanh',text:'Chữ',subtitle:'Phụ đề',adjust:'Điều chỉnh',base:'Gốc'}
 // Edge colours of the groups. The number beside them says the same without colour.
 const tints=['#ffd166','#ff7ab6','#7aa7ff','#a6e22e','#ff9f5a','#c99bff']
@@ -214,12 +238,15 @@ window.LayerTimeline=function(host,ctx){
    drawRange(next)
    info.textContent=clock(next.from)+' – '+clock(next.to)
   }
-  b.onpointerup=b.onlostpointercapture=ev=>{
+  const stop=commit=>{
    b.onpointermove=b.onpointerup=b.onlostpointercapture=null
+   done()
    info.textContent=hint
-   if(next&&ev.type==='pointerup')ctx.range(next)
+   if(next&&commit)ctx.range(next)
    else drawRange()
   }
+  const done=escapable(()=>stop(false))
+  b.onpointerup=b.onlostpointercapture=ev=>stop(ev.type==='pointerup')
  }
  const form=node(host,'dialog','markerform')
  form.setAttribute('aria-label','Sửa mốc đánh dấu')
@@ -436,12 +463,16 @@ window.LayerTimeline=function(host,ctx){
    b.style.left=head+to*px+'px'
    info.textContent=clock(to)
   }
-  b.onpointerup=b.onlostpointercapture=()=>{
+  const stop=commit=>{
    b.onpointermove=b.onpointerup=b.onlostpointercapture=null
+   done()
    info.textContent=hint
-   if(to!==undefined)ctx.mark(rows=>rows.map((x,k)=>k===i?{...x,t:to}:x))
+   if(!commit)b.style.left=head+m.t*px+'px'
+   else if(to!==undefined)ctx.mark(rows=>rows.map((x,k)=>k===i?{...x,t:to}:x))
    else ctx.seek(m.t)
   }
+  const done=escapable(()=>stop(false))
+  b.onpointerup=b.onlostpointercapture=()=>stop(true)
  }
  const colours={'#ffd166':'Vàng','#ff6b6b':'Đỏ','#64efcc':'Xanh ngọc','#7aa7ff':'Xanh dương','#d59bff':'Tím'}
  function editMarker(i){
@@ -533,14 +564,14 @@ window.LayerTimeline=function(host,ctx){
     let img=strip.querySelector('img[data-frame="'+i+'"]')
     if(!img){img=node(strip,'img','thumb');img.dataset.frame=i;img.alt='';img.style.left=i*THUMB+'px'}
     keep.add(img)
-    want(img,'thumb/'+encodeURIComponent(l.id)+'?time='+frameTime(t,THUMB/px*(l.speed||1),m.len))
+    want(img,'thumb/'+encodeURIComponent(l.id)+'?time='+frameTime(t,THUMB/px*Ramp.paceAt(l,Math.min(l.duration,(i+.5)*THUMB/px)),m.len))
    }
   }
   const data=m.a===false?null:samples(l.id)
   if(data?.length&&m.len>0){
    const wave=strip.querySelector('.lt-wave')||node(strip,'canvas','wave')
    keep.add(wave)
-   const state=[a,b,px,l.at,l.offset,l.speed,l.duration,l.reverse,l.kind,l.id].join()
+   const state=[a,b,px,l.at,l.offset,l.speed,l.duration,l.reverse,l.kind,l.id,JSON.stringify(l.ramp)].join()
    if(wave.dataset.state!==state){
     wave.dataset.state=state
     wave.width=Math.ceil((b-a)*px);wave.height=l.kind==='audio'?28:14
@@ -614,9 +645,9 @@ window.LayerTimeline=function(host,ctx){
    if(!drag||Math.abs(ev.clientX-e.clientX)<(copying?4:2)&&!drag.next&&drag.by===undefined)return
    let dx=atPointer(ev)-first
    if(snapping()&&!ev.altKey)dx=pull(side==='end'?[end(l)]:side?[l.at]:group.flatMap(x=>[x.at,end(x)]),dx)
-   const speed=l.speed||1,offset=l.offset||0
-   const before=media(l)&&m?(l.reverse?(m.len-offset)/speed-l.duration:offset/speed):span
-   const after=media(l)&&m?(l.reverse?offset/speed:(m.len-offset)/speed-l.duration):span
+   // How far each end can go before the source is over.
+   const reach=media(l)&&m?[0,m.len].map(s=>Ramp.localTime(l,s)).sort((a,b)=>a-b):[-span,l.duration+span]
+   const before=-reach[0],after=reach[1]-l.duration
    const min=Math.min(.1,l.duration)
    let next
    if(side==='start')next=[slice(l,clamp(dx,-Math.min(l.at,Math.max(0,before)),l.duration-min),l.duration,true)]
@@ -649,6 +680,7 @@ window.LayerTimeline=function(host,ctx){
    if(!drag)return
    const {next,by}=drag;drag=null
    bar.onpointermove=bar.onpointerup=bar.onlostpointercapture=null
+   done()
    for(const ghost of ghosts)ghost.remove()
    bar.style.cursor=''
    info.textContent=hint
@@ -673,6 +705,8 @@ window.LayerTimeline=function(host,ctx){
    }
    draw()
   }
+  // An event of no type: neither a change nor a copy.
+  const done=escapable(()=>finish({}))
   bar.onpointerup=bar.onlostpointercapture=finish
  }
  // Shift and drag over empty space selects every layer the rectangle touches. Ctrl or ⌘ adds to the selection.
@@ -693,12 +727,15 @@ window.LayerTimeline=function(host,ctx){
    const hit=new Set(found)
    for(const row of shown)if(row.l)row.parts[0].bar.classList.toggle('lt-swept',hit.has(row.l.uid))
   }
-  grid.onlostpointercapture=()=>{
+  const stop=commit=>{
    grid.onpointermove=grid.onlostpointercapture=null
+   done()
    box.hidden=true
    for(const row of shown)for(const part of row.parts)part.bar.classList.remove('lt-swept')
-   if(found)ctx.selectMany?.(found,add)
+   if(found&&commit)ctx.selectMany?.(found,add)
   }
+  const done=escapable(()=>stop(false))
+  grid.onlostpointercapture=()=>stop(true)
  }
  grid.onpointerdown=e=>{
   if(e.button!==0||e.target.closest('.lt-label,.lt-marker,.lt-handle'))return
@@ -707,7 +744,9 @@ window.LayerTimeline=function(host,ctx){
   if(e.shiftKey)return marquee(e)
   const seek=ev=>ctx.seek(atPointer(ev))
   grid.setPointerCapture(e.pointerId);grid.onpointermove=seek
-  grid.onlostpointercapture=()=>grid.onpointermove=null
+  const was=ctx.get().time,stop=()=>{grid.onpointermove=grid.onlostpointercapture=null;done()}
+  const done=escapable(()=>{stop();ctx.seek(was)})
+  grid.onlostpointercapture=stop
   seek(e)
  }
  // Zooms by powers of two and keeps the time `at` at the same place on screen.

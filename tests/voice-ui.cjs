@@ -32,7 +32,7 @@ async function test(){
   const list=page.locator('#duSpeaker')
   await page.waitForFunction(()=>document.querySelector('#duSpeaker').options.length===25)
   await page.waitForTimeout(400);assert.equal(await list.locator('option').count(),25)
-  await page.unroute(slow)
+  await page.unrouteAll({behavior:'wait'})
   assert.deepEqual(await list.locator('optgroup').evaluateAll(x=>x.map(g=>g.label)),['Miền Bắc','Miền Trung','Miền Nam'])
   assert.equal(await list.inputValue(),'mai-anh')
   const saved=()=>page.waitForFunction(()=>document.querySelector('#duSaved').textContent==='Đã lưu')

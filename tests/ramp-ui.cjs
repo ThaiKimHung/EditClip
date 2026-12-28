@@ -90,6 +90,10 @@ async function test(){
   const x=node.x+node.width/2,y=node.y+node.height/2
   await points.nth(2).click({delay:120})
   assert.deepEqual(await ramp(),before)
+  const steps=await page.evaluate(()=>historyStack.length)
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x+20,y-30,{steps:5})
+  assert.notDeepEqual(await ramp(),before);await page.keyboard.press('Escape');await page.mouse.move(x+40,y-40);await page.mouse.up()
+  assert.deepEqual(await ramp(),before,'Escape takes the drag back');assert.equal(await page.evaluate(()=>historyStack.length),steps)
   await page.mouse.move(x,y);await page.mouse.down()
   for(let i=1;i<=10;i++){await page.mouse.move(x+i*3,y-i*4);await page.waitForTimeout(i===5?1100:30)}
   await page.mouse.up();await ready()
@@ -195,6 +199,31 @@ async function test(){
   const differ=t=>{const other=grey(out,t.toFixed(3));let off=0;for(let i=0;i<own.length;i++)off+=Math.abs(own[i]-other[i]);return off/own.length}
   const same=differ(at),early=differ(curve.out(4.8)),late=differ(curve.out(5.2))
   assert.ok(same<early&&same<late&&same<25,'preview and export frame: '+[early,same,late].map(x=>x.toFixed(1)))
+
+  // The next clip begins to play during a drag: the drag ends there, and neither it nor a later Escape reaches that clip.
+  for(const second of [undefined,[{p:0,v:.5},{p:1,v:.5}],[0,.25,.5,.75,1].map(p=>({p,v:3}))])for(const late of [false,true])for(const amid of [false,true]){
+   await page.evaluate(second=>{
+    const {ramp,...c}=structuredClone(d.clips[0])
+    d.clips=[{...c,start:0,end:3,ramp:[0,.25,.5,.75,1].map(p=>({p,v:1}))},{...c,start:3,end:6,...(second?{ramp:second}:{})}]
+    idx=0;historyStack.clear();refresh()
+   },second)
+   await points.nth(3).scrollIntoViewIfNeeded()
+   const spot=await points.nth(3).boundingBox(),left=spot.x+spot.width/2,high=spot.y+spot.height/2
+   await page.mouse.move(left,high);await page.mouse.down();await page.mouse.move(left+4,high-20,{steps:4})
+   const made=await ramp();assert.ok(made[3].v>1)
+   await page.keyboard.press('Delete');assert.deepEqual(await ramp(),made,'keys wait until the drag has ended')
+   // Playback also moves on in the middle of a change, when the preview is drawn for it.
+   if(amid)await page.evaluate(()=>new Promise(ok=>{v.addEventListener('seeked',()=>{Object.defineProperty(v,'paused',{get:()=>false,configurable:true});ok()},{once:true});v.currentTime=3}))
+   else await page.evaluate(()=>select(1))
+   await page.mouse.move(left+10,high-30);assert.equal(await page.evaluate(()=>{delete v.paused;return idx}),1)
+   if(amid)made.splice(0,5,...await page.evaluate(()=>structuredClone(d.clips[0].ramp)))
+   await page.mouse.move(left+14,high-40)
+   if(late)await page.mouse.up()
+   await page.keyboard.press('Escape');await page.mouse.up();await ready()
+   const both=await page.evaluate(()=>d.clips.map(c=>c.ramp)),label=JSON.stringify([second,late,amid])
+   assert.deepEqual(both[0],made,label);assert.deepEqual(both[1]||undefined,second,label)
+   assert.deepEqual((await state()).clips.map(c=>c.ramp||undefined),[made,second],label);assert.equal(await page.evaluate(()=>historyStack.length),1,label)
+  }
 
   // The studio page loads the shared mapping as well.
   await page.goto(url+'?pid=default')

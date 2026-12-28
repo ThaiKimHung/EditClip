@@ -53,7 +53,7 @@ async function test(){
    assert.equal(await page.evaluate(()=>document.activeElement.dataset.key),key,'focus stays on '+key)
   }
   const open=async title=>{
-   await panel.locator('summary',{hasText:title}).click()
+   await panel.locator('summary',{hasText:RegExp('^'+title+'$')}).click()
   }
   // Without new features the layer is previewed by the element itself.
   assert.equal(await page.locator('#mlOverlay canvas').count(),0)

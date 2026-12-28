@@ -215,6 +215,19 @@ test('blur, sharpen and vignette',async()=>{
  assert.ok(white(p(160,90))&&p(123,53)[0]<60&&p(160,52)[0]>90&&p(160,52)[0]<200,'vignette '+[p(123,53),p(160,52)])
 })
 
+test('sharpening keeps flat colours and gives the edges of the preview at any strength',async()=>{
+ // As many pixels as it is shown with, so that nothing is scaled.
+ await file('step','png',['-f','lavfi','-i','color=0x606060:s=80x80,drawbox=x=40:y=0:w=40:h=80:color=0xa0a0a0:t=fill','-frames:v','1'])
+ const before=(await (await render([square(files.step)]))(1)),row=p=>Array.from({length:40},(_,x)=>p(140+x,90))
+ for(const sharpen of [.013,.1,.25,.35,.5,.7,1]){
+  const p=await (await render([square(files.step,{sharpen})]))(1)
+  for(const x of [135,185])assert.ok(close(p(x,90),before(x,90),1),'flat at '+sharpen+': '+before(x,90)+' became '+p(x,90))
+  const image={width:40,height:1,data:Uint8ClampedArray.from(row(before).flatMap(c=>[...c,255]))}
+  Look.sharpen(image,sharpen)
+  row(p).forEach((c,x)=>assert.ok(close(c,[...image.data.subarray(4*x,4*x+3)],3),sharpen+' at '+x+': export '+c+' preview '+image.data.subarray(4*x,4*x+3)))
+ }
+})
+
 test('masks: circle, rectangle, straight line, feather and invert',async()=>{
  const at=async mask=>(await render([square(files.red,{mask})]))(1)
  let p=await at({type:'circle',w:1,h:1})

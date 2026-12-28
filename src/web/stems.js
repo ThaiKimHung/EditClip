@@ -8,9 +8,9 @@
  // The two sounds of a finished job as assets of the project.
  const assets=(made,name)=>Object.entries(names).map(([key,label])=>({...made[key],name:label+' · '+name,enabled:false}))
  // What the job was made from. A layer that differs afterwards does not take the result.
- const mark=l=>JSON.stringify([l.id,l.offset||0,l.at,l.duration,l.speed||1,!!l.reverse])
+ const mark=l=>JSON.stringify([l.id,l.offset||0,l.at,l.duration,l.speed||1,!!l.reverse,l.ramp])
  // A sound layer that plays the sound `id` where and how layer l plays its own.
- const carried=['at','duration','speed','reverse','volume','volKeys','fadeIn','fadeOut','pan','voice','denoise','enhance','keepPitch','level','hidden','group']
+ const carried=['at','duration','speed','ramp','reverse','volume','volKeys','fadeIn','fadeOut','pan','voice','denoise','enhance','keepPitch','level','hidden','group']
  function sound(l,id,uid){
   const from={...l,...Edits.ownSource(l,id)}
   const layer={uid,kind:'audio',id,offset:0,muted:false,locked:false,x:.5,y:.5,scale:.4,rotation:0,opacity:1,keys:[]}

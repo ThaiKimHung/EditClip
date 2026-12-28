@@ -29,10 +29,13 @@ const total=()=>$('total').textContent=d.clips.length+' đoạn   •   '+fmt(d.
 // How fast the preview plays at output time t. A curve is followed in small steps.
 const paceAt=(c,t)=>plan?.ramp?Math.round(plan.ramp.speedAt(t)*50)/50:Track.speed(c)
 const rampEditor=RampEditor($('rampEditor'),{
+ target:cur,
  get:()=>cur()&&Ramp.clean(cur().ramp),
  remember:tag=>remember(tag&&tag+':'+idx),
  set:points=>{cur().ramp=points;curved()},
- save
+ save,
+ // The change is taken back, and so is its undo step.
+ cancel(points){cur().ramp=points;curved();historyStack.settle(d,idx)}
 })
 // Shows a changed curve without selecting the clip again, so the playhead stays on its source frame.
 function curved(){

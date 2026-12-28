@@ -41,7 +41,7 @@ async function test(){
   await ready()
   let rows=await layers()
   assert.deepEqual(rows.map(r=>r.kind),['subtitle','subtitle','text'])
-  assert.equal(await panel.locator('.tx-grid button').count(),14)
+  assert.equal(await panel.locator('.tx-grid button').count(),24)
   assert.equal(await preset('Gốc').getAttribute('aria-pressed'),'true')
   assert.equal(await page.locator('#mlOverlay .li-text svg').count(),0)
   await shot('panel-presets')

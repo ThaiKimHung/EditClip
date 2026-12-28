@@ -20,8 +20,8 @@
    input.click()
   })
  }
- async function upload(f){
-  const m=await api('import/'+encodeURIComponent(f.name.split('.').pop().toLowerCase()),f)
+ async function upload(f,query=''){
+  const m=await api('import/'+encodeURIComponent(f.name.split('.').pop().toLowerCase())+query,f)
   return {...m,name:f.name,enabled:false}
  }
  function change(fn,tag){
@@ -374,7 +374,7 @@
  on('mlUndo',()=>step('undo'));on('mlRedo',()=>step('redo'))
  function add(kind,m,extra){
   play(false)
-  const text=kind==='text'||kind==='subtitle',fixed=text||kind==='image'
+  const text=kind==='text'||kind==='subtitle',fixed=text||kind==='image'||!!extra?.sticker
   const at=time>duration-.05?0:time
   const layer={uid:crypto.randomUUID(),kind,id:m?.id,alpha:m?.alpha,text:text?(kind==='text'?'Tiêu đề':'Phụ đề'):'',
    at,duration:Math.min(duration-at,fixed?4:m.len),offset:0,speed:1,reverse:false,volume:1,muted:false,locked:false,hidden:false,
@@ -413,10 +413,14 @@
   parent.append(node)
   return node
  }
- // The picture of a sticker. The project keeps one file for each sticker and colour.
+ // The picture of a sticker. The project keeps one file for each sticker and colour. A moving one is a video whose
+ // loop the service repeats to 12 seconds, so that the layer can be stretched.
  async function stickerAsset(id,color){
   const key=id+color,made=d.assets.find(m=>m.sticker===key)
-  return made||{...await upload(await StickerShelf.file(id,color)),name:Stickers.get(id).name,sticker:key}
+  const s=Stickers.get(id)
+  // A moving one takes a few seconds to make.
+  if(!made&&s.period)message('Đang nhập '+s.name)
+  return made||{...await upload(await StickerShelf.file(id,color),s.period?'?fill=12':''),name:s.name,sticker:key}
  }
  const stickers=StickerShelf.shelf(dialog('ml-stickers','Nhãn dán và hình khối'),async(id,color)=>{
   if(busy)return
@@ -425,7 +429,7 @@
    const m=await stickerAsset(id,color),[w,h]=Track.size(d.opt.ratio,720),s=Stickers.get(id)
    // The longer side is about a third of the shorter side of the frame.
    const scale=+(.36*Math.min(w,h)*Math.min(1,m.w/m.h)/w).toFixed(4)
-   add('image',m,{scale,sticker:{id,color},...s.pop&&{animIn:{type:'pop',duration:.4},animOut:{type:'',duration:.5}}})
+   add(m.image?'image':'video',m,{scale,sticker:{id,color},...s.pop&&{animIn:{type:'pop',duration:.4},animOut:{type:'',duration:.5}}})
   }catch(e){message(Track.friendly(e))}finally{lockLayer(false);$('mlSticker').focus({preventScroll:true})}
  })
  on('mlSticker',()=>{if(!busy){play(false);stickers.open()}})

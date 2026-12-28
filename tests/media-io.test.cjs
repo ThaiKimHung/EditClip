@@ -4,7 +4,7 @@ const test=require('node:test'),assert=require('node:assert/strict'),fs=require(
 const {randomUUID}=require('node:crypto'),{execFileSync,spawn}=require('node:child_process'),{once}=require('node:events')
 const home=process.env.LUMACUT_TEST_HOME=fs.mkdtempSync(p.join(os.tmpdir(),'luma-io-'))
 const {media,ff,task,probe}=require('../src/server/engine.cjs'),{tool}=require('../src/server/platform.cjs')
-const exporter=require('../src/server/export.cjs'),{frames}=require('../src/server/range.cjs'),Track=require('../src/shared/track.js')
+const effects=require('../src/server/effects.cjs'),exporter=require('../src/server/export.cjs'),{frames}=require('../src/server/range.cjs'),Track=require('../src/shared/track.js')
 test.after(()=>fs.rmSync(home,{recursive:true,force:true,maxRetries:3}))
 
 const file=name=>p.join(home,name),render=name=>p.join(home,'Renders',name)
@@ -26,7 +26,7 @@ async function source(filter,seconds,sound='anullsrc=r=48000'){
  await ff(['-f','lavfi','-i',filter,'-f','lavfi','-i',sound,'-t',String(seconds),'-c:v','libx264','-pix_fmt','yuv420p','-c:a','aac',media(id)])
  return id
 }
-const merge=async(clips,opt={})=>(await task({mode:'merge',clips:structuredClone(clips),opt:{ratio:'16:9',resolution:480,...opt}},{gpu:false})).map(render)[0]
+const merge=async(clips,opt={},job={gpu:false})=>(await task({mode:'merge',clips:structuredClone(clips),opt:{ratio:'16:9',resolution:480,...opt}},job)).map(render)[0]
 
 test('transparent videos stay transparent through import and export',{timeout:240000},async t=>{
  const child=spawn(process.execPath,[p.join(__dirname,'../src/server/server.cjs'),'--test'],{env:process.env,windowsHide:true,stdio:['ignore','pipe','pipe']})
@@ -135,11 +135,21 @@ test('a range holds exactly those frames of the full export, with its sound, mus
  await ff(['-f','lavfi','-i','sine=frequency=300:duration=2','-ar','48000',media(tone)])
  const clip={id,start:0,end:3,volume:1},two=[{...clip,trans:{type:'fadeblack',duration:.5}},clip]
  const layered={multitrack:true,music:tone,level:.3,layers:[{kind:'text',text:'Xin chào',at:2.5,duration:2,scale:.2}]}
- for(const [label,clips,opt] of [['one clip',[clip],{}],['layers and music',two,layered]]){
+ // A late range that starts and ends inside a transition, with ducking and a layer that began long before it. Half of
+ // the clips carry colour tags, as phone videos do, and the other half none.
+ const tagged=randomUUID()+'.mp4'
+ await ff(['-i',media(id),'-vf','setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv','-c:v','libx264','-pix_fmt','yuv420p','-c:a','copy',media(tagged)])
+ const eight=Array.from({length:8},(_,i)=>({id:i<4?id:tagged,start:i%2*.3,end:i%2*.3+1.4,volume:1,...[2,4,5].includes(i)?{trans:{type:'fadeblack',duration:.5}}:{}}))
+ const late8={multitrack:true,music:tone,level:.4,duck:.8,musicFade:4,layers:[{kind:'audio',id:tone,at:6,duration:2,volume:.7,duck:.6},
+  {kind:'text',text:'Xin chào',at:.5,duration:10,scale:.2,keys:[{t:0,x:.2},{t:10,x:.8}]}]}
+ for(const [label,clips,opt,range,drawn] of [['one clip',[clip],{},{from:1.21,to:2.5}],['layers and music',two,layered,{from:1.21,to:4.33}],
+  ['late range',eight,late8,{from:7.2,to:8.6},[3,4,5,6,7]],['late range without layers',eight,{},{from:4,to:7.2},[3,4,5,6]]]){
   const whole=await merge(clips,opt),all=await pixels(whole,32,18,'gray'),heard=await samples(whole)
   const late=Number(execFileSync(tool('ffprobe'),['-v','error','-select_streams','v','-show_entries','stream=start_time','-of','csv=p=0',whole]))||0
-  const range={from:1.21,to:label==='one clip'?2.5:4.33},a=Math.round(range.from*30),b=Math.round(range.to*30)
-  const out=await merge(clips,{...opt,range}),part=await pixels(out,32,18,'gray')
+  const a=Math.round(range.from*30),b=Math.round(range.to*30),said=[]
+  const out=await merge(clips,{...opt,range},{gpu:false,set status(x){said.push(x)}}),part=await pixels(out,32,18,'gray')
+  // Only the clips that the range needs are drawn.
+  if(drawn)assert.deepEqual(said.filter(x=>x.startsWith('Dựng đoạn')),drawn.map(n=>'Dựng đoạn '+n+' / '+clips.length))
   assert.equal(part.length,b-a,label)
   const apart=(x,y)=>x.reduce((n,v,i)=>n+Math.abs(v-y[i]),0)/x.length
   part.forEach((frame,i)=>assert.ok(apart(frame,all[a+i])<2.5,label+' frame '+i+' differs by '+apart(frame,all[a+i])))
@@ -157,6 +167,49 @@ test('a range holds exactly those frames of the full export, with its sound, mus
  assert.equal(video(render(batch[0])).nb_read_frames,'90')
  const webm=await merge(two,{format:'webm',range:{from:2,to:3}})
  assert.equal(video(webm).nb_read_frames,'30')
+})
+
+test('clips with other colour tags keep their colours and all their frames',{timeout:240000},async()=>{
+ const plain=await source('color=c=0x20a040:s=640x360:r=30,format=yuv420p',2),as=async(filter,...codec)=>{
+  const id=randomUUID()+'.mp4'
+  await ff(['-i',media(plain),'-vf',filter,'-c:v','libx264','-c:a','copy',...codec,media(id)])
+  return id
+ }
+ const tags=s=>'setparams=colorspace='+s+':color_primaries='+s+':color_trc='+s+':range=tv'
+ // The same numbers with the tags of a phone, and the same colour in the matrix of old cameras and in full range.
+ const phone=await as(tags('bt709'),'-pix_fmt','yuv420p')
+ const old=await as('scale=in_color_matrix=bt709:out_color_matrix=bt601:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p,'+tags('smpte170m'),'-pix_fmt','yuv420p')
+ const full=await as('scale=in_color_matrix=bt709:out_color_matrix=bt709:in_range=tv:out_range=pc:flags=bicubic+accurate_rnd+full_chroma_int,format=yuvj420p,setparams=colorspace=bt709:range=pc','-pix_fmt','yuvj420p')
+ // Chrome records VP8 whose file says BT.709, while FFmpeg marks its frames as bt470bg.
+ const vp8=randomUUID()+'.webm'
+ await ff(['-i',media(phone),'-c:v','libvpx','-crf','4','-b:v','4M','-c:a','libopus','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709',media(vp8)])
+ assert.deepEqual((await probe(media(vp8))).colour,['bt709','bt709','bt709','tv','vp8'])
+ const clip=id=>({id,start:0,end:2,volume:1}),marks=f=>execFileSync(tool('ffprobe'),['-v','error','-select_streams','v','-show_entries','stream=color_range,color_space,color_primaries,color_transfer','-of','csv=p=0',f]).toString().trim()
+ // The numbers in the file, whatever its tags say.
+ const raw=async f=>{
+  await ff(['-i',f,'-an','-vf','crop=4:4:20:20,extractplanes=y+u+v[y][u][v];[y]scale=2:2[a];[a][u][v]hstack=3','-fps_mode','passthrough','-pix_fmt','gray','-f','rawvideo','raw.bin'],home)
+  const b=fs.readFileSync(file('raw.bin'));return Array.from({length:b.length/12},(_,i)=>[b[i*12],b[i*12+2],b[i*12+4]])
+ }
+ const same=(list,n,want,label,far=3)=>{assert.equal(list.length,n,label);for(const [i,x] of list.entries())assert.ok(x.every((v,k)=>Math.abs(v-want[k])<=far),label+' frame '+i+' '+x+' / '+want)}
+ const [want]=await raw(media(plain)),layer={kind:'image',id:randomUUID()+'.png',at:0,duration:4,x:.8,y:.8,scale:.1,blend:'multiply'}
+ await ff(['-f','lavfi','-i','color=c=red:s=40x40','-frames:v','1',media(layer.id)])
+ for(const [label,ids] of Object.entries({'untagged first':[plain,phone],'tagged first':[phone,plain],'another matrix':[phone,old],'full range first':[full,phone],'VP8 second':[phone,vp8],zoomed:[plain,phone]})){
+  const clips=ids.map(id=>({...clip(id),...(label==='zoomed'?{auto:{zoom:true,zoomPct:12}}:{})})),out=await merge(clips)
+  same(await raw(out),120,want,label);assert.equal(marks(out),'tv,bt709,bt709,bt709',label)
+  const part=await merge(clips,{range:{from:2.5,to:3.5}})
+  same(await raw(part),30,want,label+', a range');assert.equal(marks(part),marks(out),label)
+  assert.equal(video(await merge(clips,{format:'gif'})).nb_read_frames,'48',label+', a GIF')
+  const mixed=await raw(await merge(clips,{multitrack:true,layers:[layer]}))
+  // Blending goes through RGB and back, for clips alike too.
+  same(mixed,120,want,label+', a blended layer',7);same(mixed.slice(65),55,mixed[10],label+', the second clip like the first',2)
+ }
+ const alike=effects.alike,hdr={colour:['bt2020nc','bt2020','arib-std-b67','tv']}
+ for(const m of [{},hdr])assert.deepEqual(alike([m,m]),Array(2).fill({convert:'',mark:''}))
+ assert.match(alike([hdr,{}])[1].convert,/^,scale=out_range=tv:/)
+ assert.match(alike([{colour:['bt2020nc','reserved','smpte2084','tv']},{}])[0].mark,/color_primaries=bt2020:/)
+ assert.match(alike([{colour:['ycgco','unknown','unknown','tv','vp8']},{}])[0].convert,/^,scale=out_color_matrix=bt709:/)
+ assert.match(alike([hdr,{}])[1].mark,/colorspace=bt2020nc:color_primaries=bt2020:color_trc=arib-std-b67/)
+ assert.match(alike([hdr,{image:true}])[1].convert,/out_color_matrix=bt2020:/);assert.match(alike([{},hdr])[1].convert,/out_color_matrix=bt709:/)
 })
 
 test('loudness is measured on the range alone',{timeout:120000},async()=>{

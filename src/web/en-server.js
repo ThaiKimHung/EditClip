@@ -38,7 +38,10 @@ Lang.add({
  // server/engine.cjs
  'Tên tệp không hợp lệ':'Invalid file name',
  'lỗi':'failed',
- 'Ảnh WebP động chưa dùng được. Hãy đổi sang MP4 hoặc lưu thành ảnh tĩnh.':'Animated WebP is not supported yet. Convert it to MP4 or save it as a still image.',
+ 'Không đọc được ảnh WebP này. Tệp có thể bị hỏng.':'Couldn’t read this WebP image. The file may be damaged.',
+ 'Tệp WebP động bị hỏng hoặc bị cắt dở.':'The animated WebP is damaged or cut off.',
+ 'Ảnh WebP động quá lớn. Mỗi khung hình tối đa bằng 2560×1440 điểm ảnh, tối đa 2000 khung hình và 10 phút.':'The animated WebP is too large. A frame can have as many pixels as 2560×1440, with at most 2000 frames and 10 minutes.',
+ 'Ảnh WebP động tối đa 100 MB.':'An animated WebP can be at most 100 MB.',
  'Không đọc được thời lượng':'Could not read the duration',
  'Whisper Base · Nhận diện phần':'Whisper Base · Recognizing part',
  'Đoạn video không hợp lệ':'Invalid video clip',

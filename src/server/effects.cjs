@@ -83,6 +83,18 @@ function picture(c,opt,m,w,h,follow){
  if(a||tone||bg!=='#000000'||fx&&!Object.hasOwn(presets,c.fx))return pre+scale+'decrease,setsar=1'+color+','+pad
  return pre+scale+'decrease,'+pad+',setsar=1'+color
 }
+// What each clip adds when the clips differ in their colour tags: one file has one kind of colour, and FFmpeg loses frames
+// or shifts colours where the tags change. Clips alike stay as they are. An HDR first clip decides, else BT.709. Pictures
+// and clips that say what they are get converted; other clips only get the tags. mark comes last, as the zoom drops tags.
+function alike(all){
+ const tags=all.map(m=>m.colour||['unknown','unknown','unknown','unknown'])
+ if(new Set(tags.map(String)).size<2)return all.map(()=>({convert:'',mark:''}))
+ const [space,primaries,curve]=/^(smpte2084|arib-std-b67)$/.test(tags[0][2])&&tags[0][0]==='bt2020nc'?tags[0]:['bt709','bt709','bt709']
+ const matrix=x=>({bt470bg:'bt470',bt2020nc:'bt2020'})[x]||x
+ // setparams does not know every name that a file can give.
+ const mark=',setparams=colorspace='+space+':color_primaries='+(/^(unknown|reserved)$/.test(primaries)?'bt2020':primaries)+':color_trc='+curve+':range=tv'
+ return tags.map(([from,,,,vp8],i)=>({mark,convert:',scale='+(vp8&&/^(bt709|bt470bg|smpte170m|smpte240m|fcc|bt2020nc)$/.test(from)?'in_color_matrix='+matrix(from)+':':'')+(all[i].image||from!=='unknown'?'out_color_matrix='+matrix(space)+':':'')+'out_range=tv:flags=bicubic+accurate_rnd+full_chroma_int,format=yuv420p'}))
+}
 function zoomFilter(plan,w,h,from=0){
  return "zoompan=z='1+"+plan.zoom+"*max(0,1-abs(on/30"+(from?'+'+from:'')+"-"+plan.zoomAt+")/0.85)':x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':d=1:s="+w+'x'+h+':fps=30'
 }
@@ -142,8 +154,12 @@ async function voice(plan,volume,input,dir,j,ff){
 // each taken within 6 ms of where the curve wants it, at the place that best continues the one before.
 // Rubberband and atempo drift by several frames when their tempo changes while running.
 // Stereo float samples at 48 kHz, read and written in blocks so that long clips need little memory.
-async function stretch(from,to,curve,j){
+// With `glide` the pitch goes with the speed instead, as on a tape: the samples are read at the speed of the curve,
+// through a filter that leaves out what would be too high to hear or fold back when it is fast.
+async function stretch(from,to,curve,j,glide=false){
  const rate=48000,size=960,hop=480,reach=288,total=Math.round(curve.length*rate)
+ // sin(pi x)/(pi x) under a Hann window that ends at 16, in steps of 1/512.
+ const sinc=glide&&Float32Array.from({length:16*512+2},(_,i)=>{const x=i/512;return x>=16?0:(x?Math.sin(Math.PI*x)/(Math.PI*x):1)*(.5+.5*Math.cos(Math.PI*x/16))})
  const window=Float64Array.from({length:size},(_,i)=>.5-.5*Math.cos(2*Math.PI*(i+.5)/size))
  const input=fs.openSync(from,'r'),output=fs.openSync(to,'w')
  try{
@@ -161,7 +177,19 @@ async function stretch(from,to,curve,j){
   const sum=new Float32Array(2*size),block=new Float32Array(2*rate)
   let used=0,previous=null,turn=0
   const flush=()=>{fs.writeSync(output,new Uint8Array(block.buffer,0,used*8));used=0}
-  for(let pos=-hop;pos<total;pos+=hop){
+  for(let n=0;glide&&n<total;n++){
+   const time=n/rate,at=curve.src(time)*rate,step=Math.min(1,1/curve.speedAt(time)),wide=16/step
+   const first=Math.ceil(at-wide),last=Math.floor(at+wide)
+   load(first,last+1)
+   let left=0,right=0
+   for(let i=first;i<=last;i++){const k=step*sinc[Math.round(Math.abs(i-at)*step*512)];left+=k*sample(i,0);right+=k*sample(i,1)}
+   block[2*used]=left;block[2*used+1]=right
+   if(++used===rate){
+    flush();await new Promise(setImmediate)
+    if(j.cancel)throw Error('Đã hủy')
+   }
+  }
+  for(let pos=-hop;!glide&&pos<total;pos+=hop){
    const time=(pos+hop)/rate
    // In slow motion a sound starts to be heard up to a window early; reading a little behind makes up for it.
    const ideal=Math.round((curve.src(time)-.004*Math.max(0,1-curve.speedAt(time)))*rate)-hop
@@ -212,7 +240,7 @@ function joints(plan){
 // previous clip ({file,type,duration}). dipIn/dipOut: 10 ms sound ramps that hide the click at a transition.
 // stretched: the sound already following the speed curve, see voice. louder: decibels that a constant speed needs,
 // with a limiter for the peaks that would get too high.
-function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut,stretched,louder}={}){
+function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length,fps=30,early=false,pad=false,into,dipIn,dipOut,stretched,louder,mark=''}={}){
  const inputs=[],filters=[],a=m.a?'0:a:0':'1:a:0'
  let input=m.a?1:2
  const terms=plan.gaps.map(g=>'between(n,'+g.a+','+(g.b-1)+')')
@@ -239,7 +267,7 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
   else vf='tpad=stop_mode=clone:stop=3,'+vf
  }
  const zoom=plan.zoom?','+zoomFilter(plan,w,h):''
- filters.push('[0:v:0]'+vf+cut+zoom+'[v0]')
+ filters.push('[0:v:0]'+vf+cut+zoom+mark+'[v0]')
  if(stretched){
   inputs.push('-f','f32le','-ar','48000','-ac','2','-i',stretched)
   filters.push('['+(input++)+':a:0]apad[voice]')
@@ -271,4 +299,4 @@ function graph({plan,opts,smooth},m,w,h,dir,media,vf,volume,{seconds=plan.length
  fs.writeFileSync(p.join(dir,'graph.txt'),filters.join(';\n'))
  return [...inputs,'-/filter_complex','graph.txt','-map','[outv]','-map','[outa]','-t',String(seconds)]
 }
-module.exports={KEPT,quiet,prepare,graph,picture,zoomFilter,warp,voice,stretch,gain}
+module.exports={KEPT,quiet,prepare,graph,picture,alike,zoomFilter,warp,voice,stretch,gain}

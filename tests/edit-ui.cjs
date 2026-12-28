@@ -320,6 +320,55 @@ async function test(){
   await page.mouse.up()
   row=await layer('img');near(row.x,.3,.006);near(row.y,.35,.006)
   await press(mod+'+z');near((await layer('img')).x,.2,.001,'one drag is one step')
+
+  // Escape takes a drag back: nothing is saved, and the same key does nothing else.
+  const playhead=()=>page.locator('#mlSeek').evaluate(el=>+el.value)
+  const escaped=async(what,from,to,modifier,during)=>{
+   const seen=async()=>{const s=await state();return [s._revision,s.layers,s.markers,s.range,await chosen(),await playhead()]}
+   const was=await seen()
+   await page.mouse.move(...from)
+   if(modifier)await page.keyboard.down(modifier)
+   await page.mouse.down();await page.mouse.move(...to,{steps:5})
+   await during?.()
+   // Held on, the key repeats, which must not reach the shortcuts either.
+   await page.keyboard.down('Escape');await page.keyboard.down('Escape');await page.keyboard.up('Escape')
+   await page.mouse.move(to[0]+20,to[1]);await page.mouse.up()
+   if(modifier)await page.keyboard.up(modifier)
+   await frames()
+   assert.deepEqual(await seen(),was,what)
+   assert.ok(await page.locator('#layersWindow').isVisible(),what+': the window stays')
+   assert.equal(await page.locator('.lt-ghost').count(),0,what)
+  }
+  const over=async locator=>{const r=await locator.boundingBox();return [r.x+r.width/2,r.y+Math.min(r.height/2,10)]}
+  const by=([x,y],dx,dy=0)=>[x+dx,y+dy]
+  await seek(1);await press(mod+'+a');await press('Escape');await page.mouse.click(...point(.2,.25))
+  const left=()=>page.locator('#mlOverlay img').evaluate(el=>parseFloat(el.style.left))
+  await escaped('picture move',point(.2,.25),point(.4,.5),undefined,async()=>assert.ok(await left()>30))
+  near(await left(),20,.5,'the picture is back')
+  await press('b')
+  await escaped('picture scale with the blade',await over(page.locator('.st-se')),by(await over(page.locator('.st-se')),60,40))
+  assert.ok(await page.locator('.lt-blade').count(),'the blade stays')
+  await press('a')
+  await clickBar('t1');await clickBar('t2',[mod])
+  const second2=await over(bar('t2'))
+  await escaped('layer move',second2,by(second2,80),undefined,async()=>assert.match(await page.textContent('#mlTimeline .lt-hint'),/·/))
+  await escaped('copy drag',second2,by(second2,120),mod)
+  const edge=await bar('t2').boundingBox()
+  await escaped('trim',[edge.x+edge.width-3,edge.y+10],[edge.x+edge.width/2,edge.y+10])
+  const flagAt=await over(page.locator('.lt-marker').first())
+  await escaped('marker',flagAt,by(flagAt,-90))
+  await seek(2);await press('i');await seek(5);await press('o');await seek(1)
+  const knob=await over(page.locator('.lt-handle[data-side="to"]'))
+  await escaped('range handle',knob,by(knob,-70))
+  await press('Shift+X')
+  const empty=await bar('t3').boundingBox(),first=await bar('t1').boundingBox()
+  await escaped('marquee',[empty.x+empty.width+40,empty.y+10],[first.x+5,first.y+10],'Shift')
+  assert.equal(await page.locator('.lt-swept').count(),0)
+  const ruler=await page.locator('.lt-ruler').boundingBox()
+  await escaped('playhead',[ruler.x+500,ruler.y+8],[ruler.x+700,ruler.y+8],undefined,async()=>assert.ok(await playhead()>2))
+  // Without a drag the key is what it was.
+  await press('Escape');assert.deepEqual(await chosen(),[])
+  await seek(1)
   // The centre guide pulls the layer in.
   await dragOn(point(.2,.25),point(.495,.25))
   near((await layer('img')).x,.5,.0001,'snap to centre')

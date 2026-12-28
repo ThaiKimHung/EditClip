@@ -344,12 +344,12 @@ test('the stretcher keeps samples in place where the speed is 1, over many block
  await assert.rejects(effects.stretch(from,to,Ramp.curve(Ramp.flat(.25),30),{cancel:true}),/Đã hủy/)
 })
 
-test('an animated WebP is refused instead of waiting for ever',async()=>{
+test('an animated WebP without frames is refused instead of waiting for ever',async()=>{
  const id=randomUUID()+'.webp'
  // Header, canvas and animation chunks as in a real file, without frames.
  const chunk=(tag,body)=>{const h=Buffer.alloc(8);h.write(tag);h.writeUInt32LE(body.length,4);return Buffer.concat([h,body])}
  const body=Buffer.concat([Buffer.from('WEBP'),chunk('VP8X',Buffer.from([2,0,0,0,63,0,0,35,0,0])),chunk('ANIM',Buffer.alloc(6)),chunk('ANMF',Buffer.alloc(16))])
  const head=Buffer.alloc(8);head.write('RIFF');head.writeUInt32LE(body.length,4)
  fs.writeFileSync(media(id),Buffer.concat([head,body]))
- await assert.rejects(probe(media(id)),/WebP động/)
+ await assert.rejects(probe(media(id)),/WebP này/)
 })

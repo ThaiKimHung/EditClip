@@ -4,6 +4,7 @@
  const names={video:'Video',image:'Ảnh',text:'Chữ',subtitle:'Phụ đề',audio:'Âm thanh',adjust:'Lớp điều chỉnh'},title=l=>Look.area(l)?'Che mờ một vùng':names[l.kind]
  const motion=typeof module!=='undefined'?require('./motion.js'):window.Motion
  const {pose,putKey,animated,textLayer,sameKey,eases}=motion
+ const {sourceTime,localTime,paceAt,along,average,mirror}=typeof module!=='undefined'?require('./ramp.js'):window.Ramp
  const local=(l,time)=>clamp(time-l.at,0,l.duration)
  // Only layers around the playhead get an element, because every media element holds a decoder.
  const AHEAD=4,BEHIND=1,DECODERS=8
@@ -23,21 +24,24 @@
   return wanted
  }
  const round=x=>Math.round(x*1000)/1000
- function sourceTime(l,t){
-  return (l.offset||0)+(l.reverse?l.duration-t:t)*(l.speed||1)
- }
- function retime(l,speed,end){
-  const ratio=(l.speed||1)/speed
+ // ramp: the points of a speed curve, whose average is then the speed. Without them the speed is constant. When the
+ // slower layer does not fit, it uses less of its source and the points stay as they were drawn.
+ function retime(l,speed,end,ramp){
+  if(ramp)speed=average(ramp)
+  const old={...l},curved=old.ramp||ramp,ratio=(l.speed||1)/speed
   const length=Math.min(l.duration*ratio,end-l.at)
   if(length<.04)return
   if(l.reverse)l.offset=(l.offset||0)+Math.max(0,l.duration*ratio-length)*speed
-  // The path along an object belongs to the main video, which goes on at its own speed.
-  const stretch=l.follow?1:ratio,last=pose(l,length/stretch)
-  const keys=(l.keys||[]).map(k=>({...k,t:k.t*stretch}))
-  l.keys=keys.filter(k=>k.t<=length)
-  if(l.keys.length<keys.length)putKey(l,length,last)
   l.speed=speed
   l.duration=length
+  if(ramp)l.ramp=ramp;else delete l.ramp
+  // Keys stay on their moments of the source. The path along an object belongs to the main video, which goes on at its
+  // own speed.
+  const stretch=l.follow?1:ratio,move=(from,to,t)=>curved&&!l.follow?localTime(to,sourceTime(from,t)):from===old?t*stretch:t/stretch
+  const last=pose(old,move(l,old,length))
+  const keys=(old.keys||[]).map(k=>({...k,t:move(old,l,k.t)}))
+  l.keys=keys.filter(k=>k.t<=length+1e-9)
+  if(l.keys.length<keys.length)putKey(l,length,last)
  }
  if(typeof module!=='undefined'){
   module.exports={pose,animated,sourceTime,retime,putKey,near}
@@ -65,6 +69,28 @@
   overlay.classList.add('li-overlay')
   const nodes=new Map()
   let previous,playing=false,draft,updateTime=()=>{}
+  // The curve editor of the clips. It stays the same one while the panel around it is built again, so a point keeps the
+  // focus. Its left end is where the layer starts, also in reverse, where the curve of the source is turned around.
+  const rampBox=document.createElement('div'),shownLayer=()=>{const {layers,selected}=ctx.get();return draft?.uid===selected?draft:layers.find(x=>x.uid===selected)}
+  const turned=(l,points)=>l.reverse?mirror(points):points
+  let rampTag
+  const rampEditor=RampEditor(rampBox,{
+   target:()=>ctx.get().selected,
+   get(){const l=shownLayer(),points=l&&Ramp.clean(l.ramp);return points&&turned(l,points)},
+   remember:tag=>rampTag=tag,
+   set(points){
+    const {layers,selected,duration}=ctx.get(),l=layers.find(x=>x.uid===selected)
+    if(!l||l.locked)return
+    draft=structuredClone(l);retime(draft,1,duration,turned(l,points))
+    rampEditor.draw();tick()
+   },
+   save(){
+    const made=draft
+    draft=null
+    if(made)ctx.change(all=>{const row=all.find(x=>x.uid===made.uid);if(row&&!row.locked)for(const k of ['offset','speed','duration','ramp','keys'])row[k]=made[k]},rampTag&&rampTag+':'+made.uid)
+   },
+   cancel(){draft=null;rampEditor.draw();tick()}
+  })
   function sync(node,l,t,active){
    const at=t=>clamp(sourceTime(l,t),0,Number.isFinite(node.duration)?Math.max(0,node.duration-.001):Infinity)
    if(!active){
@@ -73,14 +99,15 @@
     if(t<0&&!node.seeking&&Math.abs(node.currentTime-at(0))>.004)node.currentTime=at(0)
     return
    }
-   const speed=l.speed||1
+   // A curve is followed in small steps.
+   const speed=along(l)?Math.round(paceAt(l,t)*50)/50:l.speed||1
    const target=at(t)
    const play=playing&&!l.reverse
    node.muted=!!(l.muted||l.reverse)
    node.volume=clamp(Sound.gain(l,t),0,1)
    if(node.playbackRate!==speed)node.playbackRate=speed
    if(!play&&!node.paused)node.pause()
-   if(Math.abs(node.currentTime-target)>(play ? .12 : .004)&&!(playing&&node.seeking)){
+   if(Math.abs(node.currentTime-target)>(play ? .12*(along(l)?Math.max(1,speed):1) : .004)&&!(playing&&node.seeking)){
     node.currentTime=target
    }
    if(play&&node.paused&&!node.ended)node.play().catch(()=>{})
@@ -154,6 +181,11 @@
     ;(textLayer(l)?TextStyle:Look).paint(node,l,t,p,box)
    })
    updateTime(time)
+   const l=rampBox.isConnected&&shownLayer(),span=l&&l.duration*(l.speed||1)
+   if(l&&along(l)){
+    const p=(sourceTime(l,local(l,time))-(l.offset||0))/span
+    rampEditor.playhead(l.reverse?1-p:p)
+   }
   }
   // The panel is built again after every change. A change made by leaving a field for another one arrives while
   // the browser is still moving the focus, or before the click on a button is complete, so building waits for
@@ -382,7 +414,13 @@
    }
    if(l.kind==='video'||l.kind==='audio'){
     section('Phát lại')
-    numeric(body,'Tốc độ (×)',l.speed||1,.25,4,.05,(row,n)=>retime(row,n,ctx.get().duration))
+    const curved=!!along(l),pair=el(body,'div','','li-options')
+    for(const [on,label] of [[false,'Tốc độ đều'],[true,'Đường cong']])button(pair,label,()=>{
+     // A new curve starts flat at the speed of the layer, and without it the layer keeps its length and average speed.
+     if(on!==curved)edit(row=>{if(on)retime(row,1,ctx.get().duration,Ramp.flat(row.speed||1));else delete row.ramp})
+    }).setAttribute('aria-pressed',String(curved===on))
+    if(curved){body.append(rampBox);rampEditor.draw()}
+    else numeric(body,'Tốc độ (×)',l.speed||1,.25,4,.05,(row,n)=>retime(row,n,ctx.get().duration))
     toggle(body,'Đảo ngược',l.reverse,(row,on)=>row.reverse=on)
     panels.sound?.(ui,l)
    }

@@ -192,7 +192,7 @@
    if(target.l.locked){if(e.altKey&&!handle)ctx.select(target.l.uid,'single');return}
    const {layers,selection}=ctx.get()
    const group=handle?[target.l]:movers(layers,selection,time)
-   drag={handle,target,group,time,f,px,py,alone:e.altKey,write:null}
+   drag={handle,target,group,time,f,px,py,alone:e.altKey,write:null,done:Segments.escapable(()=>finish(false))}
    layer.setPointerCapture(e.pointerId)
   }
   layer.onpointermove=e=>{
@@ -246,8 +246,9 @@
   }
   function finish(commit){
    if(!drag)return
-   const {write,group,handle,target,alone}=drag
+   const {write,group,handle,target,alone,done}=drag
    drag=null
+   done()
    lines()
    ctx.preview(null)
    // A plain click on one of several selected layers selects just that one, with its group. With Alt, it alone.

@@ -4,7 +4,7 @@
 ;(()=>{
  const node=typeof module!=='undefined'
  // Looked up when used: the AI Clips page only needs used().
- const uses=()=>node?{Edits:require('./edits.js'),Motion:require('./motion.js'),Moves:require('./moves.js'),Look:require('./look.js')}:window
+ const uses=()=>node?{Edits:require('./edits.js'),Motion:require('./motion.js'),Moves:require('./moves.js')}:window
  const MAX=5
  const object=v=>!!v&&typeof v==='object'&&!Array.isArray(v)
  const kids=l=>Array.isArray(l?.inside?.layers)?l.inside.layers.filter(object):null
@@ -21,15 +21,13 @@
  }
  // Why these layers cannot be baked so that what is see-through stays right, or ''.
  function refusal(layers){
-  const {Look,Moves}=uses()
+  const {Moves}=uses()
   if(depth(layers)>=MAX)return 'Clip ghép chỉ lồng được tối đa '+MAX+' cấp.'
   for(const l of layers){
    if(l.hidden)continue
-   if((l.kind==='image'||l.kind==='video')&&Look.spec(l).blend)return 'Clip ghép chưa giữ được chế độ hòa trộn. Đổi lớp đó về “Bình thường” hoặc bỏ nó khỏi phần chọn.'
-   if(l.kind!=='adjust')continue
-   if(Moves.clean(l))return 'Clip ghép chưa làm được hiệu ứng động. Bỏ lớp hiệu ứng động khỏi phần chọn.'
-   const s=Look.spec(l)
-   if(s.mosaic||s.blur||s.sharpen||s.vignette&&!Look.area(l))return 'Trong clip ghép, lớp điều chỉnh chỉ đổi được màu. Bỏ lớp che mờ, làm nét hoặc tối viền khỏi phần chọn.'
+   // Moves.lights() keeps all flashes together below three a second. Baked ones it could neither see nor hold back, and
+   // a clip played faster would flash faster.
+   if(Moves.clean(l)?.type==='flash')return 'Clip ghép chưa chứa được Chớp sáng, vì không giữ được giới hạn an toàn 3 lần chớp mỗi giây. Bỏ lớp Chớp sáng khỏi phần chọn.'
   }
   return ''
  }

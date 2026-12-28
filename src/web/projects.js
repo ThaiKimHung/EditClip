@@ -14,7 +14,7 @@ const Projects=(()=>{
  panel.querySelector('button').onclick=()=>panel.close()
  let pid,revision,current,known,chain=Promise.resolve(true),pending=0,dirty=false
  let conflict=false,stored=true,version=0,requests=0,tries=0,timer,source,latest,superseded=[],sent=new Set(),warning=''
- const route=path=>pid?path+'?pid='+encodeURIComponent(pid):path
+ const route=path=>pid?path+(path.includes('?')?'&':'?')+'pid='+encodeURIComponent(pid):path
  // One draft per page load, so two tabs never overwrite each other.
  const writer=Date.now().toString(36)+Math.random().toString(36).slice(2,8)
  const prefix='lumacut.draft.',delays=[2000,4000,8000,16000,30000,60000]
